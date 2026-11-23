@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>Trika Sentia Learning Centre — Belajar Sepenuh Hati, Bertumbuh Setiap Hari</title>
+
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#5C371C">
+    <link rel="icon" type="image/png" href="./icon-192.png">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+
+    <!-- Font Modern & Ramah Edukatif -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- 3 File CSS Sejajar -->
+    <link rel="stylesheet" href="./style-base.css">
+    <link rel="stylesheet" href="./style-public.css">
+    <link rel="stylesheet" href="./style-portal.css">
+
+    <!-- Engine Auto-Export PDF Kuitansi SPP (Gratis & Ringan) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+
+    <!-- Lazy-Loader Excel (SheetJS) & PDF.js (Dimuat hanya saat tombol Import diklik) -->
+    <script>
+        window._tsExtLibCache = {};
+        window.tsLoadExtScript = function(url) {
+            if (window._tsExtLibCache[url]) return window._tsExtLibCache[url];
+            window._tsExtLibCache[url] = new Promise(function(resolve, reject) {
+                var s = document.createElement("script");
+                s.src = url;
+                s.async = true;
+                s.onload = function() { resolve(true); };
+                s.onerror = function() {
+                    delete window._tsExtLibCache[url];
+                    reject(new Error("Gagal memuat library: " + url));
+                };
+                document.head.appendChild(s);
+            });
+            return window._tsExtLibCache[url];
+        };
+    </script>
+</head>
+<body>
+
+    <!-- =========================================================
+         GERBANG 1: PUBLIC WEBSITE (ORANG TUA & CALON SISWA)
+         ========================================================= -->
+    <div id="view-public" class="ts-view-active">
+        <div id="public-root"></div>
+    </div>
+
+    <!-- =========================================================
+         GERBANG 2: STAFF PORTAL (MANAGER, ADMIN, TUTOR)
+         ========================================================= -->
+    <div id="view-portal" style="display:none;">
+        <div class="portal-layout">
+            <!-- Sidebar Desktop -->
+            <aside class="portal-sidebar" id="portal-sidebar">
+                <div class="portal-brand">
+                    <img src="./icon-192.png" alt="Logo Trika Sentia" class="portal-brand-logo">
+                    <div>
+                        <div class="portal-brand-name">Trika Sentia</div>
+                        <div class="portal-brand-sub" id="portal-role-badge">Staff Portal</div>
+                    </div>
+                </div>
+                <nav class="portal-nav-list" id="portal-sidebar-nav"></nav>
+                <div class="portal-sidebar-footer">
+                    <button type="button" class="ts-btn ts-btn-outline ts-btn-sm ts-w-full" onclick="window.tsApp.switchView('public')">
+                        🌐 Lihat Web Publik
+                    </button>
+                    <button type="button" class="ts-btn ts-btn-danger ts-btn-sm ts-w-full" onclick="window.tsApp.handleLogout()">
+                        🚪 Keluar Portal
+                    </button>
+                </div>
+            </aside>
+
+            <!-- Area Kerja Utama Portal -->
+            <div class="portal-workspace">
+                <header class="portal-topbar">
+                    <div class="portal-topbar-left">
+                        <button type="button" class="portal-mobile-menu-btn" onclick="window.tsApp.toggleMobileSidebar()" title="Menu">☰</button>
+                        <img src="./icon-192.png" alt="Trika Sentia" class="portal-topbar-logo">
+                        <div>
+                            <h2 id="portal-page-title" class="portal-page-title">Dashboard</h2>
+                            <div id="portal-page-subtitle" class="portal-page-subtitle">Trika Sentia Learning Centre</div>
+                        </div>
+                    </div>
+                    <div class="portal-topbar-right">
+                        <div id="portal-network-pill" class="ts-badge ts-badge-brown" title="Status Jaringan Absensi">
+                            📡 Mengecek Jaringan...
+                        </div>
+                        <button type="button" class="ts-btn ts-btn-outline ts-btn-xs" id="portal-mynotes-btn" onclick="window.tsApp.openMyNotesModal()" title="Catatanku (To-Do List Pribadi)" style="padding:7px 12px; font-size:12px;">
+                            📝 Catatanku <span id="portal-mynotes-count" class="ts-badge ts-badge-orange" style="display:none; padding:1px 6px; font-size:10px;">0</span>
+                        </button>
+                        <button type="button" class="portal-alert-btn" onclick="window.tsApp.openAlertsModal()" title="Notifikasi Prioritas">
+                            🔔 <span id="portal-alert-count" class="portal-alert-count" style="display:none;">0</span>
+                        </button>
+                        <div class="portal-user-chip" onclick="window.tsApp.openProfilePasswordModal()" style="cursor:pointer;" title="Klik untuk Profil &amp; Ganti Password">
+                            <span class="portal-user-avatar" id="portal-user-initial">T</span>
+                            <div class="portal-user-meta">
+                                <strong id="portal-user-name">Tim Trika</strong>
+                                <small id="portal-user-role">Staff</small>
+                            </div>
+                        </div>
+                    </div>
+                </header>
+
+                <!-- Banner Mode Darurat Mati Lampu (jika aktif) -->
+                <div id="portal-emergency-banner" class="portal-emergency-banner" style="display:none;"></div>
+
+                <!-- Konten Dinamis Tab Portal -->
+                <main class="portal-main" id="portal-main-content"></main>
+            </div>
+        </div>
+
+        <!-- Navigasi Bawah Khusus HP -->
+        <nav class="portal-bottom-nav" id="portal-bottom-nav"></nav>
+        <div class="portal-sidebar-backdrop" id="portal-sidebar-backdrop" onclick="window.tsApp.toggleMobileSidebar(false)"></div>
+    </div>
+
+    <!-- =========================================================
+         MODAL LOGIN STAFF PORTAL
+         ========================================================= -->
+    <div id="modal-login-staf" class="ts-modal-overlay" onclick="if(event.target===this) window.tsApp.closeModal('modal-login-staf')">
+        <div class="ts-modal-box" style="max-width:420px;">
+            <div class="ts-modal-header" style="background:var(--ts-brown); color:#fff;">
+                <div>
+                    <h3 style="margin:0; font-size:17px;">🔐 Login Portal Tim Trika</h3>
+                    <div style="font-size:11.5px; color:#FCE7CC; margin-top:2px;">Khusus Manager, Admin & Tutor</div>
+                </div>
+                <button type="button" class="ts-modal-close" style="color:#fff;" onclick="window.tsApp.closeModal('modal-login-staf')">✕</button>
+            </div>
+            <div class="ts-modal-body">
+                <div class="login-modal-logo-wrap">
+                    <img src="./logo-trika.png" alt="Trika Sentia Learning Centre" class="login-modal-logo">
+                </div>
+                <form id="form-login-staf" onsubmit="window.tsApp.handleLoginSubmit(event)">
+                    <div class="ts-form-group">
+                        <label class="ts-label">Username</label>
+                        <input type="text" id="login-username" class="ts-input" placeholder="Masukkan username..." required autocomplete="username">
+                    </div>
+                    <div class="ts-form-group">
+                        <label class="ts-label">Password</label>
+                        <input type="password" id="login-password" class="ts-input" placeholder="Masukkan password..." required autocomplete="current-password">
+                    </div>
+                    <button type="submit" class="ts-btn ts-btn-primary ts-w-full" style="margin-top:6px;">
+                        Masuk ke Portal Tim ➔
+                    </button>
+                </form>
+
+                <!-- Panel Bantu Akun Uji Coba Lokal (Nanti dihapus saat live produksi) -->
+                <div class="ts-dev-helper">
+                    <div style="font-weight:700; color:var(--ts-brown); margin-bottom:6px;">🧪 Akun Uji Coba Lokal (Klik untuk isi cepat):</div>
+                    <div class="ts-dev-quick-btns">
+                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('ratna','trika123')">👑 Miss Ratna (Manager)</button>
+                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('alifa','trika123')">📋 Miss Alifa (Admin)</button>
+                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('nadia','trika123')">💼 Miss Nadia (Full Timer)</button>
+                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('sari','trika123')">👩‍🏫 Miss Sari (Tutor)</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL DINAMIS UNIVERSAL (FORM TAMBAH/EDIT & DETAIL)
+         ========================================================= -->
+    <div id="modal-ts-dynamic" class="ts-modal-overlay" onclick="if(event.target===this) window.tsApp.closeModal('modal-ts-dynamic')">
+        <div class="ts-modal-box" id="modal-ts-dynamic-box" style="max-width:640px;">
+            <div class="ts-modal-header">
+                <h3 id="modal-ts-dynamic-title" style="margin:0;">Detail</h3>
+                <button type="button" class="ts-modal-close" onclick="window.tsApp.closeModal('modal-ts-dynamic')">✕</button>
+            </div>
+            <div class="ts-modal-body" id="modal-ts-dynamic-body"></div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         CUSTOM DIALOG (PENGGANTI ALERT / CONFIRM / PROMPT)
+         ========================================================= -->
+    <div id="modal-ts-dialog" class="ts-modal-overlay" style="z-index:99999;">
+        <div class="ts-modal-box" style="max-width:420px;">
+            <div class="ts-modal-header">
+                <h3 id="ts-dialog-title" style="margin:0; font-size:16px;">Informasi</h3>
+                <button type="button" class="ts-modal-close" onclick="window.tsApp.resolveDialog(false)">✕</button>
+            </div>
+            <div class="ts-modal-body">
+                <div id="ts-dialog-msg" style="font-size:13.5px; line-height:1.55; color:var(--ts-text); margin-bottom:14px; white-space:pre-wrap;"></div>
+                <input type="text" id="ts-dialog-input" class="ts-input" style="display:none; margin-bottom:14px;">
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" id="ts-dialog-cancel" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.resolveDialog(false)">Batal</button>
+                    <button type="button" id="ts-dialog-ok" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsApp.resolveDialog(true)">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFIKASI & WADAH CETAK PDF -->
+    <div id="ts-toast-container" class="ts-toast-container"></div>
+    <div id="ts-print-host" class="ts-print-host"></div>
+
+    <!-- =========================================================
+         URUTAN SCRIPT MODULAR (SEJAJAR DI 1 FOLDER)
+         ========================================================= -->
+    <script src="./storage-local.js"></script>
+    <script src="./auth-network.js"></script>
+    <script src="./app-core.js"></script>
+    <script src="./public-site.js"></script>
+    <script src="./modul-siswa-mutasi.js"></script>
+    <script src="./modul-absensi-jurnal.js"></script>
+    <script src="./modul-admin-ops.js"></script>
+    <script src="./modul-spp-keuangan.js"></script>
+    <script src="./modul-manager-eval.js"></script>
+    <script src="./modul-pdf-rapor.js"></script>
+    <script src="./modul-import-engine.js"></script>
+    <script src="./modul-sesiku.js"></script>
+    <script src="./modul-simulasi-bisnis.js"></script>
+</body>
+</html>

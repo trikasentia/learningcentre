@@ -1,0 +1,1207 @@
+/* =========================================================================
+   TRIKA SENTIA — STAFF PORTAL & PRINT PDF STYLES
+   Mendukung Dashboard Manager, Operasional Admin, Absensi Tutor,
+   SPP Spreadsheet, Document Center, Evaluasi, & Cetak PDF A4.
+   ========================================================================= */
+
+/* 1. SUB-TABS & TOOLBAR DALAM PORTAL */
+.portal-subtabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+    border-bottom: 2px solid var(--ts-border);
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+.portal-subtabs::-webkit-scrollbar {
+    display: none;
+}
+
+.portal-subtab-btn {
+    background: #ffffff;
+    color: var(--ts-brown);
+    border: 1.5px solid var(--ts-border);
+    border-radius: var(--ts-radius-pill);
+    padding: 8px 16px;
+    font-family: var(--ts-font-body);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.16s ease;
+    flex-shrink: 0;
+}
+
+.portal-subtab-btn:hover {
+    border-color: var(--ts-orange);
+    background: var(--ts-cream);
+}
+
+.portal-subtab-btn.active {
+    background: var(--ts-brown);
+    color: #ffffff;
+    border-color: var(--ts-brown);
+    box-shadow: 0 4px 12px rgba(92, 55, 28, 0.22);
+}
+
+.portal-subtab-count {
+    background: var(--ts-orange);
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 1px 7px;
+    border-radius: 99px;
+}
+
+.portal-subtab-count.danger {
+    background: var(--ts-coral);
+}
+
+/* 2. BAR FILTER & AKSI ATAS */
+.portal-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: #ffffff;
+    border: 1px solid var(--ts-border);
+    border-radius: var(--ts-radius-md);
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    box-shadow: var(--ts-shadow-sm);
+}
+
+.portal-toolbar-filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex: 1;
+    min-width: 240px;
+}
+
+.portal-toolbar-filters .ts-input,
+.portal-toolbar-filters .ts-select {
+    width: auto;
+    min-width: 155px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+}
+
+.portal-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* 3. GRID KARTU RINGKASAN KPI (DASHBOARD & SUBMODUL) */
+.portal-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.portal-kpi-card {
+    background: #ffffff;
+    border: 1px solid var(--ts-border);
+    border-left: 5px solid var(--ts-orange);
+    border-radius: var(--ts-radius-md);
+    padding: 16px 18px;
+    box-shadow: var(--ts-shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.portal-kpi-card.teal   { border-left-color: var(--ts-teal); }
+.portal-kpi-card.coral  { border-left-color: var(--ts-coral); }
+.portal-kpi-card.brown  { border-left-color: var(--ts-brown); }
+.portal-kpi-card.blue   { border-left-color: var(--ts-blue); }
+
+.portal-kpi-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ts-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.portal-kpi-value {
+    font-family: var(--ts-font-display);
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--ts-brown-dark);
+    line-height: 1.15;
+}
+
+.portal-kpi-sub {
+    font-size: 11.5px;
+    color: var(--ts-muted);
+}
+
+/* 4. GRID KARTU KELAS, JADWAL, & WAITING LIST */
+.portal-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 16px;
+}
+
+.portal-class-card {
+    background: #ffffff;
+    border: 1.5px solid var(--ts-border);
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: var(--ts-shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.portal-class-card.is-full {
+    border-color: #F4B4AE;
+    background: #FFFDFC;
+}
+
+.portal-quota-bar {
+    width: 100%;
+    height: 9px;
+    background: #F1E4D5;
+    border-radius: 99px;
+    overflow: hidden;
+    margin-top: 4px;
+}
+
+.portal-quota-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--ts-teal);
+    transition: width 0.25s ease;
+}
+
+.portal-quota-fill.full {
+    background: var(--ts-coral);
+}
+
+.portal-quota-fill.warn {
+    background: var(--ts-orange);
+}
+
+/* 5. FORM 2 KOLOM DI MODAL */
+.portal-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+
+.portal-form-grid .full-span {
+    grid-column: 1 / -1;
+}
+
+/* 6. TOMBOL STATUS ABSENSI CEPAT (H / S / I / A) UNTUK TUTOR */
+.att-status-group {
+    display: inline-flex;
+    gap: 5px;
+    background: var(--ts-bg);
+    padding: 4px;
+    border-radius: 12px;
+    border: 1px solid var(--ts-border);
+}
+
+.att-pill-btn {
+    width: 34px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1.5px solid transparent;
+    background: #ffffff;
+    color: var(--ts-muted);
+    font-weight: 800;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.att-pill-btn.active-H { background: var(--ts-teal); color: #ffffff; border-color: #147A5E; }
+.att-pill-btn.active-S { background: var(--ts-gold); color: var(--ts-brown-dark); border-color: #D8A012; }
+.att-pill-btn.active-I { background: var(--ts-blue); color: #ffffff; border-color: #254EDB; }
+.att-pill-btn.active-A { background: var(--ts-coral); color: #ffffff; border-color: #C93D32; }
+
+/* 7. DAILY TASK CHECKLIST & BUKTI FOTO ADMIN */
+.task-check-card {
+    background: #ffffff;
+    border: 1.5px solid var(--ts-border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.task-check-card.done {
+    background: var(--ts-teal-soft);
+    border-color: #9EE0CB;
+}
+
+.task-thumb-img {
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 2px solid #ffffff;
+    box-shadow: var(--ts-shadow-sm);
+    cursor: pointer;
+}
+
+/* 8. SPP CHECKBOX & SPREADSHEET HIGHLIGHT */
+.spp-check-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 99px;
+    border: 1.5px solid var(--ts-border);
+    background: #ffffff;
+    color: var(--ts-muted);
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+    transition: 0.15s;
+}
+
+.spp-check-btn.paid {
+    background: var(--ts-teal-soft);
+    border-color: var(--ts-teal);
+    color: #0F6B52;
+}
+
+/* 9. PANEL PERINGATAN KHUSUS (MUTASI MERAH & INFO PENTING) */
+.portal-alert-strip {
+    background: var(--ts-coral-soft);
+    border: 1.5px solid #F5B8B2;
+    border-left: 5px solid var(--ts-coral);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    color: #962319;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.portal-empty-box {
+    background: #ffffff;
+    border: 1.5px dashed var(--ts-border);
+    border-radius: 16px;
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--ts-muted);
+}
+
+/* 10. GAYA DOKUMEN CETAK PDF (RAPOR, BROSUR, JADWAL, LAPORAN SPP) */
+.pdf-sheet {
+    background: #ffffff;
+    color: #1F1711;
+    padding: 26px 30px;
+    font-family: var(--ts-font-body);
+    line-height: 1.5;
+}
+
+.pdf-kop {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 3px solid var(--ts-brown);
+}
+
+.pdf-kop-logo {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+}
+
+.pdf-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    margin: 12px 0;
+}
+
+.pdf-table th,
+.pdf-table td {
+    border: 1px solid #CBB9A6;
+    padding: 7px 9px;
+    text-align: left;
+}
+
+.pdf-table th {
+    background: #FFF2E2;
+    color: var(--ts-brown-dark);
+    font-weight: 800;
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 10mm;
+    }
+    body {
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    #view-public,
+    #view-portal,
+    .ts-modal-overlay,
+    .ts-toast-container {
+        display: none !important;
+    }
+    #ts-print-host {
+        display: block !important;
+        width: 100% !important;
+    }
+    .pdf-sheet {
+        padding: 0 !important;
+        box-shadow: none !important;
+    }
+    .pdf-page-break {
+        page-break-before: always;
+        break-before: page;
+    }
+}
+
+/* RESPONSIVE TABLET & MOBILE PORTAL */
+@media (max-width: 1024px) {
+    .portal-kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .portal-kpi-grid {
+        grid-template-columns: 1fr;
+    }
+    .portal-form-grid {
+        grid-template-columns: 1fr;
+    }
+    .portal-toolbar-filters .ts-input,
+    .portal-toolbar-filters .ts-select {
+        width: 100%;
+    }
+    .portal-topbar {
+        padding: 10px 12px;
+    }
+    .portal-user-meta {
+        display: none;
+    }
+}
+/* =========================================================================
+   KALENDER JADWAL TIME-GRID PER 15 MENIT (KOSONG VS TERISI) & LINK SPP
+   ========================================================================= */
+.sched-cal-shell {
+    background: #ffffff;
+    border: 1.5px solid var(--ts-border);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: var(--ts-shadow-sm);
+    margin-bottom: 20px;
+}
+
+.sched-cal-legend {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    background: var(--ts-cream);
+    border-bottom: 1px solid var(--ts-border);
+    font-size: 12px;
+    color: var(--ts-brown);
+}
+
+.sched-cal-scroll {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.sched-cal-board {
+    min-width: 780px;
+    display: flex;
+    flex-direction: column;
+}
+
+.sched-cal-header-row {
+    display: flex;
+    background: var(--ts-brown);
+    color: #ffffff;
+    border-bottom: 2px solid var(--ts-brown-dark);
+}
+
+.sched-cal-time-head {
+    width: 72px;
+    flex-shrink: 0;
+    padding: 10px 6px;
+    text-align: center;
+    font-size: 11.5px;
+    font-weight: 800;
+    border-right: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.sched-cal-col-head {
+    flex: 1;
+    min-width: 125px;
+    padding: 10px 8px;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 800;
+    border-right: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.sched-cal-col-head:last-child {
+    border-right: none;
+}
+
+.sched-cal-body-row {
+    display: flex;
+    position: relative;
+}
+
+.sched-cal-time-axis {
+    width: 72px;
+    flex-shrink: 0;
+    background: #FFFBF6;
+    border-right: 1.5px solid var(--ts-border);
+}
+
+/* 1 baris = 15 menit (22px) -> 1 jam = 88px, 1,5 jam = 132px */
+.sched-time-tick {
+    height: 22px;
+    padding: 2px 7px 0 0;
+    text-align: right;
+    font-size: 9.5px;
+    font-weight: 600;
+    color: #A6907C;
+    border-bottom: 1px dotted #F2E7DA;
+    box-sizing: border-box;
+    line-height: 1.1;
+}
+
+.sched-time-tick.is-hour-start {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--ts-brown);
+}
+
+.sched-time-tick.half-line {
+    border-bottom: 1px dashed #EBDAC8;
+}
+
+.sched-time-tick.hour-line {
+    border-bottom: 1.5px solid #DFCBB5;
+}
+
+.sched-cal-col {
+    flex: 1;
+    min-width: 125px;
+    position: relative;
+    border-right: 1px solid #EFE3D5;
+    background: #ffffff;
+}
+
+.sched-cal-col:last-child {
+    border-right: none;
+}
+
+.sched-empty-cell {
+    height: 22px;
+    border-bottom: 1px dotted #F4EBE0;
+    box-sizing: border-box;
+    cursor: pointer;
+    position: relative;
+    transition: background 0.12s;
+}
+
+.sched-empty-cell.half-line {
+    border-bottom: 1px dashed #EDE0D1;
+}
+
+.sched-empty-cell.hour-line {
+    border-bottom: 1.5px solid #E3D1BD;
+}
+
+.sched-empty-cell:hover {
+    background: #FFF0D9;
+}
+
+.sched-empty-cell:hover::after {
+    content: attr(data-hover-time);
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9.5px;
+    font-weight: 800;
+    color: var(--ts-orange);
+    pointer-events: none;
+}
+
+/* BLOK KELAS TERISI DI KALENDER */
+.sched-event-block {
+    position: absolute;
+    z-index: 5;
+    padding: 5px 8px;
+    border-radius: 10px;
+    box-sizing: border-box;
+    cursor: pointer;
+    overflow: hidden;
+    border-left: 4px solid var(--ts-brown);
+    box-shadow: 0 3px 10px rgba(92, 55, 28, 0.14);
+    transition: transform 0.14s, box-shadow 0.14s, z-index 0.14s;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1.24;
+}
+
+.sched-event-block:hover {
+    transform: scale(1.015);
+    box-shadow: 0 8px 18px rgba(92, 55, 28, 0.24);
+    z-index: 20;
+}
+
+.sched-event-block.col-coral  { background: #FDECEB; border-left-color: #EA5B4F; color: #7C1D15; }
+.sched-event-block.col-orange { background: #FFF2E0; border-left-color: #F58A1F; color: #7A3B00; }
+.sched-event-block.col-teal   { background: #E6F7F1; border-left-color: #1D9A78; color: #0E5A45; }
+.sched-event-block.col-brown  { background: #F4E8DC; border-left-color: #5C371C; color: #3E2411; }
+
+.sched-ev-time {
+    font-size: 10px;
+    font-weight: 800;
+    opacity: 0.92;
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.sched-ev-title {
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sched-ev-meta {
+    font-size: 10.5px;
+    font-weight: 600;
+    opacity: 0.9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tutor-checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 8px;
+    background: var(--ts-bg);
+    border: 1.5px solid var(--ts-border);
+    border-radius: 12px;
+    padding: 10px;
+}
+
+.tutor-checkbox-pill {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: #ffffff;
+    border: 1px solid var(--ts-border);
+    padding: 7px 10px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ts-brown);
+    cursor: pointer;
+}
+
+.tutor-checkbox-pill input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--ts-orange);
+    cursor: pointer;
+}
+
+/* NAMA SISWA BISA DIKLIK DI TABEL SPP */
+.spp-student-link {
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--ts-brown);
+    text-align: left;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-style: dashed;
+    text-underline-offset: 3px;
+}
+
+.spp-student-link:hover {
+    color: var(--ts-orange);
+}
+/* =========================================================================
+   BUKU BESAR KEUANGAN, GRAFIK PERTUMBUHAN PENDAPATAN, & TUTUP BUKU
+   ========================================================================= */
+.ledger-chart-box {
+    background: #ffffff;
+    border: 1.5px solid var(--ts-border);
+    border-radius: 18px;
+    padding: 18px 20px;
+    box-shadow: var(--ts-shadow-sm);
+    margin-bottom: 18px;
+}
+
+.ledger-chart-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: visible;
+}
+
+.ledger-amt-in {
+    color: #116D54;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.ledger-amt-out {
+    color: #B83227;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.ledger-closed-banner {
+    background: #E6F7F1;
+    border: 1.5px solid #9EE0CB;
+    border-left: 5px solid var(--ts-teal);
+    color: #0E5A45;
+    padding: 11px 16px;
+    border-radius: 12px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+/* =========================================================================
+   CHECKBOX PILIH BANYAK HARI, SCROLL TARGET KALENDER, & POP-UP HOVER SESI
+   ========================================================================= */
+#ts-jadwal-calendar-top {
+    scroll-margin-top: 86px;
+}
+
+.day-checkbox-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    background: var(--ts-bg);
+    border: 1.5px solid var(--ts-border);
+    border-radius: 12px;
+    padding: 9px 10px;
+}
+
+.day-checkbox-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #ffffff;
+    border: 1.5px solid var(--ts-border);
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ts-brown);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.day-checkbox-pill:hover {
+    border-color: var(--ts-orange);
+    background: var(--ts-cream);
+}
+
+.day-checkbox-pill input {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--ts-orange);
+    cursor: pointer;
+    margin: 0;
+}
+
+.sesi-hover-popup {
+    position: fixed;
+    z-index: 9500;
+    width: 310px;
+    max-width: calc(100vw - 24px);
+    background: #ffffff;
+    border: 1.5px solid var(--ts-orange);
+    border-radius: 16px;
+    box-shadow: 0 14px 34px rgba(92, 55, 28, 0.24);
+    overflow: hidden;
+    display: none;
+    animation: sesiPopFade 0.16s ease-out;
+}
+
+@keyframes sesiPopFade {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.sesi-hover-head {
+    background: linear-gradient(135deg, var(--ts-brown), var(--ts-brown-soft));
+    color: #ffffff;
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.sesi-hover-body {
+    padding: 11px 14px;
+    font-size: 12px;
+    color: var(--ts-text);
+}
+
+.sesi-hover-student-list {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    max-height: 185px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.sesi-hover-student-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--ts-bg);
+    border: 1px solid #EFE3D5;
+    border-radius: 8px;
+    padding: 6px 9px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ts-brown-dark);
+}
+/* =========================================================================
+   PENANDA SESI PENGGANTI / PINDAHAN (1x) & WIDGET PRESENSI MENGAJAR
+   ========================================================================= */
+.sched-event-block.is-override-session {
+    border: 2px dashed #7C3AED !important;
+    border-left: 5px solid #7C3AED !important;
+    background: linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%) !important;
+    color: #4C1D95 !important;
+}
+
+.override-pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: #7C3AED;
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.presensi-slot-card {
+    background: #ffffff;
+    border: 1.5px solid var(--ts-border);
+    border-radius: 14px;
+    padding: 13px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    cursor: pointer;
+    transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+    text-align: left;
+}
+
+.presensi-slot-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--ts-orange);
+    box-shadow: var(--ts-shadow-sm);
+}
+
+.presensi-slot-card.is-saved {
+    border-color: var(--ts-teal);
+    background: #F4FBF8;
+}
+
+.presensi-slot-card.is-override {
+    border: 2px dashed #7C3AED;
+    background: #FAF8FF;
+}
+/* =========================================================================
+   PENANDA SESI CANCEL & AUTO-CANCEL (TIDAK TERHITUNG)
+   ========================================================================= */
+.sched-event-block.is-cancelled-session {
+    background: #F3F4F6 !important;
+    border: 1.5px dashed #9CA3AF !important;
+    border-left: 5px solid #DC2626 !important;
+    color: #6B7280 !important;
+    opacity: 0.85;
+}
+
+.sched-event-block.is-cancelled-session .sched-ev-title {
+    text-decoration: line-through;
+    color: #6B7280 !important;
+}
+
+.cancel-pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: #DC2626;
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.presensi-slot-card.is-cancelled {
+    background: #F9FAFB;
+    border: 1.5px dashed #DC2626;
+    opacity: 0.82;
+}
+/* =========================================================================
+   MOOD TRACKER (KALENDER BULANAN & PILIHAN EMOJI SEBELUM CHECK-OUT)
+   ========================================================================= */
+.mood-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.mood-pick-btn {
+    border: 2px solid var(--ts-border);
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 12px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.mood-pick-btn:hover {
+    transform: translateY(-2px);
+    border-color: var(--ts-orange);
+    box-shadow: var(--ts-shadow-sm);
+}
+
+.mood-pick-btn.selected {
+    border-color: var(--ts-brown);
+    box-shadow: 0 0 0 3px rgba(245, 138, 31, 0.25);
+    transform: scale(1.03);
+}
+
+.mood-emoji-bubble {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 25px;
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.12);
+}
+
+.mood-pick-label {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--ts-brown-dark);
+}
+
+.mood-cal-shell {
+    background: linear-gradient(180deg, #FFE4CC 0%, #FFF7EC 100%);
+    border: 1.5px solid #F4CBA5;
+    border-radius: 22px;
+    padding: 18px 16px;
+}
+
+.mood-cal-card {
+    background: #FFFDF9;
+    border-radius: 18px;
+    padding: 16px 14px;
+    box-shadow: 0 8px 22px rgba(92, 55, 28, 0.08);
+}
+
+.mood-cal-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #9C724E;
+    margin-bottom: 10px;
+}
+
+.mood-cal-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 8px 6px;
+}
+
+.mood-cal-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 2px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+}
+
+.mood-cal-cell.is-sunday {
+    cursor: pointer;
+    background: #FFF6EB;
+    border: 1px dashed #F5A65B;
+}
+
+.mood-cal-cell.is-sunday:hover {
+    background: #FFEBD4;
+    transform: translateY(-1px);
+}
+
+.mood-cal-dot {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 21px;
+    background: #F4EAE0;
+    color: #B9A38E;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.08);
+}
+
+.mood-cal-daynum {
+    font-size: 11px;
+    font-weight: 700;
+    color: #7D5B3E;
+}
+
+/* KARTU RENCANA PEMBELAJARAN DI SESIKU */
+.sesiku-plan-card {
+    background: #ffffff;
+    border: 1.5px solid var(--ts-border);
+    border-radius: 16px;
+    padding: 16px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.sesiku-plan-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--ts-orange);
+    box-shadow: var(--ts-shadow-md);
+}
+/* =========================================================================
+   TOOLBAR JADWAL 1 BARIS (4 DROPDOWN SEJAJAR) & MENU TITIK TIGA ANIMASI
+   ========================================================================= */
+.portal-toolbar.jadwal-toolbar-1row {
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding: 12px 14px;
+    position: relative;
+    z-index: 35;
+    overflow: visible;
+}
+
+.portal-toolbar.jadwal-toolbar-1row .portal-toolbar-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    flex-wrap: nowrap;
+}
+
+.portal-toolbar.jadwal-toolbar-1row .portal-toolbar-filters .ts-select {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+}
+
+.portal-toolbar.jadwal-toolbar-1row .portal-toolbar-actions {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    gap: 8px;
+}
+
+/* TOMBOL & MENU DROPDOWN TITIK TIGA (ANIMASI TURUN) */
+.ts-more-menu-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.ts-more-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1.5px solid var(--ts-border);
+    background: #ffffff;
+    color: var(--ts-brown);
+    font-size: 19px;
+    font-weight: 900;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.ts-more-btn:hover,
+.ts-more-menu-wrap.open .ts-more-btn {
+    background: var(--ts-cream);
+    border-color: var(--ts-orange);
+    color: var(--ts-orange);
+}
+
+.ts-more-menu-wrap.open .ts-more-btn {
+    transform: rotate(90deg);
+}
+
+.ts-more-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    min-width: 200px;
+    background: #ffffff;
+    border: 1.5px solid var(--ts-border);
+    border-radius: 14px;
+    box-shadow: 0 14px 32px rgba(92, 55, 28, 0.18);
+    padding: 6px;
+    z-index: 650;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform-origin: top right;
+    transform: translateY(-10px) scaleY(0.92);
+    transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.2s ease;
+}
+
+.ts-more-menu-wrap.open .ts-more-dropdown {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0) scaleY(1);
+}
+
+.ts-more-item {
+    width: 100%;
+    border: none;
+    background: transparent;
+    border-radius: 10px;
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-family: var(--ts-font-body);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ts-brown-dark);
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.ts-more-item:hover {
+    background: var(--ts-cream);
+    color: var(--ts-orange);
+    transform: translateX(2px);
+}
+
+.ts-more-item.accent {
+    background: #FFF4E5;
+    color: #B55400;
+}
+
+.ts-more-item.accent:hover {
+    background: #FFE7C7;
+    color: #8A3F00;
+}
+
+.ts-more-divider {
+    height: 1px;
+    background: #F1E4D5;
+    margin: 2px 6px;
+}
+
+@media (max-width: 960px) {
+    .portal-toolbar.jadwal-toolbar-1row {
+        flex-wrap: wrap;
+    }
+    .portal-toolbar.jadwal-toolbar-1row .portal-toolbar-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+    .portal-toolbar.jadwal-toolbar-1row .portal-toolbar-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
+@media (max-width: 520px) {
+    .portal-toolbar.jadwal-toolbar-1row .portal-toolbar-filters {
+        grid-template-columns: 1fr;
+    }
+}

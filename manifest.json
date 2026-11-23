@@ -1,0 +1,24 @@
+{
+  "name": "Trika Sentia Learning Centre",
+  "short_name": "Trika Sentia",
+  "description": "Belajar Sepenuh Hati, Bertumbuh Setiap Hari — Sistem Informasi & Portal Operasional Trika Sentia Learning Centre Batam.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FFFBF6",
+  "theme_color": "#5C371C",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
