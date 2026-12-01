@@ -1,10 +1,12 @@
 /* =========================================================================
-   TRIKA SENTIA — PUSAT CETAK PDF & RAPOR PERKEMBANGAN SISWA (V2)
-   1. Rapor Perkembangan Siswa (PDF + WA)
+   TRIKA SENTIA — PUSAT CETAK PDF & RAPOR OTOMATIS BERBASIS AGENDA PRESENSI (V3)
+   1. Rapor Perkembangan Siswa Otomatis (Tanpa Nilai Angka 0-100):
+      Tersinkron langsung dari Presensi Mengajar (H/S/I/A), Catatan Materi &
+      Teaching Journal, Catatan Khusus Anak per Sesi, & Catatan Tutor (Sesiku)
    2. Brosur per Program & Brosur Lipat Umum
    3. Paket Awal Bulan: Jadwal Per Hari (Multi-Tutor) + Lampiran Absensi
-   4. Cetak PDF SPP Per Anak (Riwayat Lunas & Belum Bayar + Diskon + Penerima)
-      dan Rekap SPP Bulanan (Khusus Manager & Admin — Full Timer dikunci)
+   4. Cetak PDF SPP Per Anak & Rekap SPP Bulanan (Khusus Manager & Admin)
+   5. Slip Honor/Gaji Karyawan, Rekap Honor Bulanan, & Rekap Presensi
    ========================================================================= */
 
 (function() {
@@ -14,6 +16,19 @@
     var _selectedMonthJadwal = "";
     var _selectedMonthSpp = "";
 
+    // State Filter Rapor Otomatis
+    var _raporMonth = "";
+    var _raporFilterProg = "ALL";
+    var _raporFilterSesi = "ALL";
+    var _raporSearch = "";
+
+    var PERKEMBANGAN_OPTIONS = [
+        "Sangat Berkembang",
+        "Berkembang Baik",
+        "Cukup Berkembang",
+        "Perlu Pendampingan"
+    ];
+
     function getMonthLabel(monthKey) {
         var parts = String(monthKey || "").split("-");
         if (parts.length !== 2) return monthKey || "-";
@@ -21,23 +36,20 @@
         return (bulan[parseInt(parts[1], 10) - 1] || parts[1]) + " " + parts[0];
     }
 
-    function getPredikat(nilai) {
-        var n = Number(nilai) || 0;
-        if (n >= 88) return "Sangat Baik";
-        if (n >= 75) return "Baik";
-        if (n >= 60) return "Cukup";
-        return "Perlu Bimbingan";
+    function ensureRaporMonth() {
+        if (!_raporMonth) _raporMonth = window.tsApp.getMonthKey();
+        return _raporMonth;
     }
 
-    function getStudentAttendanceSummary(studentId) {
-        var st = (window.tsDB.get("students") || []).find(function(x) { return x.id === studentId; });
-        var sum = { H: 0, S: 0, I: 0, A: st ? (Number(st.alphaManualOffset) || 0) : 0 };
-        (window.tsDB.get("attendanceSessions") || []).forEach(function(sess) {
-            if (sess.records && sess.records[studentId] && sum[sess.records[studentId]] !== undefined) {
-                sum[sess.records[studentId]]++;
-            }
-        });
-        return sum;
+    function getRaporKey(studentId, monthKey) {
+        return "rap_" + studentId + "_" + monthKey;
+    }
+
+    function getStatusMeta(code) {
+        if (code === "H") return { label: "Hadir", color: "#116D54", bg: "#E6F7F1" };
+        if (code === "S") return { label: "Sakit", color: "#9A5B00", bg: "#FFF4CC" };
+        if (code === "I") return { label: "Izin",  color: "#2747B8", bg: "#EEF2FF" };
+        return { label: "Alpha", color: "#B83227", bg: "#FDECEB" };
     }
 
     function getStaffNameMap() {
@@ -88,8 +100,306 @@
         else if (typeof window.renderTabRaporPdf === "function") window.renderTabRaporPdf(cont);
     }
 
+    // =====================================================================
+    // MESIN SINKRONISASI RAPOR OTOMATIS DARI PRESENSI & TEACHING JOURNAL
+    // =====================================================================
+    function buildLiveRapor(studentId, monthKeyOpt) {
+        var mk = monthKeyOpt || ensureRaporMonth();
+        var students = window.tsDB.get("students") || [];
+        var st = students.find(function(x) { return x.id === studentId; });
+        if (!st) return null;
+
+        var progs = window.tsDB.get("programs") || [];
+        var prog = progs.find(function(p) { return p.id === st.programId; });
+        var schedules = window.tsDB.get("schedules") || [];
+        var staffMap = getStaffNameMap();
+
+        var studentSlots = schedules.filter(function(s) {
+            return Array.isArray(s.studentIds) && s.studentIds.indexOf(studentId) !== -1;
+        });
+
+        // 1. Tarik seluruh agenda presensi & teaching journal siswa pada bulan terpilih
+        var allAtt = window.tsDB.get("attendanceSessions") || [];
+        var monthSessions = allAtt.filter(function(sess) {
+            return String(sess.date || "").indexOf(mk) === 0 &&
+                sess.records &&
+                sess.records[studentId] !== undefined;
+        }).sort(function(a, b) {
+            var cmpDate = String(a.date || "").localeCompare(String(b.date || ""));
+            if (cmpDate !== 0) return cmpDate;
+            return window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai);
+        });
+
+        var kehadiran = { H: 0, S: 0, I: 0, A: 0, total: 0, persenHadir: 0 };
+        var mapelMap = {};
+        var tutorSet = {};
+        var sessionPhotos = [];
+        var presensiNotes = [];
+
+        var agendaLogs = monthSessions.map(function(sess) {
+            var code = sess.records[studentId] || "H";
+            if (kehadiran[code] !== undefined) kehadiran[code]++;
+            kehadiran.total++;
+
+            var tName = staffMap[sess.tutorUsername] || sess.tutorName || sess.tutorUsername || "Pengajar";
+            if (sess.tutorUsername) tutorSet[sess.tutorUsername] = tName;
+
+            var mapelKey = String(sess.mapel || "Materi Umum").trim();
+            if (!mapelMap[mapelKey]) mapelMap[mapelKey] = [];
+            var matTitle = String(sess.judulMateri || "-").trim();
+            if (matTitle && mapelMap[mapelKey].indexOf(matTitle) === -1) {
+                mapelMap[mapelKey].push(matTitle);
+            }
+
+            var sNote = (sess.studentNotes && sess.studentNotes[studentId]) ? String(sess.studentNotes[studentId]).trim() : "";
+            if (sNote) {
+                presensiNotes.push({
+                    date: sess.date,
+                    mapel: mapelKey,
+                    note: sNote,
+                    tutorName: tName
+                });
+            }
+
+            if (sess.foto && sessionPhotos.length < 4) {
+                sessionPhotos.push({
+                    date: sess.date,
+                    judul: matTitle,
+                    foto: sess.foto
+                });
+            }
+
+            return {
+                sessionId: sess.id,
+                date: sess.date,
+                hari: window.tsApp.getIndonesianDayName(sess.date),
+                jamMulai: sess.jamMulai || "",
+                ruangan: sess.ruangan || "-",
+                className: sess.className || (prog ? prog.nama : "-"),
+                tutorUsername: sess.tutorUsername || "",
+                tutorName: tName,
+                status: code,
+                mapel: mapelKey,
+                judulMateri: matTitle,
+                topik: String(sess.topik || "").trim(),
+                keterangan: String(sess.keterangan || "").trim(),
+                studentNote: sNote
+            };
+        });
+
+        kehadiran.persenHadir = kehadiran.total > 0 ? Math.round((kehadiran.H / kehadiran.total) * 100) : 0;
+
+        // Tambahkan pengajar dari jadwal aktif jika belum ada presensi bulan ini
+        studentSlots.forEach(function(sl) {
+            window.tsDB.getSlotTutors(sl).forEach(function(u) {
+                if (!tutorSet[u]) tutorSet[u] = staffMap[u] || u;
+            });
+        });
+        var tutorNamesList = Object.keys(tutorSet).map(function(u) { return tutorSet[u]; });
+        var curUser = window.tsAuth.getUser();
+        var tutorDisplay = tutorNamesList.length > 0 ? tutorNamesList.join(", ") : (curUser ? curUser.nama : "Pengajar Trika Sentia");
+
+        // 2. Tarik catatan pribadi tutor dari Room Sesiku / Data Siswa (jika ada)
+        var allPrivNotes = window.tsDB.get("tutorStudentNotes") || {};
+        var sesikuNotes = [];
+        Object.keys(allPrivNotes).forEach(function(uKey) {
+            var nText = allPrivNotes[uKey] && allPrivNotes[uKey][studentId] ? String(allPrivNotes[uKey][studentId]).trim() : "";
+            if (!nText) return;
+            if (curUser && curUser.role === "tutor" && uKey !== curUser.username) return;
+            sesikuNotes.push({
+                username: uKey,
+                tutorName: staffMap[uKey] || uKey,
+                note: nText
+            });
+        });
+
+        // 3. Gabungkan dengan catatan/override rapor yang tersimpan di raporList
+        var rapId = getRaporKey(studentId, mk);
+        var raporList = window.tsDB.get("raporList") || [];
+        var saved = raporList.find(function(r) {
+            return r.id === rapId || (r.studentId === studentId && r.monthKey === mk);
+        }) || null;
+
+        // Susun saran catatan otomatis jika tutor belum mengetik kesimpulan khusus
+        var autoSummaryLines = [];
+        if (presensiNotes.length > 0) {
+            presensiNotes.forEach(function(pn) {
+                autoSummaryLines.push("• [" + window.tsApp.formatTanggalIndo(pn.date) + " - " + pn.mapel + "] " + pn.note);
+            });
+        }
+        if (sesikuNotes.length > 0) {
+            sesikuNotes.forEach(function(sn) {
+                autoSummaryLines.push("• [Catatan " + sn.tutorName + "] " + sn.note);
+            });
+        }
+        var suggestedNote = autoSummaryLines.join("\n");
+
+        var finalTutorNote = "";
+        if (saved && typeof saved.catatanKhususTutor === "string" && saved.catatanKhususTutor.trim() !== "") {
+            finalTutorNote = saved.catatanKhususTutor.trim();
+        } else if (saved && typeof saved.catatanTutor === "string" && saved.catatanTutor.trim() !== "") {
+            finalTutorNote = saved.catatanTutor.trim();
+        } else {
+            finalTutorNote = suggestedNote;
+        }
+
+        var defaultPerkembangan = "Berkembang Baik";
+        if (saved && saved.perkembangan) {
+            defaultPerkembangan = saved.perkembangan;
+        } else if (saved && saved.sikap) {
+            defaultPerkembangan = saved.sikap === "Sangat Baik" ? "Sangat Berkembang" : (saved.sikap === "Baik" ? "Berkembang Baik" : (saved.sikap === "Cukup" ? "Cukup Berkembang" : "Perlu Pendampingan"));
+        } else if (kehadiran.total > 0 && kehadiran.A >= 3) {
+            defaultPerkembangan = "Perlu Pendampingan";
+        } else if (kehadiran.total > 0 && kehadiran.persenHadir >= 90) {
+            defaultPerkembangan = "Sangat Berkembang";
+        }
+
+        var sesiLabelStr = studentSlots.length > 0
+            ? studentSlots.map(function(sl) { return sl.hari.slice(0, 3) + " " + sl.jamMulai + " (" + sl.ruangan + ")"; }).join(", ")
+            : (st.jenisKelas || "Reguler");
+
+        var mapelSummary = Object.keys(mapelMap).map(function(m) {
+            return { mapel: m, materiList: mapelMap[m] };
+        });
+
+        return {
+            id: rapId,
+            monthKey: mk,
+            periode: (saved && saved.periode) ? saved.periode : getMonthLabel(mk),
+            studentId: st.id,
+            studentName: st.nama,
+            ortuNama: st.ortuNama || "Bapak/Ibu",
+            ortuWa: st.ortuWa || "",
+            programId: st.programId,
+            programName: prog ? prog.nama : "-",
+            jenisKelas: st.jenisKelas || "Reguler",
+            sesiLabel: sesiLabelStr,
+            tutorName: tutorDisplay,
+            tutorUsernames: Object.keys(tutorSet),
+            kehadiran: kehadiran,
+            agendaLogs: agendaLogs,
+            mapelSummary: mapelSummary,
+            presensiNotes: presensiNotes,
+            sesikuNotes: sesikuNotes,
+            sessionPhotos: sessionPhotos,
+            suggestedNote: suggestedNote,
+            perkembangan: defaultPerkembangan,
+            catatanKhususTutor: finalTutorNote,
+            hasCustomTutorNote: Boolean(saved && saved.catatanKhususTutor && saved.catatanKhususTutor.trim()),
+            tampilkanFoto: Boolean(saved && saved.tampilkanFoto),
+            updatedAt: (saved && saved.updatedAt) ? saved.updatedAt : (agendaLogs.length > 0 ? agendaLogs[agendaLogs.length - 1].date : window.tsApp.getTodayISO())
+        };
+    }
+
+    function getAccessibleStudentsForRapor(user) {
+        var isTutor = user && user.role === "tutor";
+        var activeStudents = (window.tsDB.get("students") || []).filter(function(s) { return s.status === "Aktif"; });
+        if (!isTutor) return activeStudents;
+
+        var mySchedules = (window.tsDB.get("schedules") || []).filter(function(s) {
+            return window.tsDB.getSlotTutors(s).indexOf(user.username) !== -1;
+        });
+        var allowedSet = {};
+        mySchedules.forEach(function(s) {
+            (s.studentIds || []).forEach(function(id) { allowedSet[id] = true; });
+        });
+        // Juga sertakan siswa yang pernah diajar tutor pada presensi bulan berjalan (misal kelas pengganti)
+        var mk = ensureRaporMonth();
+        (window.tsDB.get("attendanceSessions") || []).forEach(function(sess) {
+            if (String(sess.date || "").indexOf(mk) === 0 && sess.tutorUsername === user.username && sess.records) {
+                Object.keys(sess.records).forEach(function(id) { allowedSet[id] = true; });
+            }
+        });
+        return activeStudents.filter(function(s) { return Boolean(allowedSet[s.id]); });
+    }
+
     window.tsPdf = {
         setSubTab: function(tabName) { _subTab = tabName; rerender(); },
+
+        getRaporMonth: function() { return ensureRaporMonth(); },
+
+        openRaporForMonth: function(monthKey) {
+            if (monthKey) _raporMonth = monthKey;
+            if (window.tsManager && typeof window.tsManager.setDocSubTab === "function") {
+                window.tsManager.setDocSubTab("rapor");
+            }
+            window.tsApp.openPortalTab("dokumen-eval");
+        },
+
+        setAutoRaporFilter: function(monthVal, progVal, sesiVal, searchVal) {
+            if (monthVal !== null && monthVal !== undefined) _raporMonth = monthVal;
+            if (progVal !== null && progVal !== undefined) {
+                _raporFilterProg = progVal;
+                _raporFilterSesi = "ALL";
+            }
+            if (sesiVal !== null && sesiVal !== undefined) _raporFilterSesi = sesiVal;
+            if (searchVal !== null && searchVal !== undefined) _raporSearch = searchVal;
+            rerender();
+        },
+
+        onAutoRaporSearchLive: function(val) {
+            clearTimeout(this._raporSearchTimer);
+            this._raporSearchTimer = setTimeout(function() {
+                _raporSearch = val || "";
+                rerender();
+                if (window.tsApp && typeof window.tsApp.restoreFocusById === "function") {
+                    window.tsApp.restoreFocusById("ts-rapor-search-inp");
+                }
+            }, 220);
+        },
+
+        buildLiveRapor: buildLiveRapor,
+
+        // Dipanggil otomatis setiap kali Presensi Mengajar disimpan
+        syncRaporFromAttendance: function(sessionPayload) {
+            if (!sessionPayload || !sessionPayload.date || !sessionPayload.records) return;
+            var mk = String(sessionPayload.date).slice(0, 7);
+            var raporList = window.tsDB.get("raporList") || [];
+            var changed = false;
+
+            Object.keys(sessionPayload.records).forEach(function(studentId) {
+                var live = buildLiveRapor(studentId, mk);
+                if (!live) return;
+                var idx = raporList.findIndex(function(r) {
+                    return r.id === live.id || (r.studentId === studentId && r.monthKey === mk);
+                });
+                var prev = idx !== -1 ? raporList[idx] : null;
+                var payload = {
+                    id: live.id,
+                    monthKey: mk,
+                    periode: live.periode,
+                    studentId: live.studentId,
+                    studentName: live.studentName,
+                    programId: live.programId,
+                    jenisKelas: live.jenisKelas,
+                    sesiLabel: live.sesiLabel,
+                    tutorUsername: sessionPayload.tutorUsername || (prev ? prev.tutorUsername : ""),
+                    tutorName: live.tutorName,
+                    kehadiran: live.kehadiran,
+                    perkembangan: prev && prev.perkembangan ? prev.perkembangan : live.perkembangan,
+                    catatanKhususTutor: prev && typeof prev.catatanKhususTutor === "string" ? prev.catatanKhususTutor : "",
+                    tampilkanFoto: Boolean(prev && prev.tampilkanFoto),
+                    totalAgenda: live.agendaLogs.length,
+                    updatedAt: window.tsApp.getTodayISO()
+                };
+                if (idx !== -1) raporList[idx] = payload;
+                else raporList.unshift(payload);
+                changed = true;
+            });
+
+            if (changed) window.tsDB.set("raporList", raporList);
+        },
+
+        getSyncedRaporCount: function(user) {
+            var mk = ensureRaporMonth();
+            var list = getAccessibleStudentsForRapor(user);
+            var synced = 0;
+            list.forEach(function(st) {
+                var live = buildLiveRapor(st.id, mk);
+                if (live && live.agendaLogs.length > 0) synced++;
+            });
+            return synced;
+        },
 
         toggleLiveEditPreview: function() {
             var canvas = document.getElementById("ts-pdf-live-canvas");
@@ -129,336 +439,408 @@
             }, 120);
         },
 
-        // === 1. RAPOR PERKEMBANGAN SISWA (MULTI-ANAK, PER SESI, & BATCH EDIT PDF) ===
-        _batchRaporIds: [],
+        // =================================================================
+        // 1. RAPOR OTOMATIS (TANPA ANGKA — AGENDA, MATERI, HADIR-ALPA, & CATATAN)
+        // =================================================================
+        _batchStudentIds: [],
         _batchActiveIdx: 0,
+        _batchMonthKey: "",
 
         buildSingleRaporSheetHtml: function(r, addPageBreak) {
             var esc = window.tsApp.escapeHtml;
-            var prog = (window.tsDB.get("programs") || []).find(function(p) { return p.id === r.programId; });
-            var sch = r.slotId ? (window.tsDB.get("schedules") || []).find(function(s) { return s.id === r.slotId; }) : null;
-            var sesiInfo = r.sesiLabel || (sch ? (sch.hari + " " + sch.jamMulai + " • " + (sch.jenisKelas || "Reguler") + " (" + sch.ruangan + ")") : (r.jenisKelas || "Reguler"));
-            var att = getStudentAttendanceSummary(r.studentId);
+            var kh = r.kehadiran || { H: 0, S: 0, I: 0, A: 0, total: 0, persenHadir: 0 };
 
-            return '<div class="pdf-sheet' + (addPageBreak ? ' pdf-page-break' : '') + '">' +
-                buildPdfKop("RAPOR PERKEMBANGAN SISWA") +
-                '<div style="text-align:center; margin-bottom:14px;"><h2 style="margin:0; font-size:18px; color:#5C371C;">LAPORAN PERKEMBANGAN BELAJAR SISWA</h2><div style="font-size:12.5px; color:#6E5A4B; font-weight:700;">Periode: ' + esc(r.periode) + '</div></div>' +
-                '<table class="pdf-table"><tr><th style="width:18%;">Nama Siswa</th><td style="width:32%;"><b>' + esc(r.studentName) + '</b></td><th style="width:18%;">Program</th><td>' + esc(prog ? prog.nama : "-") + '</td></tr><tr><th>Sesi / Kelas</th><td>' + esc(sesiInfo) + '</td><th>Pengajar</th><td>' + esc(r.tutorName) + '</td></tr></table>' +
-                '<table class="pdf-table"><thead><tr><th style="width:40px; text-align:center;">No</th><th>Aspek Penilaian</th><th style="width:90px; text-align:center;">Skor</th><th style="width:140px; text-align:center;">Predikat</th></tr></thead><tbody>' +
-                    '<tr><td style="text-align:center;">1</td><td>Pemahaman &amp; Penguasaan Materi</td><td style="text-align:center; font-weight:800;">' + r.nilaiMateri + '</td><td style="text-align:center;">' + getPredikat(r.nilaiMateri) + '</td></tr>' +
-                    '<tr><td style="text-align:center;">2</td><td>Fokus &amp; Keaktifan di Kelas</td><td style="text-align:center; font-weight:800;">' + r.nilaiAktif + '</td><td style="text-align:center;">' + getPredikat(r.nilaiAktif) + '</td></tr>' +
-                    '<tr><td style="text-align:center;">3</td><td>Kemandirian &amp; Ketuntasan Latihan</td><td style="text-align:center; font-weight:800;">' + r.nilaiMandiri + '</td><td style="text-align:center;">' + getPredikat(r.nilaiMandiri) + '</td></tr>' +
-                    '<tr style="background:#FFF7EC;"><td colspan="2" style="text-align:right; font-weight:800;">Rata-Rata &amp; Sikap</td><td style="text-align:center; font-weight:900;">' + r.rataNilai + '</td><td style="text-align:center; font-weight:800; color:#1D9A78;">' + esc(r.sikap) + '</td></tr>' +
-                '</tbody></table>' +
-                '<table class="pdf-table" style="text-align:center;"><thead><tr><th style="text-align:center;">Hadir (H)</th><th style="text-align:center;">Sakit (S)</th><th style="text-align:center;">Izin (I)</th><th style="text-align:center;">Alpha (A)</th></tr></thead><tbody><tr><td style="text-align:center; font-weight:800; color:#1D9A78;">' + att.H + '</td><td style="text-align:center;">' + att.S + '</td><td style="text-align:center;">' + att.I + '</td><td style="text-align:center; font-weight:800; color:#EA5B4F;">' + att.A + '</td></tr></tbody></table>' +
-                (r.materiKuasai ? '<div style="margin-top:10px; padding:10px; background:#FFFBF6; border:1px solid #EADBC8; border-radius:8px; font-size:12px;"><b>Materi Dikuasai:</b> ' + esc(r.materiKuasai) + '</div>' : '') +
-                '<div style="margin-top:10px; padding:12px; background:#FFF7EC; border-left:4px solid #F58A1F; border-radius:6px; font-size:12.5px;"><b>Catatan Pengajar:</b><div style="white-space:pre-wrap; margin-top:4px;">' + esc(r.catatanTutor) + '</div></div>' +
-                '<div style="display:grid; grid-template-columns:1fr 1fr; margin-top:34px; text-align:center; font-size:12px;"><div>Mengetahui,<br><b>Manager Trika Sentia</b><div style="height:52px;"></div><b>Miss Ratna</b></div><div>Batam, ' + window.tsApp.formatTanggalIndo(r.date) + '<br><b>Pengajar Pembimbing</b><div style="height:52px;"></div><b>' + esc(r.tutorName) + '</b></div></div>' +
-            '</div>';
-        },
-
-        openFormRapor: function(raporId) {
-            var user = window.tsAuth.getUser();
-            var rapors = window.tsDB.get("raporList") || [];
-            var r = raporId ? rapors.find(function(x) { return x.id === raporId; }) : null;
-            var programs = window.tsDB.get("programs") || [];
-            var esc = window.tsApp.escapeHtml;
-
-            var studentPickerHtml = "";
-            if (r) {
-                studentPickerHtml =
-                    '<div class="ts-form-group"><label class="ts-label">Siswa</label><input type="text" class="ts-input" value="' + esc(r.studentName) + '" readonly style="background:#f5f0ea;"><input type="hidden" id="f-rap-single-student" value="' + esc(r.studentId) + '"></div>';
-            } else {
-                var progOpts = '<option value="ALL">⭐ Semua Program</option>' + programs.map(function(p) {
-                    return '<option value="' + esc(p.id) + '">' + esc(p.nama) + '</option>';
-                }).join("");
-
-                studentPickerHtml =
-                    '<div class="ts-form-group full-span" style="background:var(--ts-cream); border:1.5px solid var(--ts-border); border-radius:12px; padding:12px;">' +
-                        '<div style="font-weight:800; font-size:13px; color:var(--ts-brown); margin-bottom:8px;">👨‍🎓 Pilih Siswa (Bisa Centang > 1 Anak atau Langsung 1 Sesi Penuh)</div>' +
-                        '<div class="portal-form-grid" style="margin-bottom:8px;">' +
-                            '<div class="ts-form-group" style="margin-bottom:0;"><label class="ts-label">Filter Program</label><select id="f-rap-prog-filter" class="ts-select" onchange="window.tsPdf.refreshRaporSesiAndStudents(true)">' + progOpts + '</select></div>' +
-                            '<div class="ts-form-group" style="margin-bottom:0;"><label class="ts-label">Pilih Sesi (Otomatis Munculkan Siswa Sesi Ini)</label><select id="f-rap-sesi-filter" class="ts-select" onchange="window.tsPdf.refreshRaporSesiAndStudents(false)"></select></div>' +
-                        '</div>' +
-                        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">' +
-                            '<span id="f-rap-sel-count" class="ts-badge ts-badge-green">0 siswa dipilih</span>' +
-                            '<div style="display:flex; gap:6px;">' +
-                                '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsPdf.toggleAllRaporStudents(true)">☑️ Pilih Semua</button>' +
-                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsPdf.toggleAllRaporStudents(false)">⬜ Kosongkan</button>' +
-                            '</div>' +
-                        '</div>' +
-                        '<div id="f-rap-student-checks" class="tutor-checkbox-grid" style="max-height:165px; overflow-y:auto;"></div>' +
+            // Ringkasan Materi per Mapel
+            var materiSummaryHtml = "";
+            if (r.mapelSummary && r.mapelSummary.length > 0) {
+                materiSummaryHtml =
+                    '<div style="margin:10px 0 12px; padding:10px 13px; background:#FFFBF6; border:1px solid #EADBC8; border-radius:10px; font-size:11.5px;">' +
+                        '<div style="font-weight:800; color:#5C371C; margin-bottom:5px;">📚 Ringkasan Materi yang Dipelajari (' + esc(r.periode) + '):</div>' +
+                        '<ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:3px;">' +
+                            r.mapelSummary.map(function(m) {
+                                return '<li><b>' + esc(m.mapel) + ':</b> ' + esc(m.materiList.join(", ")) + '</li>';
+                            }).join("") +
+                        '</ul>' +
                     '</div>';
             }
 
-            var html =
-                '<form onsubmit="window.tsPdf.saveRapor(event, \'' + esc(r ? r.id : "") + '\')">' +
-                    '<div class="portal-form-grid">' +
-                        studentPickerHtml +
-                        '<div class="ts-form-group' + (r ? '' : ' full-span') + '"><label class="ts-label">Periode Rapor *</label><input type="text" id="f-rap-periode" class="ts-input" value="' + esc(r ? r.periode : getMonthLabel(window.tsApp.getMonthKey())) + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Penguasaan Materi (0-100) *</label><input type="number" id="f-rap-materi" class="ts-input" min="0" max="100" value="' + (r ? r.nilaiMateri : 85) + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Fokus &amp; Keaktifan (0-100) *</label><input type="number" id="f-rap-aktif" class="ts-input" min="0" max="100" value="' + (r ? r.nilaiAktif : 85) + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Kemandirian Latihan (0-100) *</label><input type="number" id="f-rap-mandiri" class="ts-input" min="0" max="100" value="' + (r ? r.nilaiMandiri : 85) + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Sikap Belajar *</label><select id="f-rap-sikap" class="ts-select"><option value="Sangat Baik"' + (!r || r.sikap === "Sangat Baik" ? " selected" : "") + '>Sangat Baik</option><option value="Baik"' + (r && r.sikap === "Baik" ? " selected" : "") + '>Baik</option><option value="Cukup"' + (r && r.sikap === "Cukup" ? " selected" : "") + '>Cukup</option><option value="Perlu Pendampingan"' + (r && r.sikap === "Perlu Pendampingan" ? " selected" : "") + '>Perlu Pendampingan</option></select></div>' +
-                        '<div class="ts-form-group full-span"><label class="ts-label">Materi yang Dikuasai (Template awal, bisa diedit lagi per anak)</label><input type="text" id="f-rap-kuasai" class="ts-input" value="' + esc(r ? (r.materiKuasai || "") : "") + '"></div>' +
-                        '<div class="ts-form-group full-span"><label class="ts-label">Catatan &amp; Saran Pengajar *</label><textarea id="f-rap-catatan" class="ts-textarea" rows="3" required>' + esc(r ? (r.catatanTutor || "") : "") + '</textarea></div>' +
-                    '</div>' +
-                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">' +
-                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
-                        '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">' + (r ? '💾 Simpan Perubahan' : '💾 Buat Rapor &amp; Buka PDF Editor') + '</button>' +
-                    '</div>' +
-                '</form>';
-            window.tsApp.openDynamicModal(r ? "✏️ Edit Rapor Siswa" : "📄 Buat Rapor Siswa (Bisa > 1 Anak / Per Sesi)", html, 700);
-            if (!r) this.refreshRaporSesiAndStudents(true);
+            // Tabel Kronologis Agenda Presensi & Teaching Journal
+            var agendaRowsHtml = "";
+            if (r.agendaLogs && r.agendaLogs.length > 0) {
+                agendaRowsHtml = r.agendaLogs.map(function(ag, idx) {
+                    var sm = getStatusMeta(ag.status);
+                    var rowBg = ag.status === "A" ? "background:#FFF5F4;" : (ag.status === "S" || ag.status === "I" ? "background:#FFFDF4;" : "");
+                    var journalParts = [];
+                    if (ag.topik) journalParts.push("<b>Topik:</b> " + esc(ag.topik));
+                    if (ag.keterangan) journalParts.push(esc(ag.keterangan));
+                    var journalTxt = journalParts.length > 0 ? journalParts.join("<br>") : "-";
+                    var childNoteTxt = ag.studentNote ? esc(ag.studentNote) : '<span style="color:#8C7A6B;">-</span>';
+
+                    return '<tr style="' + rowBg + '">' +
+                        '<td style="text-align:center;">' + (idx + 1) + '</td>' +
+                        '<td style="white-space:nowrap;"><b>' + window.tsApp.formatTanggalIndo(ag.date) + '</b><div style="font-size:9.5px; color:#6E5A4B;">' + esc(ag.hari) + (ag.jamMulai ? ' • ' + esc(ag.jamMulai) : '') + '</div></td>' +
+                        '<td style="text-align:center;"><span style="display:inline-block; padding:2px 8px; border-radius:99px; font-size:10px; font-weight:800; background:' + sm.bg + '; color:' + sm.color + ';">' + sm.label + '</span></td>' +
+                        '<td><b>' + esc(ag.mapel) + '</b><div style="font-size:10.5px; color:#3E2411;">' + esc(ag.judulMateri) + '</div></td>' +
+                        '<td style="font-size:10.5px;">' + journalTxt + '</td>' +
+                        '<td style="font-size:10.5px;">' + childNoteTxt + '</td>' +
+                    '</tr>';
+                }).join("");
+            } else {
+                agendaRowsHtml = '<tr><td colspan="6" style="text-align:center; padding:16px; color:#6E5A4B;">Belum ada agenda presensi &amp; teaching journal tercatat pada periode ' + esc(r.periode) + '.</td></tr>';
+            }
+
+            // Foto tidak lagi dilampirkan ke rapor
+            var photosHtml = "";
+
+            var tutorNoteContent = r.catatanKhususTutor
+                ? esc(r.catatanKhususTutor)
+                : "Ananda mengikuti kegiatan belajar dengan baik pada periode ini. Mohon terus dukung kebiasaan belajar rutin di rumah.";
+
+            return '<div class="pdf-sheet' + (addPageBreak ? ' pdf-page-break' : '') + '">' +
+                buildPdfKop("RAPOR & AGENDA BELAJAR") +
+                '<div style="text-align:center; margin-bottom:12px;">' +
+                    '<h2 style="margin:0; font-size:17.5px; color:#5C371C;">LAPORAN PERKEMBANGAN &amp; AGENDA BELAJAR SISWA</h2>' +
+                    '<div style="font-size:12px; color:#6E5A4B; font-weight:700;">Periode: ' + esc(r.periode) + '</div>' +
+                '</div>' +
+
+                '<table class="pdf-table" style="margin-bottom:10px;">' +
+                    '<tr><th style="width:18%;">Nama Siswa</th><td style="width:32%;"><b>' + esc(r.studentName) + '</b></td><th style="width:18%;">Program</th><td><b>' + esc(r.programName) + '</b> (' + esc(r.jenisKelas) + ')</td></tr>' +
+                    '<tr><th>Jadwal / Sesi</th><td>' + esc(r.sesiLabel) + '</td><th>Pengajar</th><td>' + esc(r.tutorName) + '</td></tr>' +
+                    '<tr><th>Perkembangan</th><td colspan="3"><b style="color:#116D54;">' + esc(r.perkembangan) + '</b> • Kehadiran: <b>' + kh.H + ' dari ' + kh.total + ' pertemuan (' + kh.persenHadir + '%)</b></td></tr>' +
+                '</table>' +
+
+                '<table class="pdf-table" style="text-align:center; margin-bottom:10px;">' +
+                    '<thead><tr>' +
+                        '<th style="text-align:center;">Total Sesi</th>' +
+                        '<th style="text-align:center; background:#E6F7F1; color:#116D54;">Hadir (H)</th>' +
+                        '<th style="text-align:center; background:#FFF4CC; color:#9A5B00;">Sakit (S)</th>' +
+                        '<th style="text-align:center; background:#EEF2FF; color:#2747B8;">Izin (I)</th>' +
+                        '<th style="text-align:center; background:#FDECEB; color:#B83227;">Alpha (A)</th>' +
+                        '<th style="text-align:center;">Persentase Hadir</th>' +
+                    '</tr></thead>' +
+                    '<tbody><tr>' +
+                        '<td style="text-align:center; font-weight:800;">' + kh.total + '</td>' +
+                        '<td style="text-align:center; font-weight:900; color:#116D54;">' + kh.H + '</td>' +
+                        '<td style="text-align:center; font-weight:800; color:#9A5B00;">' + kh.S + '</td>' +
+                        '<td style="text-align:center; font-weight:800; color:#2747B8;">' + kh.I + '</td>' +
+                        '<td style="text-align:center; font-weight:900; color:#B83227;">' + kh.A + '</td>' +
+                        '<td style="text-align:center; font-weight:800; color:#5C371C;">' + kh.persenHadir + '%</td>' +
+                    '</tr></tbody>' +
+                '</table>' +
+
+                materiSummaryHtml +
+
+                '<div style="font-weight:800; font-size:12px; color:#5C371C; margin:10px 0 4px;">🗓️ Agenda Pertemuan, Materi &amp; Teaching Journal:</div>' +
+                '<table class="pdf-table" style="font-size:11px;">' +
+                    '<thead><tr>' +
+                        '<th style="width:26px; text-align:center;">No</th>' +
+                        '<th style="width:92px;">Tanggal</th>' +
+                        '<th style="width:62px; text-align:center;">Presensi</th>' +
+                        '<th style="width:140px;">Mapel &amp; Materi</th>' +
+                        '<th>Teaching Journal Kelas</th>' +
+                        '<th style="width:155px;">Catatan Khusus Anak</th>' +
+                    '</tr></thead>' +
+                    '<tbody>' + agendaRowsHtml + '</tbody>' +
+                '</table>' +
+
+                '<div style="margin-top:12px; padding:12px 14px; background:#FFF7EC; border-left:4px solid #F58A1F; border-radius:8px; font-size:12px;">' +
+                    '<b style="color:#5C371C;">📝 Catatan Khusus Tutor &amp; Rekomendasi Belajar:</b>' +
+                    '<div style="white-space:pre-wrap; margin-top:5px; color:#2B1D12; line-height:1.55;">' + tutorNoteContent + '</div>' +
+                '</div>' +
+
+                photosHtml +
+
+                '<div style="display:grid; grid-template-columns:1fr 1fr; margin-top:28px; text-align:center; font-size:12px;">' +
+                    '<div>Mengetahui,<br><b>Manager Trika Sentia</b><div style="height:48px;"></div><b>Miss Ratna</b></div>' +
+                    '<div>Batam, ' + window.tsApp.formatTanggalIndo(window.tsApp.getTodayISO()) + '<br><b>Pengajar Pembimbing</b><div style="height:48px;"></div><b>' + esc(r.tutorName) + '</b></div>' +
+                '</div>' +
+            '</div>';
         },
 
-        refreshRaporSesiAndStudents: function(rebuildSesiDropdown) {
-            var user = window.tsAuth.getUser();
-            var isTutor = user && user.role === "tutor";
-            var progVal = (document.getElementById("f-rap-prog-filter") || {}).value || "ALL";
-            var sesiEl = document.getElementById("f-rap-sesi-filter");
-            var checksEl = document.getElementById("f-rap-student-checks");
-            if (!sesiEl || !checksEl) return;
-
+        // Panel Daftar Rapor Otomatis (dipakai oleh modul-manager-eval.js & renderTabRaporPdf)
+        renderAutoRaporPanelHtml: function(user) {
             var esc = window.tsApp.escapeHtml;
-            var allSchedules = window.tsDB.get("schedules") || [];
-            var accessibleSchedules = isTutor
-                ? allSchedules.filter(function(s) { return window.tsDB.getSlotTutors(s).indexOf(user.username) !== -1; })
-                : allSchedules.slice();
+            var mk = ensureRaporMonth();
+            var isTutor = user && user.role === "tutor";
 
-            var sesiFiltered = accessibleSchedules.filter(function(s) {
-                return progVal === "ALL" || s.programId === progVal;
+            var progsAll = window.tsDB.get("programs") || [];
+            var allSch = window.tsDB.get("schedules") || [];
+            var schCandidates = allSch.filter(function(s) {
+                if (isTutor && window.tsDB.getSlotTutors(s).indexOf(user.username) === -1) return false;
+                if (_raporFilterProg !== "ALL" && s.programId !== _raporFilterProg) return false;
+                return true;
             }).sort(function(a, b) {
                 var d = window.tsDB.DAYS_ORDER.indexOf(a.hari) - window.tsDB.DAYS_ORDER.indexOf(b.hari);
                 return d !== 0 ? d : (window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai));
             });
 
-            if (rebuildSesiDropdown) {
-                sesiEl.innerHTML = '<option value="ALL">🎯 Semua Sesi</option>' + sesiFiltered.map(function(s) {
-                    var cnt = window.tsDB.getSessionStudents(s).length;
-                    return '<option value="' + esc(s.id) + '">' + esc(s.hari.slice(0, 3) + " " + s.jamMulai + " • " + window.tsDB.getScheduleLabel(s) + " (" + s.ruangan + ") [" + cnt + " siswa]") + '</option>';
-                }).join("");
+            if (_raporFilterSesi !== "ALL" && !schCandidates.some(function(s) { return s.id === _raporFilterSesi; })) {
+                _raporFilterSesi = "ALL";
             }
 
-            var sesiVal = sesiEl.value || "ALL";
-            var students = (window.tsDB.get("students") || []).filter(function(st) { return st.status === "Aktif"; });
-            var progsMap = {}; (window.tsDB.get("programs") || []).forEach(function(p) { progsMap[p.id] = p; });
+            var students = getAccessibleStudentsForRapor(user);
+            var pickedSch = _raporFilterSesi !== "ALL" ? allSch.find(function(s) { return s.id === _raporFilterSesi; }) : null;
 
-            var shownStudents = [];
-            if (sesiVal !== "ALL") {
-                shownStudents = window.tsDB.getSessionStudents(sesiVal);
-            } else {
-                var allowedIds = null;
-                if (isTutor) {
-                    var idSet = {};
-                    accessibleSchedules.forEach(function(s) { (s.studentIds || []).forEach(function(id) { idSet[id] = true; }); });
-                    allowedIds = Object.keys(idSet);
+            var filteredStudents = students.filter(function(st) {
+                if (_raporFilterProg !== "ALL" && st.programId !== _raporFilterProg) return false;
+                if (pickedSch) {
+                    var ids = Array.isArray(pickedSch.studentIds) ? pickedSch.studentIds : [];
+                    if (ids.indexOf(st.id) === -1) return false;
                 }
-                shownStudents = students.filter(function(st) {
-                    if (progVal !== "ALL" && st.programId !== progVal) return false;
-                    if (allowedIds && allowedIds.length > 0 && allowedIds.indexOf(st.id) === -1) return false;
-                    return true;
-                });
-            }
+                if (_raporSearch) {
+                    var q = _raporSearch.toLowerCase();
+                    if (String(st.nama || "").toLowerCase().indexOf(q) === -1 && String(st.ortuNama || "").toLowerCase().indexOf(q) === -1) return false;
+                }
+                return true;
+            });
 
-            if (shownStudents.length === 0) {
-                checksEl.innerHTML = '<span class="ts-text-muted" style="font-size:12px;">Belum ada siswa pada filter program/sesi ini.</span>';
-                this.updateRaporSelCount();
-                return;
-            }
+            var liveRows = filteredStudents.map(function(st) {
+                return buildLiveRapor(st.id, mk);
+            }).filter(Boolean);
 
-            // Jika memilih sesi spesifik, langsung centang semua anak dalam sesi tersebut!
-            var autoCheck = (sesiVal !== "ALL");
-            checksEl.innerHTML = shownStudents.map(function(st) {
-                var pName = progsMap[st.programId] ? progsMap[st.programId].nama : "-";
-                return '<label class="tutor-checkbox-pill">' +
-                    '<input type="checkbox" class="f-rap-std-chk" value="' + esc(st.id) + '"' + (autoCheck ? " checked" : "") + ' onchange="window.tsPdf.updateRaporSelCount()">' +
-                    '<span style="font-size:12px;">' + esc(st.nama) + ' <small style="color:var(--ts-muted);">(' + esc(pName) + ')</small></span>' +
-                '</label>';
+            // Urutkan siswa yang sudah punya presensi di bulan ini ke bagian atas
+            liveRows.sort(function(a, b) {
+                if (b.agendaLogs.length !== a.agendaLogs.length) return b.agendaLogs.length - a.agendaLogs.length;
+                return String(a.studentName).localeCompare(String(b.studentName));
+            });
+
+            var syncedOnlyIds = liveRows.filter(function(r) { return r.agendaLogs.length > 0; }).map(function(r) { return r.studentId; });
+            var allListedIds = liveRows.map(function(r) { return r.studentId; });
+            window._lastAutoRaporStudentIds = syncedOnlyIds.length > 0 ? syncedOnlyIds : allListedIds;
+
+            var rapProgOpts = '<option value="ALL"' + (_raporFilterProg === "ALL" ? " selected" : "") + '>⭐ Semua Program</option>' + progsAll.map(function(p) {
+                return '<option value="' + esc(p.id) + '"' + (_raporFilterProg === p.id ? " selected" : "") + '>' + esc(p.nama) + '</option>';
             }).join("");
-            this.updateRaporSelCount();
+
+            var rapSesiOpts = '<option value="ALL"' + (_raporFilterSesi === "ALL" ? " selected" : "") + '>🎯 Semua Sesi</option>' + schCandidates.map(function(s) {
+                return '<option value="' + esc(s.id) + '"' + (_raporFilterSesi === s.id ? " selected" : "") + '>' + esc(s.hari.slice(0, 3) + " " + s.jamMulai + " • " + window.tsDB.getScheduleLabel(s) + " (" + s.ruangan + ")") + '</option>';
+            }).join("");
+
+            var rowsHtml = liveRows.map(function(r, idx) {
+                var kh = r.kehadiran;
+                var hasAgenda = r.agendaLogs.length > 0;
+                var materiChips = r.mapelSummary.slice(0, 2).map(function(m) {
+                    return '<div><b>' + esc(m.mapel) + ':</b> ' + esc(m.materiList.slice(0, 2).join(", ")) + (m.materiList.length > 2 ? ' (+' + (m.materiList.length - 2) + ')' : '') + '</div>';
+                }).join("");
+                var notePreview = r.catatanKhususTutor
+                    ? esc(r.catatanKhususTutor.slice(0, 80)) + (r.catatanKhususTutor.length > 80 ? "..." : "")
+                    : '<span class="ts-text-muted">Belum ada catatan tambahan</span>';
+
+                return '<tr>' +
+                    '<td>' + (idx + 1) + '</td>' +
+                    '<td>' +
+                        '<strong>' + esc(r.studentName) + '</strong>' +
+                        '<div class="ts-text-muted" style="font-size:11.5px;">' + esc(r.programName) + ' • ' + esc(r.sesiLabel) + '</div>' +
+                    '</td>' +
+                    '<td>' +
+                        (hasAgenda
+                            ? '<div style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:3px;">' +
+                                '<span class="ts-badge ts-badge-green" style="font-size:10.5px;">H: ' + kh.H + '</span>' +
+                                (kh.S > 0 ? '<span class="ts-badge ts-badge-orange" style="font-size:10.5px;">S: ' + kh.S + '</span>' : '') +
+                                (kh.I > 0 ? '<span class="ts-badge ts-badge-blue" style="font-size:10.5px;">I: ' + kh.I + '</span>' : '') +
+                                (kh.A > 0 ? '<span class="ts-badge ts-badge-red" style="font-size:10.5px;">A: ' + kh.A + '</span>' : '') +
+                              '</div>' +
+                              '<div class="ts-text-muted" style="font-size:11px;">' + kh.total + ' sesi (' + kh.persenHadir + '% hadir)</div>'
+                            : '<span class="ts-badge ts-badge-brown" style="font-size:10.5px;">Belum ada presensi</span>') +
+                    '</td>' +
+                    '<td style="font-size:12px;">' +
+                        (hasAgenda
+                            ? materiChips + '<div class="ts-text-muted" style="font-size:11px;">' + r.agendaLogs.length + ' agenda &amp; teaching journal</div>'
+                            : '<span class="ts-text-muted">Otomatis terisi saat presensi disimpan</span>') +
+                    '</td>' +
+                    '<td style="font-size:12px;">' +
+                        '<div style="margin-bottom:3px;"><span class="ts-badge ts-badge-green" style="font-size:10.5px;">' + esc(r.perkembangan) + '</span>' + (r.presensiNotes.length > 0 ? ' <span class="ts-badge ts-badge-orange" style="font-size:10px;">' + r.presensiNotes.length + ' catatan sesi</span>' : '') + '</div>' +
+                        '<div style="font-size:11.5px; color:var(--ts-text);">' + notePreview + '</div>' +
+                    '</td>' +
+                    '<td><div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+                        '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsPdf.printRapor(\'' + esc(r.studentId) + '\', \'' + esc(mk) + '\')">🖨️ PDF / Catatan</button>' +
+                        '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsPdf.sendRaporWa(\'' + esc(r.studentId) + '\', \'' + esc(mk) + '\')">💬 WA</button>' +
+                    '</div></td>' +
+                '</tr>';
+            }).join("");
+
+            return '' +
+                '<div style="background:var(--ts-teal-soft); border:1px solid #9EE0CB; border-left:4px solid var(--ts-teal); border-radius:12px; padding:10px 14px; margin-bottom:14px; font-size:12.5px; color:#0E5A45; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">' +
+                    '<div>✨ <b>Rapor Otomatis Tersinkron:</b> Agenda pertemuan, materi, teaching journal, rekap Hadir–Alpha, dan catatan anak dari <b>Presensi Mengajar</b> &amp; <b>Sesiku</b> langsung tergenerate ke rapor tanpa input nilai angka.</div>' +
+                    '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsAbsensiJurnal && window.tsAbsensiJurnal.openPresensiHub()">📝 Isi Presensi Mengajar</button>' +
+                '</div>' +
+
+                '<div class="portal-toolbar">' +
+                    '<div class="portal-toolbar-filters">' +
+                        '<input type="month" class="ts-input" value="' + esc(mk) + '" onchange="window.tsPdf.setAutoRaporFilter(this.value, null, null, null)">' +
+                        '<select class="ts-select" onchange="window.tsPdf.setAutoRaporFilter(null, this.value, null, null)">' + rapProgOpts + '</select>' +
+                        '<select class="ts-select" onchange="window.tsPdf.setAutoRaporFilter(null, null, this.value, null)">' + rapSesiOpts + '</select>' +
+                        '<input type="text" id="ts-rapor-search-inp" class="ts-input" placeholder="🔍 Cari nama siswa..." value="' + esc(_raporSearch) + '" oninput="window.tsPdf.onAutoRaporSearchLive(this.value)">' +
+                    '</div>' +
+                    '<div class="portal-toolbar-actions">' +
+                        (window._lastAutoRaporStudentIds.length > 0
+                            ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsPdf.openBatchRaporPdfModal(window._lastAutoRaporStudentIds, 0, \'' + esc(mk) + '\')">📑 Buka Batch PDF (' + window._lastAutoRaporStudentIds.length + ' Siswa)</button>'
+                            : '') +
+                    '</div>' +
+                '</div>' +
+
+                '<div class="ts-table-wrap">' +
+                    '<table class="ts-table">' +
+                        '<thead><tr><th>No</th><th>Siswa, Program &amp; Sesi</th><th>Presensi (' + esc(getMonthLabel(mk)) + ')</th><th>Materi &amp; Teaching Journal</th><th>Perkembangan &amp; Catatan Tutor</th><th>Aksi</th></tr></thead>' +
+                        '<tbody>' + (rowsHtml || '<tr><td colspan="6" class="ts-text-center" style="padding:26px; color:var(--ts-muted);">Belum ada siswa aktif pada filter ini.</td></tr>') + '</tbody>' +
+                    '</table>' +
+                '</div>';
         },
 
-        toggleAllRaporStudents: function(checkState) {
-            document.querySelectorAll(".f-rap-std-chk").forEach(function(el) { el.checked = checkState; });
-            this.updateRaporSelCount();
-        },
-
-        updateRaporSelCount: function() {
-            var cnt = document.querySelectorAll(".f-rap-std-chk:checked").length;
-            var el = document.getElementById("f-rap-sel-count");
-            if (el) el.textContent = cnt + " siswa dipilih";
-        },
-
-        saveRapor: function(e, existingId) {
-            e.preventDefault();
+        // Kompatibilitas bila ada tombol lama memanggil openFormRapor
+        openFormRapor: function(studentIdOpt) {
+            var mk = ensureRaporMonth();
+            if (studentIdOpt) {
+                this.openBatchRaporPdfModal([studentIdOpt], 0, mk);
+                return;
+            }
             var user = window.tsAuth.getUser();
-            var students = window.tsDB.get("students") || [];
-            var schedules = window.tsDB.get("schedules") || [];
-            var list = window.tsDB.get("raporList") || [];
-
-            var n1 = Math.min(100, Math.max(0, parseInt(document.getElementById("f-rap-materi").value, 10) || 0));
-            var n2 = Math.min(100, Math.max(0, parseInt(document.getElementById("f-rap-aktif").value, 10) || 0));
-            var n3 = Math.min(100, Math.max(0, parseInt(document.getElementById("f-rap-mandiri").value, 10) || 0));
-            var periode = document.getElementById("f-rap-periode").value.trim();
-            var sikap = document.getElementById("f-rap-sikap").value;
-            var materiKuasai = document.getElementById("f-rap-kuasai").value.trim();
-            var catatanTutor = document.getElementById("f-rap-catatan").value.trim();
-
-            // Mode Edit 1 Rapor
-            if (existingId) {
-                var idx = list.findIndex(function(x) { return x.id === existingId; });
-                if (idx !== -1) {
-                    list[idx] = Object.assign({}, list[idx], {
-                        periode: periode, nilaiMateri: n1, nilaiAktif: n2, nilaiMandiri: n3,
-                        rataNilai: Math.round((n1 + n2 + n3) / 3),
-                        sikap: sikap, materiKuasai: materiKuasai, catatanTutor: catatanTutor
-                    });
-                    window.tsDB.set("raporList", list);
-                }
-                window.tsApp.closeModal("modal-ts-dynamic");
-                window.tsApp.toast("Perubahan rapor tersimpan!", "success");
-                rerender();
+            var list = getAccessibleStudentsForRapor(user).map(function(s) { return s.id; });
+            if (list.length === 0) {
+                window.tsApp.toast("Belum ada siswa aktif.", "error");
                 return;
             }
-
-            // Mode Buat Baru (Bisa > 1 Anak / 1 Sesi Penuh)
-            var pickedIds = Array.from(document.querySelectorAll(".f-rap-std-chk:checked")).map(function(el) { return el.value; });
-            if (pickedIds.length === 0) {
-                window.tsApp.toast("Centang minimal 1 siswa terlebih dahulu.", "error");
-                return;
-            }
-
-            var pickedSesiId = (document.getElementById("f-rap-sesi-filter") || {}).value || "ALL";
-            var pickedSesiObj = pickedSesiId !== "ALL" ? schedules.find(function(s) { return s.id === pickedSesiId; }) : null;
-            var createdIds = [];
-            var nowTs = Date.now();
-
-            pickedIds.forEach(function(sid, i) {
-                var st = students.find(function(x) { return x.id === sid; });
-                if (!st) return;
-                var slotObj = pickedSesiObj || schedules.find(function(s) { return Array.isArray(s.studentIds) && s.studentIds.indexOf(sid) !== -1; });
-                var rapId = "rap_" + nowTs + "_" + i;
-                list.unshift({
-                    id: rapId,
-                    studentId: sid,
-                    studentName: st.nama,
-                    programId: st.programId,
-                    jenisKelas: st.jenisKelas || "Reguler",
-                    slotId: slotObj ? slotObj.id : "",
-                    sesiLabel: slotObj ? (slotObj.hari + " " + slotObj.jamMulai + " • " + (slotObj.jenisKelas || "Reguler") + " (" + slotObj.ruangan + ")") : (st.jenisKelas || "Reguler"),
-                    periode: periode,
-                    nilaiMateri: n1, nilaiAktif: n2, nilaiMandiri: n3,
-                    rataNilai: Math.round((n1 + n2 + n3) / 3),
-                    sikap: sikap,
-                    materiKuasai: materiKuasai,
-                    catatanTutor: catatanTutor,
-                    kehadiran: getStudentAttendanceSummary(sid),
-                    tutorUsername: user ? user.username : "tutor",
-                    tutorName: user ? user.nama : "Pengajar",
-                    date: window.tsApp.getTodayISO()
-                });
-                createdIds.push(rapId);
-            });
-
-            window.tsDB.set("raporList", list);
-            rerender();
-            window.tsApp.toast("Berhasil membuat " + createdIds.length + " rapor! Anda masih bisa mengedit masing-masing PDF di bawah.", "success");
-            this.openBatchRaporPdfModal(createdIds, 0);
+            this.openBatchRaporPdfModal(list, 0, mk);
         },
 
-        // === MODAL BATCH PDF RAPOR (BISA EDIT DATA PER ANAK & LANGSUNG TERSIMPAN + CETAK 1 / SEMUA) ===
-        openBatchRaporPdfModal: function(raporIds, activeIndex) {
-            var allRapors = window.tsDB.get("raporList") || [];
-            var validIds = (Array.isArray(raporIds) ? raporIds : []).filter(function(id) {
-                return allRapors.some(function(r) { return r.id === id; });
+        // === MODAL BATCH PDF RAPOR (EDIT CATATAN KHUSUS TUTOR & PERKEMBANGAN + CETAK 1 / SEMUA) ===
+        openBatchRaporPdfModal: function(studentIds, activeIndex, monthKeyOpt) {
+            var mk = monthKeyOpt || this._batchMonthKey || ensureRaporMonth();
+            var validIds = (Array.isArray(studentIds) ? studentIds : []).filter(function(sid) {
+                return Boolean(buildLiveRapor(sid, mk));
             });
-            if (validIds.length === 0) { window.tsApp.toast("Tidak ada rapor untuk ditampilkan.", "error"); return; }
+            if (validIds.length === 0) {
+                window.tsApp.toast("Tidak ada rapor siswa untuk ditampilkan.", "error");
+                return;
+            }
 
-            this._batchRaporIds = validIds;
+            this._batchStudentIds = validIds;
             this._batchActiveIdx = Math.max(0, Math.min(validIds.length - 1, Number(activeIndex) || 0));
+            this._batchMonthKey = mk;
 
-            var curId = validIds[this._batchActiveIdx];
-            var curRapor = allRapors.find(function(r) { return r.id === curId; });
+            var curStudentId = validIds[this._batchActiveIdx];
+            var curRapor = buildLiveRapor(curStudentId, mk);
             var esc = window.tsApp.escapeHtml;
 
-            var studentTabsHtml = validIds.map(function(id, idx) {
-                var rObj = allRapors.find(function(x) { return x.id === id; });
+            var studentTabsHtml = validIds.map(function(sid, idx) {
+                var rObj = buildLiveRapor(sid, mk);
                 var isAct = (idx === window.tsPdf._batchActiveIdx);
-                return '<button type="button" class="ts-btn ' + (isAct ? 'ts-btn-primary' : 'ts-btn-outline') + ' ts-btn-xs" onclick="window.tsPdf.openBatchRaporPdfModal(window.tsPdf._batchRaporIds, ' + idx + ')">' +
-                    (idx + 1) + '. ' + esc(rObj ? rObj.studentName : "Siswa") +
+                return '<button type="button" class="ts-btn ' + (isAct ? 'ts-btn-primary' : 'ts-btn-outline') + ' ts-btn-xs" onclick="window.tsPdf.openBatchRaporPdfModal(window.tsPdf._batchStudentIds, ' + idx + ', \'' + esc(mk) + '\')">' +
+                    (idx + 1) + '. ' + esc(rObj ? rObj.studentName : "Siswa") + (rObj ? ' (' + rObj.agendaLogs.length + ')' : '') +
                 '</button>';
+            }).join("");
+
+            var perkOpts = PERKEMBANGAN_OPTIONS.map(function(opt) {
+                return '<option value="' + esc(opt) + '"' + (curRapor.perkembangan === opt ? " selected" : "") + '>' + esc(opt) + '</option>';
             }).join("");
 
             var singleSheet = this.buildSingleRaporSheetHtml(curRapor, false);
             _pendingPrintHtml = singleSheet;
-            _pendingPrintTitle = "Rapor_" + String(curRapor.studentName).replace(/\s+/g, "_");
+            _pendingPrintTitle = "Rapor_" + String(curRapor.studentName).replace(/\s+/g, "_") + "_" + mk;
 
             var html =
                 '<div style="background:var(--ts-cream); border:1px solid var(--ts-border); border-radius:12px; padding:10px 12px; margin-bottom:12px;">' +
                     '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">' +
-                        '<strong style="font-size:12.5px; color:var(--ts-brown);">📑 Daftar PDF Rapor (' + validIds.length + ' Siswa) — Pilih anak untuk edit / cetak:</strong>' +
+                        '<strong style="font-size:12.5px; color:var(--ts-brown);">📑 Rapor Otomatis ' + esc(getMonthLabel(mk)) + ' (' + validIds.length + ' Siswa):</strong>' +
                         '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
-                            '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsPdf.printAllBatchRapors()">🖨️ Cetak Semua (' + validIds.length + ' PDF)</button>' +
+                            (validIds.length > 1 ? '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsPdf.printAllBatchRapors()">🖨️ Cetak Semua (' + validIds.length + ' PDF)</button>' : '') +
                             '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsPdf.executePendingPrint()">🖨️ Cetak PDF Anak Ini</button>' +
-                            '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsPdf.sendRaporWa(\'' + esc(curRapor.id) + '\')">💬 WA Anak Ini</button>' +
+                            '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsPdf.sendRaporWa(\'' + esc(curRapor.studentId) + '\', \'' + esc(mk) + '\')">💬 WA Anak Ini</button>' +
                         '</div>' +
                     '</div>' +
-                    '<div style="display:flex; gap:5px; flex-wrap:wrap;">' + studentTabsHtml + '</div>' +
+                    (validIds.length > 1 ? '<div style="display:flex; gap:5px; flex-wrap:wrap;">' + studentTabsHtml + '</div>' : '') +
                 '</div>' +
 
-                '<form onsubmit="window.tsPdf.saveInlineBatchRapor(event, \'' + esc(curRapor.id) + '\')" style="background:#FFFBF6; border:1.5px dashed var(--ts-orange); border-radius:12px; padding:11px 13px; margin-bottom:12px;">' +
+                '<form onsubmit="window.tsPdf.saveInlineBatchRapor(event, \'' + esc(curRapor.studentId) + '\', \'' + esc(mk) + '\')" style="background:#FFFBF6; border:1.5px dashed var(--ts-orange); border-radius:12px; padding:12px 14px; margin-bottom:12px;">' +
                     '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">' +
-                        '<strong style="font-size:12.5px; color:var(--ts-brown);">✏️ Edit Khusus Rapor: ' + esc(curRapor.studentName) + ' (Otomatis Tersimpan ke Database)</strong>' +
-                        '<button type="submit" class="ts-btn ts-btn-success ts-btn-xs">💾 Simpan Edit &amp; Perbarui PDF</button>' +
+                        '<strong style="font-size:12.5px; color:var(--ts-brown);">✏️ Catatan Khusus Tutor &amp; Profil Perkembangan — ' + esc(curRapor.studentName) + '</strong>' +
+                        '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
+                            (curRapor.suggestedNote ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsPdf.fillSuggestedTutorNote(\'' + esc(curRapor.studentId) + '\', \'' + esc(mk) + '\')">📥 Susun dari Catatan Sesi &amp; Sesiku</button>' : '') +
+                            '<button type="submit" class="ts-btn ts-btn-success ts-btn-xs">💾 Simpan &amp; Perbarui PDF</button>' +
+                        '</div>' +
                     '</div>' +
-                    '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(125px, 1fr)); gap:8px; margin-bottom:8px;">' +
-                        '<div><label class="ts-label" style="font-size:11px;">Materi (0-100)</label><input type="number" id="br-n1" class="ts-input" style="padding:6px 8px; font-size:12px;" min="0" max="100" value="' + curRapor.nilaiMateri + '"></div>' +
-                        '<div><label class="ts-label" style="font-size:11px;">Aktif (0-100)</label><input type="number" id="br-n2" class="ts-input" style="padding:6px 8px; font-size:12px;" min="0" max="100" value="' + curRapor.nilaiAktif + '"></div>' +
-                        '<div><label class="ts-label" style="font-size:11px;">Mandiri (0-100)</label><input type="number" id="br-n3" class="ts-input" style="padding:6px 8px; font-size:12px;" min="0" max="100" value="' + curRapor.nilaiMandiri + '"></div>' +
-                        '<div><label class="ts-label" style="font-size:11px;">Sikap</label><select id="br-sikap" class="ts-select" style="padding:6px 8px; font-size:12px;"><option value="Sangat Baik"' + (curRapor.sikap === "Sangat Baik" ? " selected" : "") + '>Sangat Baik</option><option value="Baik"' + (curRapor.sikap === "Baik" ? " selected" : "") + '>Baik</option><option value="Cukup"' + (curRapor.sikap === "Cukup" ? " selected" : "") + '>Cukup</option><option value="Perlu Pendampingan"' + (curRapor.sikap === "Perlu Pendampingan" ? " selected" : "") + '>Perlu Pendampingan</option></select></div>' +
+                    '<div class="portal-form-grid" style="margin-bottom:8px;">' +
+                        '<div class="ts-form-group" style="margin-bottom:0;"><label class="ts-label" style="font-size:11px;">Perkembangan Belajar (Kualitatif)</label><select id="br-perkembangan" class="ts-select" style="padding:7px 10px; font-size:12px;">' + perkOpts + '</select></div>' +
+                        '<div class="ts-form-group" style="margin-bottom:0; display:flex; align-items:flex-end;">' +
+                            '<div style="font-size:11.5px; color:var(--ts-muted); padding:7px 10px; background:var(--ts-cream); border:1px solid var(--ts-border); border-radius:10px; width:100%;">' +
+                                '📷 <i>Foto laporan absensi sengaja tidak dilampirkan ke dalam Rapor.</i>' +
+                            '</div>' +
+                        '</div>' +
                     '</div>' +
-                    '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
-                        '<div><label class="ts-label" style="font-size:11px;">Materi Dikuasai</label><input type="text" id="br-kuasai" class="ts-input" style="padding:6px 8px; font-size:12px;" value="' + esc(curRapor.materiKuasai || "") + '"></div>' +
-                        '<div><label class="ts-label" style="font-size:11px;">Catatan Pengajar</label><input type="text" id="br-catatan" class="ts-input" style="padding:6px 8px; font-size:12px;" value="' + esc(curRapor.catatanTutor || "") + '"></div>' +
+                    '<div class="ts-form-group" style="margin-bottom:0;">' +
+                        '<label class="ts-label" style="font-size:11px;">Catatan Khusus Tutor &amp; Rekomendasi untuk Orang Tua</label>' +
+                        '<textarea id="br-catatan" class="ts-textarea" rows="3" style="font-size:12.5px;" placeholder="Tuliskan rangkuman perkembangan anak, kekuatan, hal yang perlu dilatih di rumah...">' + esc(curRapor.catatanKhususTutor || "") + '</textarea>' +
                     '</div>' +
                 '</form>' +
 
                 '<div id="ts-pdf-live-canvas" style="border:1.5px solid #D9C8B6; border-radius:12px; overflow:hidden; background:#fff;">' + singleSheet + '</div>';
 
-            window.tsApp.openDynamicModal("📄 Editor & Preview PDF Rapor (" + (this._batchActiveIdx + 1) + "/" + validIds.length + ")", html, 920);
+            window.tsApp.openDynamicModal("📄 Rapor Otomatis & Editor PDF (" + (this._batchActiveIdx + 1) + "/" + validIds.length + ")", html, 940);
         },
 
-        saveInlineBatchRapor: function(e, raporId) {
-            e.preventDefault();
-            var list = window.tsDB.get("raporList") || [];
-            var idx = list.findIndex(function(x) { return x.id === raporId; });
-            if (idx === -1) return;
+        fillSuggestedTutorNote: function(studentId, monthKey) {
+            var live = buildLiveRapor(studentId, monthKey);
+            var el = document.getElementById("br-catatan");
+            if (!live || !el) return;
+            if (!live.suggestedNote) {
+                window.tsApp.toast("Belum ada catatan khusus anak pada presensi maupun Sesiku untuk periode ini.", "");
+                return;
+            }
+            el.value = live.suggestedNote;
+            window.tsApp.toast("Catatan dari agenda presensi & Sesiku dimasukkan. Silakan poles lalu klik Simpan!", "success");
+        },
 
-            var n1 = Math.min(100, Math.max(0, parseInt(document.getElementById("br-n1").value, 10) || 0));
-            var n2 = Math.min(100, Math.max(0, parseInt(document.getElementById("br-n2").value, 10) || 0));
-            var n3 = Math.min(100, Math.max(0, parseInt(document.getElementById("br-n3").value, 10) || 0));
-            list[idx].nilaiMateri = n1;
-            list[idx].nilaiAktif = n2;
-            list[idx].nilaiMandiri = n3;
-            list[idx].rataNilai = Math.round((n1 + n2 + n3) / 3);
-            list[idx].sikap = document.getElementById("br-sikap").value;
-            list[idx].materiKuasai = document.getElementById("br-kuasai").value.trim();
-            list[idx].catatanTutor = document.getElementById("br-catatan").value.trim();
+        saveInlineBatchRapor: function(e, studentId, monthKey) {
+            e.preventDefault();
+            var mk = monthKey || ensureRaporMonth();
+            var live = buildLiveRapor(studentId, mk);
+            if (!live) return;
+
+            var perkVal = (document.getElementById("br-perkembangan") || {}).value || "Berkembang Baik";
+            var catVal = ((document.getElementById("br-catatan") || {}).value || "").trim();
+            var showPhoto = Boolean((document.getElementById("br-show-photo") || {}).checked);
+            var curUser = window.tsAuth.getUser();
+
+            var list = window.tsDB.get("raporList") || [];
+            var idx = list.findIndex(function(x) {
+                return x.id === live.id || (x.studentId === studentId && x.monthKey === mk);
+            });
+
+            var payload = {
+                id: live.id,
+                monthKey: mk,
+                periode: live.periode,
+                studentId: live.studentId,
+                studentName: live.studentName,
+                programId: live.programId,
+                jenisKelas: live.jenisKelas,
+                sesiLabel: live.sesiLabel,
+                tutorUsername: curUser ? curUser.username : "",
+                tutorName: live.tutorName,
+                kehadiran: live.kehadiran,
+                perkembangan: perkVal,
+                catatanKhususTutor: catVal,
+                tampilkanFoto: showPhoto,
+                totalAgenda: live.agendaLogs.length,
+                updatedAt: window.tsApp.getTodayISO()
+            };
+
+            if (idx !== -1) list[idx] = payload;
+            else list.unshift(payload);
 
             window.tsDB.set("raporList", list);
             rerender();
-            window.tsApp.toast("Edit rapor " + list[idx].studentName + " tersimpan!", "success");
-            this.openBatchRaporPdfModal(this._batchRaporIds, this._batchActiveIdx);
+            window.tsApp.toast("Catatan & perkembangan rapor " + live.studentName + " tersimpan!", "success");
+            this.openBatchRaporPdfModal(this._batchStudentIds, this._batchActiveIdx, mk);
         },
 
         printAllBatchRapors: function() {
-            var allRapors = window.tsDB.get("raporList") || [];
+            var mk = this._batchMonthKey || ensureRaporMonth();
             var self = this;
             var combined = "";
             var count = 0;
-            (this._batchRaporIds || []).forEach(function(id) {
-                var r = allRapors.find(function(x) { return x.id === id; });
+            (this._batchStudentIds || []).forEach(function(sid) {
+                var r = buildLiveRapor(sid, mk);
                 if (!r) return;
                 combined += self.buildSingleRaporSheetHtml(r, count > 0);
                 count++;
@@ -468,32 +850,40 @@
             if (!host) return;
             var oldTitle = document.title;
             host.innerHTML = combined;
-            document.title = "Rapor_Batch_TrikaSentia_" + count + "_Siswa";
+            document.title = "Rapor_Batch_TrikaSentia_" + mk + "_" + count + "_Siswa";
             setTimeout(function() {
                 window.print();
                 setTimeout(function() { document.title = oldTitle; }, 400);
             }, 120);
         },
 
-        deleteRapor: function(raporId) {
-            window.tsApp.dialog("confirm", "Hapus Rapor", "Hapus data rapor ini?", "", function(ok) {
-                if (!ok) return;
-                window.tsDB.set("raporList", (window.tsDB.get("raporList") || []).filter(function(x) { return x.id !== raporId; }));
-                rerender();
-            });
+        printRapor: function(studentId, monthKeyOpt) {
+            var mk = monthKeyOpt || ensureRaporMonth();
+            this.openBatchRaporPdfModal([studentId], 0, mk);
         },
 
-        printRapor: function(raporId) {
-            this.openBatchRaporPdfModal([raporId], 0);
-        },
-
-        sendRaporWa: function(raporId) {
-            var r = (window.tsDB.get("raporList") || []).find(function(x) { return x.id === raporId; });
+        sendRaporWa: function(studentId, monthKeyOpt) {
+            var mk = monthKeyOpt || ensureRaporMonth();
+            var r = buildLiveRapor(studentId, mk);
             if (!r) return;
-            var st = (window.tsDB.get("students") || []).find(function(x) { return x.id === r.studentId; });
-            var att = getStudentAttendanceSummary(r.studentId);
-            var msg = "Halo " + (st ? st.ortuNama : "Bapak/Ibu") + ",\nBerikut ringkasan *Rapor Perkembangan Belajar* ananda *" + r.studentName + "* (" + r.periode + "):\n• Materi: " + r.nilaiMateri + " | Aktif: " + r.nilaiAktif + " | Mandiri: " + r.nilaiMandiri + "\n• Rata-rata: *" + r.rataNilai + "* | Sikap: *" + r.sikap + "*\n• Kehadiran: H=" + att.H + ", S=" + att.S + ", I=" + att.I + ", A=" + att.A + "\n• Catatan Pengajar: " + r.catatanTutor;
-            window.tsApp.openWhatsApp(st ? st.ortuWa : "", msg);
+
+            var kh = r.kehadiran;
+            var materiLines = r.mapelSummary.length > 0
+                ? r.mapelSummary.map(function(m) { return "  - *" + m.mapel + ":* " + m.materiList.join(", "); }).join("\n")
+                : "  - (Belum ada agenda presensi tercatat pada periode ini)";
+
+            var msg =
+                "Halo " + r.ortuNama + ",\n" +
+                "Berikut ringkasan *Rapor Perkembangan & Agenda Belajar* ananda *" + r.studentName + "* (" + r.periode + "):\n\n" +
+                "• Program: *" + r.programName + "* (" + r.jenisKelas + ")\n" +
+                "• Kehadiran: *" + kh.H + " dari " + kh.total + " pertemuan* (H=" + kh.H + ", S=" + kh.S + ", I=" + kh.I + ", A=" + kh.A + " • " + kh.persenHadir + "%)\n" +
+                "• Perkembangan Belajar: *" + r.perkembangan + "*\n\n" +
+                "📚 *Materi yang Dipelajari:*\n" + materiLines + "\n\n" +
+                "📝 *Catatan Khusus Tutor:*\n" +
+                (r.catatanKhususTutor || "Ananda mengikuti kegiatan belajar dengan baik pada periode ini.") + "\n\n" +
+                "Terima kasih atas kerja sama dan kepercayaan Bapak/Ibu bersama *Trika Sentia Learning Centre*.";
+
+            window.tsApp.openWhatsApp(r.ortuWa, msg);
         },
 
         // === 2. EDIT & CETAK BROSUR (UMUM & PER PROGRAM) ===
@@ -712,7 +1102,6 @@
 
             var progsMap = {}; (window.tsDB.get("programs") || []).forEach(function(p) { progsMap[p.id] = p; });
 
-            // Hanya menampilkan jadwal yang ditugaskan kepada akun yang sedang login
             var allSchedules = window.tsDB.get("schedules") || [];
             var schedules = user
                 ? allSchedules.filter(function(s) {
@@ -756,7 +1145,6 @@
                     (showTtd ? '<div style="text-align:right; margin-top:24px; font-size:11.5px;">Mengetahui Manager Trika Sentia,<div style="height:44px;"></div><b>' + esc(mgrName) + '</b></div>' : '') +
                 '</div>';
 
-            // Lampiran absensi per sesi yang diajar oleh akun login
             var attPages = schedules.map(function(s) {
                 var p = progsMap[s.programId];
                 var sesiStudents = window.tsDB.getSessionStudents(s);
@@ -1142,7 +1530,6 @@
     window.renderTabRaporPdf = function(container) {
         if (!container) return;
         var user = window.tsAuth.getUser();
-        var isTutor = user && user.role === "tutor";
         var canSppPdf = window.tsAuth.canPrintSppReport();
         var esc = window.tsApp.escapeHtml;
 
@@ -1152,7 +1539,7 @@
 
         var tabsHtml =
             '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "rapor" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'rapor\')">📄 Rapor Perkembangan Siswa</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "rapor" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'rapor\')">📄 Rapor Otomatis Siswa</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "brosur" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'brosur\')">📚 Brosur Program (PDF)</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "jadwal" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'jadwal\')">📅 PDF Jadwal &amp; Absensi Bulanan</button>' +
                 (canSppPdf ? '<button type="button" class="portal-subtab-btn' + (_subTab === "spp" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'spp\')">💳 PDF Laporan SPP</button>' : '') +
@@ -1161,16 +1548,7 @@
         var bodyHtml = "";
 
         if (_subTab === "rapor") {
-            var rapors = window.tsDB.get("raporList") || [];
-            var visibleRapors = isTutor ? rapors.filter(function(r) { return r.tutorUsername === user.username; }) : rapors;
-            var rows = visibleRapors.map(function(r, idx) {
-                return '<tr><td>' + (idx + 1) + '</td><td><strong>' + esc(r.studentName) + '</strong><div class="ts-text-muted" style="font-size:11.5px;">' + esc(r.periode) + '</div></td><td>Materi: <b>' + r.nilaiMateri + '</b> • Aktif: <b>' + r.nilaiAktif + '</b> • Mandiri: <b>' + r.nilaiMandiri + '</b></td><td><span class="ts-badge ts-badge-green">Rata: ' + r.rataNilai + '</span> <span class="ts-badge ts-badge-brown">' + esc(r.sikap) + '</span></td><td>' + esc(r.tutorName) + '</td><td><div style="display:flex; gap:5px; flex-wrap:wrap;"><button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsPdf.printRapor(\'' + esc(r.id) + '\')">🖨️ PDF</button><button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsPdf.sendRaporWa(\'' + esc(r.id) + '\')">💬 WA</button><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsPdf.openFormRapor(\'' + esc(r.id) + '\')">✏️</button><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsPdf.deleteRapor(\'' + esc(r.id) + '\')">🗑️</button></div></td></tr>';
-            }).join("");
-
-            bodyHtml =
-                '<div class="portal-toolbar"><div><strong>Rapor Perkembangan Siswa</strong></div><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsPdf.openFormRapor()">➕ Isi Rapor Baru</button></div>' +
-                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Siswa &amp; Periode</th><th>Rincian</th><th>Capaian</th><th>Tutor</th><th>Aksi</th></tr></thead><tbody>' +
-                (rows || '<tr><td colspan="6" class="ts-text-center" style="padding:26px;">Belum ada rapor perkembangan.</td></tr>') + '</tbody></table></div>';
+            bodyHtml = window.tsPdf.renderAutoRaporPanelHtml(user);
         } else if (_subTab === "brosur") {
             var progs = window.tsDB.get("programs") || [];
             var cards = '<div class="portal-class-card" style="border-color:var(--ts-orange); background:var(--ts-cream);"><span class="ts-badge ts-badge-orange" style="align-self:flex-start;">Pamflet Lengkap</span><h4 style="margin:0;">📚 Brosur Umum Semua Program</h4><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsPdf.printBrosur(\'ALL\')">🖨️ Generate PDF Umum</button></div>' +

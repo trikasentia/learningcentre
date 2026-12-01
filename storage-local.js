@@ -86,11 +86,53 @@
                 instagram: "@bimbeltrikasentia",
                 email: "trikasentia.lc@gmail.com",
                 resetVerifyEmail: "trikasentiaeducation@gmail.com",
+                waTemplates: {
+                    late: "Halo [Ortu],\nKami dari *[Bimbel]* mengabarkan bahwa ananda *[Siswa]* belum hadir di kelas hingga lebih dari 10 menit sejak jadwal dimulai.\nMohon informasinya apakah ada kendala di perjalanan. Terima kasih.",
+                    alpha: "Halo [Ortu],\nKami dari *[Bimbel]* mengonfirmasi bahwa ananda *[Siswa]* sudah tercatat Alpha *[Total]* kali.\nMohon informasinya apakah ada kendala jadwal yang bisa kami bantu sesuaikan. Terima kasih.",
+                    sppReminder: "Halo [Ortu],\nKami dari *[Bimbel]* mengingatkan dengan hormat terkait pembayaran SPP periode *[Periode]*:\n• Nama Siswa: [Siswa]\n• Program: [Program]\n• *Total yang Harus Dibayar: [TotalTagihan]*\n\nApabila sudah melakukan pembayaran, mohon kirimkan bukti transfer agar dapat kami centang di sistem. Terima kasih."
+                },
                 resetEmailWebhookUrl: "",
                 mapsEmbedUrl: "https://maps.google.com/?q=Perum+Pemda+II+Batu+Aji+Batam",
                 alphaThreshold: 5,
                 rooms: DEFAULT_ROOMS.slice(),
                 gps: { enabled: false, lat: 1.0456, lng: 103.9721, radiusMeters: 100 },
+                cloudinary: {
+                    enabled: true,
+                    cloudName: "gftacjon",
+                    uploadPreset: "trika_preset"
+                },
+                firebase: {
+                    enabled: true,
+                    apiKey: "AIzaSyCQB1IfInDdd82PmcTeirG_uBrcTUSMZYY",
+                    authDomain: "trika-sentia.firebaseapp.com",
+                    databaseURL: "https://trika-sentia-default-rtdb.asia-southeast1.firebasedatabase.app",
+                    projectId: "trika-sentia",
+                    storageBucket: "trika-sentia.firebasestorage.app",
+                    messagingSenderId: "394389832173",
+                    appId: "1:394389832173:web:128fed31b943261064e7e4",
+                    measurementId: "G-091F7W3N2L"
+                },
+                gdrive: {
+                    enabled: true,
+                    folderId: "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
+                    folderUrl: "https://drive.google.com/drive/folders/1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
+                    scriptUrl: "https://script.google.com/macros/s/AKfycbzeFA6XDKCaftfR7bEIQhJT2Lv0lxJwYkyGMAntgE-wRAvdK5rXN8b8TfC4PA0pE-rN/exec"
+                },
+                cloudinary: {
+                    enabled: true,
+                    cloudName: "ISI_CLOUD_NAME_CLOUDINARY",
+                    uploadPreset: "ISI_UPLOAD_PRESET_CLOUDINARY"
+                },
+                firebase: {
+                    enabled: true,
+                    apiKey: "ISI_API_KEY_FIREBASE",
+                    projectId: "ISI_PROJECT_ID_FIREBASE",
+                    databaseURL: "https://ISI_PROJECT_ID_FIREBASE-default-rtdb.asia-southeast1.firebasedatabase.app"
+                },
+                gdrive: {
+                    enabled: true,
+                    scriptUrl: "https://script.google.com/macros/s/ISI_DEPLOYMENT_ID_GDRIVE/exec"
+                },
                 highlights: [
                     { icon: "👩‍🏫", title: "Pengajar Profesional", desc: "Tutor sabar, berpengalaman, dan komunikatif mendampingi anak." },
                     { icon: "❄️", title: "Ruangan Nyaman ber-AC", desc: "Suasana kelas bersih, sejuk, dan kondusif untuk fokus belajar." },
@@ -222,6 +264,43 @@
         }
         if (db.config.resetEmailWebhookUrl === undefined) {
             db.config.resetEmailWebhookUrl = "";
+            changed = true;
+        }
+
+        // Paksa sinkronisasi kredensial Cloud terbaru ke cache lokal browser
+        db.config.cloudinary = {
+            enabled: true,
+            cloudName: (db.config.cloudinary && db.config.cloudinary.cloudName && db.config.cloudinary.cloudName !== "ISI_CLOUD_NAME_CLOUDINARY") ? db.config.cloudinary.cloudName : "gftacjon",
+            uploadPreset: (db.config.cloudinary && db.config.cloudinary.uploadPreset && db.config.cloudinary.uploadPreset !== "ISI_UPLOAD_PRESET_CLOUDINARY") ? db.config.cloudinary.uploadPreset : "trika_preset"
+        };
+        db.config.firebase = {
+            enabled: true,
+            apiKey: "AIzaSyCQB1IfInDdd82PmcTeirG_uBrcTUSMZYY",
+            authDomain: "trika-sentia.firebaseapp.com",
+            databaseURL: "https://trika-sentia-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "trika-sentia",
+            storageBucket: "trika-sentia.firebasestorage.app",
+            messagingSenderId: "394389832173",
+            appId: "1:394389832173:web:128fed31b943261064e7e4",
+            measurementId: "G-091F7W3N2L"
+        };
+        db.config.gdrive = {
+            enabled: true,
+            folderId: "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
+            folderUrl: "https://drive.google.com/drive/folders/1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
+            scriptUrl: "https://script.google.com/macros/s/AKfycbzeFA6XDKCaftfR7bEIQhJT2Lv0lxJwYkyGMAntgE-wRAvdK5rXN8b8TfC4PA0pE-rN/exec"
+        };
+        changed = true;
+        if (!db.config.cloudinary) {
+            db.config.cloudinary = { enabled: true, cloudName: "ISI_CLOUD_NAME_CLOUDINARY", uploadPreset: "ISI_UPLOAD_PRESET_CLOUDINARY" };
+            changed = true;
+        }
+        if (!db.config.firebase) {
+            db.config.firebase = { enabled: true, apiKey: "ISI_API_KEY_FIREBASE", projectId: "ISI_PROJECT_ID_FIREBASE", databaseURL: "https://ISI_PROJECT_ID_FIREBASE-default-rtdb.asia-southeast1.firebasedatabase.app" };
+            changed = true;
+        }
+        if (!db.config.gdrive) {
+            db.config.gdrive = { enabled: true, scriptUrl: "https://script.google.com/macros/s/ISI_DEPLOYMENT_ID_GDRIVE/exec" };
             changed = true;
         }
 

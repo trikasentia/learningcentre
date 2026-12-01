@@ -89,9 +89,6 @@
                         </div>
                     </div>
                     <div class="portal-topbar-right">
-                        <div id="portal-network-pill" class="ts-badge ts-badge-brown" title="Status Jaringan Absensi">
-                            📡 Mengecek Jaringan...
-                        </div>
                         <button type="button" class="ts-btn ts-btn-outline ts-btn-xs" id="portal-mynotes-btn" onclick="window.tsApp.openMyNotesModal()" title="Catatanku (To-Do List Pribadi)" style="padding:7px 12px; font-size:12px;">
                             📝 Catatanku <span id="portal-mynotes-count" class="ts-badge ts-badge-orange" style="display:none; padding:1px 6px; font-size:10px;">0</span>
                         </button>
@@ -205,7 +202,12 @@
     <!-- =========================================================
          URUTAN SCRIPT MODULAR (SEJAJAR DI 1 FOLDER)
          ========================================================= -->
+    <!-- Library SDK Firebase (Compat Version) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+
     <script src="./storage-local.js"></script>
+    <script src="./firebase-adapter.js"></script>
     <script src="./auth-network.js"></script>
     <script src="./app-core.js"></script>
     <script src="./public-site.js"></script>

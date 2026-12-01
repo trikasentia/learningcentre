@@ -285,7 +285,7 @@
             var list = window.tsDB.get("adminCheckins") || [];
             var recId = "admchk_" + today + "_" + user.username;
             var idx = list.findIndex(function(x) { return x.id === recId; });
-            var locNote = (netInfo.label || netInfo.mode) + (gpsInfo && gpsInfo.distance !== null ? " • GPS " + gpsInfo.distance + "m" : " • " + (gpsInfo.label || ""));
+            var locNote = (gpsInfo && gpsInfo.distance !== null ? "📍 GPS " + gpsInfo.distance + "m" : (gpsInfo.label || "📍 Lolos GPS"));
 
             var shiftToday = window.tsDB.getUserWorkShiftForDay(user, today);
             var todayOutStr = shiftToday.active ? shiftToday.end : "Lembur/Libur";
@@ -878,12 +878,26 @@
     // =====================================================================
     var _lastOpsRole = "";
 
+    var _riwayatOpsMode = "week"; // "day", "week", "month"
+    var _riwayatOpsDate = "";
+    var _riwayatOpsMonth = "";
+
+    window.tsAdminOps.setRiwayatFilter = function(modeVal, dateVal, monthVal) {
+        if (modeVal !== null && modeVal !== undefined) _riwayatOpsMode = modeVal;
+        if (dateVal !== null && dateVal !== undefined) _riwayatOpsDate = dateVal;
+        if (monthVal !== null && monthVal !== undefined) _riwayatOpsMonth = monthVal;
+        rerender();
+    };
+
     window.renderTabAdminOps = function(container) {
         if (!container) return;
         var user = window.tsAuth.getUser();
         var isManager = user && user.role === "manager";
         var esc = window.tsApp.escapeHtml;
         var today = window.tsApp.getTodayISO();
+        
+        if (!_riwayatOpsDate) _riwayatOpsDate = today;
+        if (!_riwayatOpsMonth) _riwayatOpsMonth = window.tsApp.getMonthKey();
 
         if (_lastOpsRole !== user.role) {
             _lastOpsRole = user.role;
@@ -903,9 +917,8 @@
         var subTabsHtml = isManager
             ? '<div class="portal-subtabs">' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "pantau" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'pantau\')">👥 Pantau Karyawan</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "riwayat" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'riwayat\')">📋 Presensi &amp; ACC Pulang' + (pendingEarlyList.length > 0 ? ' <span class="portal-subtab-count danger">' + pendingEarlyList.length + '</span>' : '') + '</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "riwayat" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'riwayat\')">📋 Kehadiran &amp; Keterlambatan' + (pendingEarlyList.length > 0 ? ' <span class="portal-subtab-count danger">' + pendingEarlyList.length + '</span>' : '') + '</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "evaluasi" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'evaluasi\')">⭐ Evaluasi Kinerja</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "galeri" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'galeri\')">🖼️ Kurasi Galeri</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "harian" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'harian\')">☑️ Template Daily Task</button>' +
               '</div>'
             : '<div class="portal-subtabs">' +
@@ -967,28 +980,56 @@
                     '<div style="display:flex; justify-content:flex-end; margin-top:10px;"><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsAdminOps.saveDailyReport()">💾 Simpan Daily Report</button></div>' +
                 '</div>';
         } else if (_subTab === "riwayat") {
-            var visibleCheckins = isManager ? checkins : checkins.filter(function(c) { return c.username === user.username; });
-            var rowsHtml = visibleCheckins.map(function(c, idx) {
+            var weekMap = window.tsDB.getWeekDateMap(_riwayatOpsDate);
+            var weekStart = weekMap["Senin"];
+            var weekEnd = weekMap["Minggu"];
+            
+            var filteredCheckins = checkins.filter(function(c) {
+                if (!isManager && c.username !== user.username) return false;
+                if (_riwayatOpsMode === "day") return c.date === _riwayatOpsDate;
+                if (_riwayatOpsMode === "week") return c.date >= weekStart && c.date <= weekEnd;
+                return String(c.date).indexOf(_riwayatOpsMonth) === 0;
+            });
+
+            var rowsHtml = filteredCheckins.map(function(c, idx) {
                 var log = logs[getLogKey(c.date, c.username)];
                 var taskDone = 0, photoCount = 0;
                 if (log && log.tasks) Object.keys(log.tasks).forEach(function(k) { if (log.tasks[k] && log.tasks[k].done) taskDone++; if (log.tasks[k] && log.tasks[k].photo) photoCount++; });
                 var hasReport = Boolean(log && log.dailyReport && log.dailyReport.trim());
+                var lateBadge = (Number(c.lateMinutes) > 0) 
+                    ? '<div style="margin-top:4px;"><span class="ts-badge ts-badge-red" style="font-size:10px;">⚠️ Terlambat ' + c.lateMinutes + ' mnt</span></div>' 
+                    : '<div style="margin-top:4px;"><span class="ts-badge ts-badge-green" style="font-size:10px;">✅ Tepat Waktu</span></div>';
+
                 return '<tr>' +
                     '<td>' + (idx + 1) + '</td>' +
                     '<td><strong>' + window.tsApp.formatTanggalIndo(c.date) + '</strong></td>' +
-                    '<td><strong>' + esc(c.nama) + '</strong> <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + esc(c.role || "staff") + '</span><div class="ts-text-muted" style="font-size:11px;">' + esc(c.networkIn || "-") + '</div></td>' +
-                    '<td><span class="ts-badge ts-badge-green">' + esc(c.checkIn || "-") + '</span></td>' +
+                    '<td><strong>' + esc(c.nama) + '</strong> <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + esc(c.role || "staff") + '</span></td>' +
+                    '<td><span class="ts-badge ts-badge-green">' + esc(c.checkIn || "-") + '</span>' + lateBadge + '</td>' +
                     '<td><span class="ts-badge ' + (c.checkOut ? "ts-badge-brown" : "ts-badge-orange") + '">' + esc(c.checkOut || "Aktif") + '</span><div style="margin-top:4px;">' + renderEarlyBadge(c) + '</div>' + (c.earlyCheckoutReason ? '<div class="ts-text-muted" style="font-size:11px;">Alasan: ' + esc(c.earlyCheckoutReason) + '</div>' : '') + '</td>' +
                     '<td><b>' + taskDone + '/' + templates.length + '</b> tugas • 📷 ' + photoCount + ' foto</td>' +
                     '<td><span class="ts-badge ' + (hasReport ? "ts-badge-green" : "ts-badge-red") + '">' + (hasReport ? "✓ Sudah" : "Belum") + '</span></td>' +
                     '<td><div style="display:flex; gap:5px; flex-wrap:wrap;"><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsAdminOps.openDetailLogModal(\'' + esc(c.date) + '\', \'' + esc(c.username) + '\')">🔍 Bukti</button>' + (isManager && c.earlyCheckoutStatus === "pending" ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsAdminOps.reviewEarlyCheckout(\'' + esc(c.id) + '\', \'approved\')">✅ ACC</button><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsAdminOps.reviewEarlyCheckout(\'' + esc(c.id) + '\', \'rejected\')">❌</button>' : '') + '</div></td>' +
                 '</tr>';
             }).join("");
+            
+            var periodPickerHtml = _riwayatOpsMode === "month"
+                ? '<input type="month" class="ts-input" value="' + esc(_riwayatOpsMonth) + '" onchange="window.tsAdminOps.setRiwayatFilter(null, null, this.value)">'
+                : '<input type="date" class="ts-input" value="' + esc(_riwayatOpsDate) + '" onchange="window.tsAdminOps.setRiwayatFilter(null, this.value, null)">';
 
             bodyHtml =
                 managerApprovalStrip +
-                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Tanggal</th><th>Nama Staf &amp; GPS/Wi-Fi</th><th>Check-in</th><th>Check-out &amp; Status</th><th>Checklist</th><th>Report</th><th>Aksi</th></tr></thead><tbody>' +
-                (rowsHtml || '<tr><td colspan="8" class="ts-text-center" style="padding:24px;">Belum ada riwayat kehadiran.</td></tr>') + '</tbody></table></div>';
+                '<div class="portal-toolbar">' +
+                    '<div class="portal-toolbar-filters">' +
+                        '<select class="ts-select" onchange="window.tsAdminOps.setRiwayatFilter(this.value, null, null)">' +
+                            '<option value="day"' + (_riwayatOpsMode === "day" ? " selected" : "") + '>🗓️ Filter Per Hari</option>' +
+                            '<option value="week"' + (_riwayatOpsMode === "week" ? " selected" : "") + '>📆 Filter Per Minggu</option>' +
+                            '<option value="month"' + (_riwayatOpsMode === "month" ? " selected" : "") + '>📅 Filter Per Bulan</option>' +
+                        '</select>' +
+                        periodPickerHtml +
+                    '</div>' +
+                '</div>' +
+                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Tanggal</th><th>Nama Staf</th><th>Check-in</th><th>Check-out &amp; Status</th><th>Checklist</th><th>Report</th><th>Aksi</th></tr></thead><tbody>' +
+                (rowsHtml || '<tr><td colspan="8" class="ts-text-center" style="padding:24px;">Belum ada riwayat kehadiran pada periode ini.</td></tr>') + '</tbody></table></div>';
         }
 
         container.innerHTML = subTabsHtml + bodyHtml;

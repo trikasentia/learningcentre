@@ -11,8 +11,8 @@
 
     function getAllowedSettingsTabs(user) {
         if (!user) return [];
-        if (user.role === "manager") return ["program", "konten", "profil", "wifi", "akun", "simulasi", "audit", "backup"];
-        if (user.role === "admin") return ["program", "konten", "profil", "wifi", "audit", "backup"];
+        if (user.role === "manager") return ["program", "konten", "profil", "wa-template", "wifi", "akun", "simulasi", "audit", "backup"];
+        if (user.role === "admin") return ["program", "konten", "profil", "wa-template", "wifi", "audit", "backup"];
         if (user.role === "fulltimer") return ["konten", "profil"];
         return [];
     }
@@ -119,23 +119,49 @@
         openFormDokumen: function() {
             var html =
                 '<form onsubmit="window.tsManager.saveDokumen(event)">' +
-                    '<div class="ts-form-group"><label class="ts-label">Kategori *</label><select id="f-doc-kat" class="ts-select"><option value="Modul">📘 Modul Belajar</option><option value="Worksheet">📝 Worksheet</option><option value="SOP">📋 SOP Internal</option><option value="Dokumen Internal">📁 Dokumen Lainnya</option></select></div>' +
+                    '<div class="ts-form-group"><label class="ts-label">Kategori *</label><select id="f-doc-kat" class="ts-select"><option value="SOP">📋 SOP Internal</option><option value="Surat Resmi">📄 Surat Resmi</option><option value="Dokumen Internal">📁 Dokumen Lainnya</option></select></div>' +
                     '<div class="ts-form-group"><label class="ts-label">Judul Dokumen *</label><input type="text" id="f-doc-judul" class="ts-input" required></div>' +
-                    '<div class="ts-form-group"><label class="ts-label">Tautan File (Google Drive / PDF) *</label><input type="url" id="f-doc-link" class="ts-input" required placeholder="https://drive.google.com/..."></div>' +
+                    '<div class="ts-form-group"><label class="ts-label">Upload File (Otomatis ke GDrive) *</label><input type="file" id="f-doc-file" class="ts-input" accept=".pdf,.doc,.docx,.xls,.xlsx,image/*" required></div>' +
                     '<div class="ts-form-group"><label class="ts-label">Keterangan</label><textarea id="f-doc-cat" class="ts-textarea" rows="2"></textarea></div>' +
-                    '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan</button></div>' +
+                    '<div id="f-doc-status" class="ts-text-muted" style="font-size:12px; margin-bottom:12px;"></div>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" id="f-doc-btn" class="ts-btn ts-btn-primary ts-btn-sm">📤 Upload &amp; Simpan</button></div>' +
                 '</form>';
-            window.tsApp.openDynamicModal("📂 Tambah Dokumen Internal", html, 520);
+            window.tsApp.openDynamicModal("📂 Tambah Dokumen Resmi Bimbel", html, 520);
         },
 
         saveDokumen: function(e) {
             e.preventDefault();
-            var docs = window.tsDB.get("documents") || [];
-            docs.unshift({ id: "doc_" + Date.now(), kategori: document.getElementById("f-doc-kat").value, judul: document.getElementById("f-doc-judul").value.trim(), link: document.getElementById("f-doc-link").value.trim(), catatan: document.getElementById("f-doc-cat").value.trim(), updatedAt: window.tsApp.getTodayISO() });
-            window.tsDB.set("documents", docs);
-            window.tsApp.closeModal("modal-ts-dynamic");
-            window.tsApp.toast("Dokumen ditambahkan.", "success");
-            rerenderDoc();
+            var file = document.getElementById("f-doc-file").files[0];
+            if (!file) return;
+
+            var btn = document.getElementById("f-doc-btn");
+            var stat = document.getElementById("f-doc-status");
+            btn.disabled = true;
+            stat.innerHTML = "⏳ Mengunggah dokumen ke Google Drive...";
+
+            var reader = new FileReader();
+            reader.onload = async function(ev) {
+                try {
+                    var driveUrl = await window.tsApp.uploadToGDrive(ev.target.result, file.type, file.name, "DOKUMEN");
+                    var docs = window.tsDB.get("documents") || [];
+                    docs.unshift({ 
+                        id: "doc_" + Date.now(), 
+                        kategori: document.getElementById("f-doc-kat").value, 
+                        judul: document.getElementById("f-doc-judul").value.trim(), 
+                        link: driveUrl, 
+                        catatan: document.getElementById("f-doc-cat").value.trim(), 
+                        updatedAt: window.tsApp.getTodayISO() 
+                    });
+                    window.tsDB.set("documents", docs);
+                    window.tsApp.closeModal("modal-ts-dynamic");
+                    window.tsApp.toast("Dokumen resmi tersimpan ke Google Drive!", "success");
+                    rerenderDoc();
+                } catch(err) {
+                    stat.innerHTML = "❌ " + err.message;
+                    btn.disabled = false;
+                }
+            };
+            reader.readAsDataURL(file);
         },
 
         deleteDokumen: function(docId) {
@@ -209,10 +235,18 @@
         },
 
         deleteGalleryItem: function(galId) {
-            window.tsApp.dialog("confirm", "Hapus Galeri", "Hapus foto ini?", "", function(ok) {
+            window.tsApp.dialog("confirm", "Hapus Dokumentasi", "Hapus file dokumentasi ini?", "", function(ok) {
                 if (!ok) return;
-                window.tsDB.set("gallery", (window.tsDB.get("gallery") || []).filter(function(g) { return g.id !== galId; }));
-                rerenderTimEval();
+                var user = window.tsAuth.getUser();
+                var canSeeAll = user && (user.role === "manager" || user.role === "admin");
+                window.tsDB.set("gallery", (window.tsDB.get("gallery") || []).filter(function(g) {
+                    if (g.id !== galId) return true;
+                    if (canSeeAll || (user && g.uploadedByUsername === user.username)) return false;
+                    return true;
+                }));
+                var host = document.getElementById("ts-room-dok-modal-host");
+                if (host) host.innerHTML = window.tsManager.buildGaleriPanelHtml();
+                else rerenderTimEval();
             });
         },
 
@@ -327,6 +361,19 @@
             window.tsDB.logAudit("Ubah Profil Bimbel", "Profil & kontak Trika Sentia diperbarui.");
             window.tsApp.toast("Profil bimbel berhasil disimpan & tersinkron ke Web Publik!", "success");
             window.tsApp.updateAlertBadge();
+            rerenderSet();
+        },
+
+        saveWaTemplates: function(e) {
+            e.preventDefault();
+            var cfg = window.tsDB.get("config");
+            cfg.waTemplates = {
+                late: document.getElementById("cfg-wa-late").value.trim(),
+                alpha: document.getElementById("cfg-wa-alpha").value.trim(),
+                sppReminder: document.getElementById("cfg-wa-spp").value.trim()
+            };
+            window.tsDB.set("config", cfg);
+            window.tsApp.toast("Template pesan WA berhasil disimpan.", "success");
             rerenderSet();
         },
 
@@ -786,19 +833,138 @@
             (evCards || '<div class="portal-empty-box">Belum ada data evaluasi kinerja.</div>');
     };
 
+    var _dokumentasiFilter = "ALL";
+    window.tsManager.setDokumentasiFilter = function(val) {
+        _dokumentasiFilter = val;
+        var host = document.getElementById("ts-room-dok-modal-host");
+        if (host) host.innerHTML = window.tsManager.buildGaleriPanelHtml();
+        else rerenderTimEval();
+    };
+
+    // Buka Room Dokumentasi langsung dari tombol di halaman Sesiku
+    window.tsManager.openRoomDokumentasiFromSesiku = function() {
+        var html = '<div id="ts-room-dok-modal-host">' + window.tsManager.buildGaleriPanelHtml() + '</div>';
+        window.tsApp.openDynamicModal("📸 Room Dokumentasi Kegiatan", html, 920);
+    };
+
+    window.tsManager.openUploadDokumentasiModal = function() {
+        var html =
+            '<form onsubmit="window.tsManager.processUploadDokumentasi(event)">' +
+                '<div class="ts-form-group"><label class="ts-label">Kategori Kegiatan *</label><select id="f-dok-kat" class="ts-select"><option value="Kegiatan Belajar">📚 Kegiatan Belajar</option><option value="Acara Bimbel">🎉 Acara Bimbel</option><option value="Lainnya">📌 Lainnya</option></select></div>' +
+                '<div class="ts-form-group"><label class="ts-label">Judul / Keterangan *</label><input type="text" id="f-dok-judul" class="ts-input" required placeholder="Contoh: Belajar kelompok mapel IPA"></div>' +
+                '<div class="ts-form-group"><label class="ts-label">File Foto / Video (Otomatis ke Cloudinary) *</label><input type="file" id="f-dok-file" accept="image/*,video/*" class="ts-input" required></div>' +
+                '<div id="f-dok-status" class="ts-text-muted" style="font-size:12px; margin-bottom:12px;"></div>' +
+                '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsManager.openRoomDokumentasiFromSesiku()">← Kembali</button><button type="submit" id="f-dok-btn" class="ts-btn ts-btn-primary ts-btn-sm">☁️ Upload ke Cloudinary</button></div>' +
+            '</form>';
+        window.tsApp.openDynamicModal("📤 Upload Media ke Room Dokumentasi", html, 520);
+    };
+
+    window.tsManager.processUploadDokumentasi = async function(e) {
+        e.preventDefault();
+        var fileInp = document.getElementById("f-dok-file");
+        var file = fileInp.files[0];
+        if (!file) return;
+
+        var user = window.tsAuth.getUser();
+        var cfg = window.tsDB.get("config") || {};
+        if (!cfg.cloudinary || !cfg.cloudinary.cloudName || cfg.cloudinary.cloudName === "ISI_CLOUD_NAME_CLOUDINARY") {
+            window.tsApp.toast("Cloud Name Cloudinary belum diisi di storage-local.js.", "error");
+            return;
+        }
+
+        var btn = document.getElementById("f-dok-btn");
+        var stat = document.getElementById("f-dok-status");
+        btn.disabled = true;
+        stat.innerHTML = "⏳ Mengunggah media ke Cloudinary...";
+
+        try {
+            var fd = new FormData();
+            fd.append("file", file);
+            fd.append("upload_preset", cfg.cloudinary.uploadPreset);
+            var res = await fetch("https://api.cloudinary.com/v1_1/" + cfg.cloudinary.cloudName + "/auto/upload", { method: "POST", body: fd });
+            var data = await res.json();
+
+            if (res.ok && data && data.secure_url) {
+                var isVideo = Boolean(data.resource_type === "video");
+                var list = window.tsDB.get("gallery") || [];
+                list.unshift({
+                    id: "dok_" + Date.now(),
+                    judul: document.getElementById("f-dok-judul").value.trim(),
+                    kategori: document.getElementById("f-dok-kat").value,
+                    tanggal: window.tsApp.getTodayISO(),
+                    foto: data.secure_url,
+                    isVideo: isVideo,
+                    uploadedByUsername: user ? user.username : "staff",
+                    uploadedByName: user ? user.nama : "Staf",
+                    approved: true
+                });
+                window.tsDB.set("gallery", list);
+                window.tsApp.toast("Media berhasil diunggah ke Room Dokumentasi!", "success");
+                window.tsManager.openRoomDokumentasiFromSesiku();
+            } else {
+                throw new Error(data.error ? data.error.message : "Upload gagal.");
+            }
+        } catch (err) {
+            stat.innerHTML = "❌ " + err.message;
+            btn.disabled = false;
+        }
+    };
+
     window.tsManager.buildGaleriPanelHtml = function() {
         var esc = window.tsApp.escapeHtml;
+        var user = window.tsAuth.getUser();
+        var canSeeAllFiles = user && (user.role === "manager" || user.role === "admin");
         var gallery = window.tsDB.get("gallery") || [];
-        var galCards = gallery.map(function(g) {
+
+        // Filter Hak Akses: Manager & Admin lihat semua file; Akun lain hanya lihat file yang diupload sendiri
+        var accessibleList = gallery.filter(function(g) {
+            if (canSeeAllFiles) return true;
+            return user && g.uploadedByUsername === user.username;
+        });
+
+        var filtered = accessibleList.filter(function(g) {
+            return _dokumentasiFilter === "ALL" || g.kategori === _dokumentasiFilter;
+        });
+
+        var galCards = filtered.map(function(g) {
+            var media = g.isVideo
+                ? '<video src="' + esc(g.foto) + '" controls style="width:100%; height:100%; object-fit:cover; background:#000;"></video>'
+                : (g.foto ? '<img src="' + esc(g.foto) + '" style="width:100%; height:100%; object-fit:cover;">' : '<div style="font-size:32px;">🖼️</div>');
+
+            var uploaderInfo = g.uploadedByName ? (' • 👤 ' + esc(g.uploadedByName)) : '';
+
             return '<div class="portal-class-card">' +
-                '<div style="width:100%; aspect-ratio:16/10; border-radius:12px; overflow:hidden; background:var(--ts-peach); display:flex; align-items:center; justify-content:center; font-size:34px;">' +
-                    (g.foto ? '<img src="' + esc(g.foto) + '" style="width:100%; height:100%; object-fit:cover;">' : '📸') +
+                '<div style="width:100%; aspect-ratio:16/10; border-radius:12px; overflow:hidden; background:var(--ts-peach); display:flex; align-items:center; justify-content:center; position:relative;">' + media + '</div>' +
+                '<div>' +
+                    '<span class="ts-badge ts-badge-orange" style="font-size:10px;">' + esc(g.kategori) + '</span>' +
+                    '<strong style="display:block; margin-top:4px; font-size:13.5px;">' + esc(g.judul) + '</strong>' +
+                    '<div class="ts-text-muted" style="font-size:11px;">📅 ' + window.tsApp.formatTanggalIndo(g.tanggal) + uploaderInfo + '</div>' +
                 '</div>' +
-                '<div><span class="ts-badge ' + (g.approved ? "ts-badge-green" : "ts-badge-red") + '">' + (g.approved ? "Tampil di Publik" : "Menunggu ACC") + '</span><strong style="display:block; margin-top:4px;">' + esc(g.judul) + '</strong></div>' +
-                '<div style="display:flex; gap:6px;"><button type="button" class="ts-btn ' + (g.approved ? "ts-btn-outline" : "ts-btn-success") + ' ts-btn-xs" style="flex:1;" onclick="window.tsManager.toggleGalleryApprove(\'' + esc(g.id) + '\')">' + (g.approved ? "Sembunyikan" : "✅ ACC Publik") + '</button><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsManager.deleteGalleryItem(\'' + esc(g.id) + '\')">🗑️</button></div>' +
+                '<div style="display:flex; gap:6px; margin-top:auto;">' +
+                    (g.foto ? '<a href="' + esc(g.foto) + '" target="_blank" download class="ts-btn ts-btn-outline ts-btn-xs" style="flex:1;">📥 Download</a>' : '') +
+                    '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsManager.deleteGalleryItem(\'' + esc(g.id) + '\')">🗑️</button>' +
+                '</div>' +
             '</div>';
         }).join("");
-        return '<div class="portal-toolbar"><strong>🖼️ Kurasi Foto Kegiatan ke Galeri Publik</strong></div><div class="portal-cards-grid">' + (galCards || '<div class="portal-empty-box">Belum ada foto dokumentasi.</div>') + '</div>';
+
+        var accessBadge = canSeeAllFiles
+            ? '<span class="ts-badge ts-badge-green">🔓 Akses Penuh: Menampilkan Semua File (' + filtered.length + ')</span>'
+            : '<span class="ts-badge ts-badge-brown">🔒 Menampilkan File Upload Saya (' + filtered.length + ')</span>';
+
+        return '' +
+            '<div class="portal-toolbar">' +
+                '<div class="portal-toolbar-filters">' +
+                    accessBadge +
+                    '<select class="ts-select" style="min-width:180px;" onchange="window.tsManager.setDokumentasiFilter(this.value)">' +
+                        '<option value="ALL"' + (_dokumentasiFilter === "ALL" ? " selected" : "") + '>Semua Kategori</option>' +
+                        '<option value="Kegiatan Belajar"' + (_dokumentasiFilter === "Kegiatan Belajar" ? " selected" : "") + '>📚 Kegiatan Belajar</option>' +
+                        '<option value="Acara Bimbel"' + (_dokumentasiFilter === "Acara Bimbel" ? " selected" : "") + '>🎉 Acara Bimbel</option>' +
+                        '<option value="Lainnya"' + (_dokumentasiFilter === "Lainnya" ? " selected" : "") + '>📌 Lainnya</option>' +
+                    '</select>' +
+                '</div>' +
+                '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openUploadDokumentasiModal()">☁️ Upload Media (Foto/Video)</button>' +
+            '</div>' +
+            '<div class="portal-cards-grid">' + (galCards || '<div class="portal-empty-box">Belum ada foto/video dokumentasi yang diunggah.</div>') + '</div>';
     };
 
     // === FUNGSI KHUSUS MODUL PEMBELAJARAN (PDF SIAP CLOUDINARY) ===
@@ -1076,15 +1242,16 @@
 
         var mods = window.tsDB.get("learningModules") || [];
         var docs = window.tsDB.get("documents") || [];
-        var rapors = window.tsDB.get("raporList") || [];
-        var visibleRapors = isTutor ? rapors.filter(function(r) { return r.tutorUsername === user.username; }) : rapors;
+        var syncedRaporCnt = (window.tsPdf && typeof window.tsPdf.getSyncedRaporCount === "function")
+            ? window.tsPdf.getSyncedRaporCount(user)
+            : 0;
 
         var tabsHtml =
             '<div class="portal-subtabs">' +
                 (isTutor ? '<button type="button" class="portal-subtab-btn' + (_docSubTab === "siswa-tutor" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'siswa-tutor\')">👨‍🎓 Data Siswa <span class="portal-subtab-count">' + tutorStudents.length + '</span></button>' : '') +
                 '<button type="button" class="portal-subtab-btn' + (_docSubTab === "modul" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'modul\')">📘 Modul Pembelajaran (' + mods.length + ')</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_docSubTab === "dokumen" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'dokumen\')">📂 SOP &amp; Dokumen (' + docs.length + ')</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_docSubTab === "rapor" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'rapor\')">📄 Rapor Siswa (' + visibleRapors.length + ')</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_docSubTab === "rapor" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'rapor\')">📄 Rapor Siswa (' + syncedRaporCnt + ')</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_docSubTab === "pdf-lain" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'pdf-lain\')">📚 Brosur &amp; PDF Jadwal</button>' +
                 (canSppPdf ? '<button type="button" class="portal-subtab-btn' + (_docSubTab === "spp-pdf" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'spp-pdf\')">💳 PDF Laporan SPP</button>' : '') +
             '</div>';
@@ -1233,63 +1400,9 @@
             }).join("");
             bodyHtml = '<div class="portal-toolbar"><div><strong>📂 Document Center (Modul, Worksheet, SOP)</strong><div class="ts-text-muted" style="font-size:12px;">Dapat diakses oleh Manager, Admin, Full Timer, dan Tutor.</div></div>' + (canEditDoc ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormDokumen()">➕ Tambah Dokumen</button>' : '') + '</div><div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Kategori</th><th>Judul</th><th>Update</th><th>Aksi</th></tr></thead><tbody>' + (docRows || '<tr><td colspan="5" class="ts-text-center" style="padding:24px;">Belum ada dokumen.</td></tr>') + '</tbody></table></div>';
         } else if (_docSubTab === "rapor") {
-            var progsAll = window.tsDB.get("programs") || [];
-            var progsMap = {}; progsAll.forEach(function(p) { progsMap[p.id] = p; });
-            var allSch = window.tsDB.get("schedules") || [];
-            var schCandidates = allSch.filter(function(s) {
-                if (isTutor && window.tsDB.getSlotTutors(s).indexOf(user.username) === -1) return false;
-                if (_raporFilterProg !== "ALL" && s.programId !== _raporFilterProg) return false;
-                return true;
-            }).sort(function(a, b) {
-                var d = window.tsDB.DAYS_ORDER.indexOf(a.hari) - window.tsDB.DAYS_ORDER.indexOf(b.hari);
-                return d !== 0 ? d : (window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai));
-            });
-
-            var rapProgOpts = '<option value="ALL"' + (_raporFilterProg === "ALL" ? " selected" : "") + '>⭐ Semua Program</option>' + progsAll.map(function(p) {
-                return '<option value="' + esc(p.id) + '"' + (_raporFilterProg === p.id ? " selected" : "") + '>' + esc(p.nama) + '</option>';
-            }).join("");
-
-            var rapSesiOpts = '<option value="ALL"' + (_raporFilterSesi === "ALL" ? " selected" : "") + '>🎯 Semua Sesi</option>' + schCandidates.map(function(s) {
-                return '<option value="' + esc(s.id) + '"' + (_raporFilterSesi === s.id ? " selected" : "") + '>' + esc(s.hari.slice(0, 3) + " " + s.jamMulai + " • " + window.tsDB.getScheduleLabel(s) + " (" + s.ruangan + ")") + '</option>';
-            }).join("");
-
-            var pickedSch = _raporFilterSesi !== "ALL" ? allSch.find(function(s) { return s.id === _raporFilterSesi; }) : null;
-            var filteredRapors = visibleRapors.filter(function(r) {
-                if (_raporFilterProg !== "ALL" && r.programId !== _raporFilterProg) return false;
-                if (pickedSch) {
-                    var inSesi = (r.slotId === pickedSch.id) || (Array.isArray(pickedSch.studentIds) && pickedSch.studentIds.indexOf(r.studentId) !== -1);
-                    if (!inSesi) return false;
-                }
-                return true;
-            });
-
-            window._lastFilteredRaporIds = filteredRapors.map(function(r) { return r.id; });
-
-            var rRows = filteredRapors.map(function(r, idx) {
-                var pName = progsMap[r.programId] ? progsMap[r.programId].nama : "-";
-                return '<tr>' +
-                    '<td>' + (idx + 1) + '</td>' +
-                    '<td><strong>' + esc(r.studentName) + '</strong><div class="ts-text-muted" style="font-size:11.5px;">' + esc(pName) + ' • ' + esc(r.sesiLabel || r.periode) + '</div></td>' +
-                    '<td>Materi: <b>' + r.nilaiMateri + '</b> • Aktif: <b>' + r.nilaiAktif + '</b> • Mandiri: <b>' + r.nilaiMandiri + '</b></td>' +
-                    '<td><span class="ts-badge ts-badge-green">Rata: ' + r.rataNilai + '</span> <span class="ts-badge ts-badge-brown">' + esc(r.sikap) + '</span></td>' +
-                    '<td>' + esc(r.tutorName) + '</td>' +
-                    '<td><div style="display:flex; gap:5px; flex-wrap:wrap;"><button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsPdf.printRapor(\'' + esc(r.id) + '\')">🖨️ PDF / Edit</button><button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsPdf.sendRaporWa(\'' + esc(r.id) + '\')">💬 WA</button><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsPdf.openFormRapor(\'' + esc(r.id) + '\')">✏️</button><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsPdf.deleteRapor(\'' + esc(r.id) + '\')">🗑️</button></div></td>' +
-                '</tr>';
-            }).join("");
-
-            bodyHtml =
-                '<div class="portal-toolbar">' +
-                    '<div class="portal-toolbar-filters">' +
-                        '<select class="ts-select" onchange="window.tsManager.setRaporFilter(this.value, null)">' + rapProgOpts + '</select>' +
-                        '<select class="ts-select" onchange="window.tsManager.setRaporFilter(null, this.value)">' + rapSesiOpts + '</select>' +
-                    '</div>' +
-                    '<div class="portal-toolbar-actions">' +
-                        (filteredRapors.length > 0 ? '<button type="button" class="ts-btn ts-btn-brown ts-btn-sm" onclick="window.tsPdf.openBatchRaporPdfModal(window._lastFilteredRaporIds, 0)">📑 Buka Batch PDF (' + filteredRapors.length + ')</button>' : '') +
-                        '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsPdf.openFormRapor()">➕ Buat Rapor (1 / Banyak Anak)</button>' +
-                    '</div>' +
-                '</div>' +
-                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Siswa, Program &amp; Sesi</th><th>Rincian</th><th>Capaian</th><th>Pengajar</th><th>Aksi</th></tr></thead><tbody>' +
-                (rRows || '<tr><td colspan="6" class="ts-text-center" style="padding:24px;">Belum ada rapor pada filter ini.</td></tr>') + '</tbody></table></div>';
+            bodyHtml = (window.tsPdf && typeof window.tsPdf.renderAutoRaporPanelHtml === "function")
+                ? window.tsPdf.renderAutoRaporPanelHtml(user)
+                : '<div class="portal-empty-box">Modul Rapor Otomatis belum termuat.</div>';
         } else if (_docSubTab === "pdf-lain") {
             var progs = window.tsDB.get("programs") || [];
             var mkNow = window.tsApp.getMonthKey();
@@ -1331,10 +1444,13 @@
             var students = window.tsDB.get("students") || [];
             var stOpts = students.map(function(s) { return '<option value="' + esc(s.id) + '">' + esc(s.nama) + ' (' + esc(s.status) + ')</option>'; }).join("");
             var mkSpp = window.tsApp.getMonthKey();
+            var isMgrDoc = user && user.role === "manager";
             bodyHtml =
                 '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">' +
                     '<div class="ts-card" style="border-color:var(--ts-orange);"><h3 style="margin:0 0 8px;">👤 Cetak PDF Riwayat SPP Per Anak</h3><p class="ts-text-muted">Memuat semua bulan lunas maupun belum bayar sejak siswa masuk.</p><div class="ts-form-group"><label class="ts-label">Pilih Siswa</label><select id="doc-pdf-spp-st" class="ts-select">' + stOpts + '</select></div><button type="button" class="ts-btn ts-btn-primary" onclick="window.tsPdf.printLaporanSppPerAnak(document.getElementById(\'doc-pdf-spp-st\').value)">🖨️ Cetak PDF Anak Ini</button></div>' +
-                    '<div class="ts-card"><h3 style="margin:0 0 8px;">📊 Cetak PDF Rekap SPP Bulanan</h3><p class="ts-text-muted">Rekap keseluruhan siswa aktif pada bulan terpilih.</p><div class="ts-form-group"><label class="ts-label">Pilih Bulan</label><input type="month" id="doc-pdf-spp-m" class="ts-input" value="' + mkSpp + '"></div><button type="button" class="ts-btn ts-btn-brown" onclick="window.tsPdf.printLaporanSpp(document.getElementById(\'doc-pdf-spp-m\').value)">🖨️ Cetak Rekap Bulanan</button></div>' +
+                    (isMgrDoc
+                        ? '<div class="ts-card"><h3 style="margin:0 0 8px;">📊 Cetak PDF Rekap SPP Bulanan</h3><p class="ts-text-muted">Rekap keseluruhan siswa aktif &amp; total pemasukan SPP pada bulan terpilih (Khusus Manager).</p><div class="ts-form-group"><label class="ts-label">Pilih Bulan</label><input type="month" id="doc-pdf-spp-m" class="ts-input" value="' + mkSpp + '"></div><button type="button" class="ts-btn ts-btn-brown" onclick="window.tsPdf.printLaporanSpp(document.getElementById(\'doc-pdf-spp-m\').value)">🖨️ Cetak Rekap Bulanan</button></div>'
+                        : '') +
                 '</div>';
         }
 
@@ -1365,8 +1481,10 @@
                 (canTab("program") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "program" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'program\')">⭐ Master Program</button>' : '') +
                 (canTab("konten") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "konten" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'konten\')">🌐 Konten Web (Testimoni &amp; FAQ)</button>' : '') +
                 (canTab("profil") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "profil" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'profil\')">🏫 Profil Bimbel</button>' : '') +
-                (canTab("wifi") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "wifi" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'wifi\')">📡 Wi-Fi &amp; GPS</button>' : '') +
+                (canTab("wa-template") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "wa-template" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'wa-template\')">💬 Template WA</button>' : '') +
+                (canTab("wifi") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "wifi" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'wifi\')">📡 Keamanan GPS</button>' : '') +
                 (canTab("akun") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "akun" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'akun\')">🔑 Akun Tim &amp; Jam Pulang</button>' : '') +
+                (canTab("cloud") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "cloud" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'cloud\')">☁️ Integrasi Cloud</button>' : '') +
                 (canTab("simulasi") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "simulasi" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'simulasi\')">📊 Simulasi Bisnis</button>' : '') +
                 (canTab("audit") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "audit" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'audit\')">🕵️ Audit Log (' + auditCount + ')</button>' : '') +
                 (canTab("backup") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "backup" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'backup\')">💾 Backup &amp; Restore</button>' : '') +
@@ -1402,45 +1520,53 @@
                         '</div>' +
                     '</form>' +
                 '</div>';
-        } else if (_setSubTab === "wifi" && canTab("wifi")) {
-            var net = cfg.network || { strictWifiForAttendance: false, wifiWhitelistIps: [] };
-            var gps = cfg.gps || { enabled: false, lat: 1.0456, lng: 103.9721, radiusMeters: 100 };
-            var ipPills = (net.wifiWhitelistIps || []).map(function(ip) {
-                return '<span class="ts-badge ts-badge-green" style="margin:3px;">📶 ' + esc(ip) + ' <button type="button" style="background:none; border:none; color:#B83227; cursor:pointer; font-weight:900;" onclick="window.tsManager.removeWifiIp(\'' + esc(ip) + '\')">✕</button></span>';
-            }).join("");
-
+        } else if (_setSubTab === "wa-template" && canTab("wa-template")) {
+            var tpls = cfg.waTemplates || { late: "", alpha: "", sppReminder: "" };
             bodyHtml =
-                '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(310px, 1fr)); gap:18px;">' +
-                    '<div class="ts-card" style="border-color:var(--ts-teal);">' +
-                        '<h3 style="margin:0 0 8px; font-size:17px;">📍 Pelacak GPS Radius 100 Meter Bimbel</h3>' +
-                        '<p class="ts-text-muted" style="margin-top:0;">Wajibkan Admin, Full Timer, &amp; Tutor berada dalam radius bimbel saat menekan tombol Check-in / Check-out / Absensi.</p>' +
-                        '<form onsubmit="window.tsManager.saveGpsConfig(event)">' +
-                            '<div class="portal-form-grid">' +
-                                '<div class="ts-form-group"><label class="ts-label">Latitude Bimbel *</label><input type="number" step="any" id="cfg-gps-lat" class="ts-input" value="' + esc(gps.lat) + '" required></div>' +
-                                '<div class="ts-form-group"><label class="ts-label">Longitude Bimbel *</label><input type="number" step="any" id="cfg-gps-lng" class="ts-input" value="' + esc(gps.lng) + '" required></div>' +
-                            '</div>' +
-                            '<div class="ts-form-group"><label class="ts-label">Radius Maksimal (Meter)</label><input type="number" id="cfg-gps-radius" class="ts-input" min="20" max="1000" value="' + (gps.radiusMeters || 100) + '" required></div>' +
-                            '<label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; margin-bottom:14px; cursor:pointer;"><input type="checkbox" id="cfg-gps-enabled" ' + (gps.enabled ? "checked" : "") + '> Aktifkan Kunci Lokasi GPS (Radius ' + (gps.radiusMeters || 100) + 'm)</label>' +
-                            '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
-                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsManager.captureCurrentGpsLocation()">🎯 Ambil Koordinat Lokasi Saat Ini</button>' +
-                                '<button type="submit" class="ts-btn ts-btn-success ts-btn-sm">💾 Simpan GPS</button>' +
-                            '</div>' +
-                        '</form>' +
+                '<div class="ts-card" style="max-width:760px;">' +
+                    '<h3 style="margin:0 0 6px; font-size:17.5px;">💬 Template Pesan WhatsApp</h3>' +
+                    '<p class="ts-text-muted" style="margin-top:0;">Gunakan placeholder seperti [Ortu], [Siswa], [Bimbel], [Total], [Periode], dll yang akan diubah otomatis oleh sistem.</p>' +
+                    '<div style="background:#FFFBF6; border:1px dashed var(--ts-border); padding:10px 14px; border-radius:10px; font-size:11.5px; margin-bottom:16px; color:var(--ts-brown);">' +
+                        '<b>💡 Contoh Penulisan:</b><br>' +
+                        'Halo <b>[Ortu]</b>, kami dari <b>[Bimbel]</b> menginformasikan bahwa ananda <b>[Siswa]</b> terlambat hari ini.' +
                     '</div>' +
-
-                    '<div class="ts-card">' +
-                        '<h3 style="margin:0 0 8px; font-size:17px;">📡 Wi-Fi Trika &amp; Mode Darurat</h3>' +
-                        '<p class="ts-text-muted" style="margin-top:0;">Daftarkan IP Wi-Fi bimbel agar presensi hanya bisa dilakukan dari jaringan lokal Trika Sentia.</p>' +
-                        '<div style="margin-bottom:12px;">' + (ipPills || '<span class="ts-text-muted">Belum ada IP Wi-Fi terdaftar.</span>') + '</div>' +
-                        '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">' +
-                            '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsManager.registerWifiIpNow()">📶 Daftarkan IP Ini sbg Wi-Fi Trika</button>' +
-                            '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsApp.triggerEmergencyMode()">⚡ Aktifkan Mode Darurat</button>' +
+                    '<form onsubmit="window.tsManager.saveWaTemplates(event)">' +
+                        '<div class="ts-form-group">' +
+                            '<label class="ts-label">Siswa Terlambat (Gunakan: [Ortu], [Siswa], [Bimbel])</label>' +
+                            '<textarea id="cfg-wa-late" class="ts-textarea" rows="4" required>' + esc(tpls.late) + '</textarea>' +
                         '</div>' +
-                        '<form onsubmit="window.tsManager.saveWifiConfig(event)">' +
-                            '<label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; margin-bottom:14px; cursor:pointer;"><input type="checkbox" id="cfg-strict-wifi" ' + (net.strictWifiForAttendance ? "checked" : "") + '> Aktifkan Kunci Wi-Fi Trika untuk Presensi</label>' +
-                            '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Pengaturan Wi-Fi</button>' +
-                        '</form>' +
-                    '</div>' +
+                        '<div class="ts-form-group">' +
+                            '<label class="ts-label">Peringatan Alpha (Gunakan: [Ortu], [Siswa], [Bimbel], [Total])</label>' +
+                            '<textarea id="cfg-wa-alpha" class="ts-textarea" rows="4" required>' + esc(tpls.alpha) + '</textarea>' +
+                        '</div>' +
+                        '<div class="ts-form-group">' +
+                            '<label class="ts-label">Tagihan SPP Belum Lunas (Gunakan: [Ortu], [Siswa], [Bimbel], [Program], [Periode], [TotalTagihan])</label>' +
+                            '<textarea id="cfg-wa-spp" class="ts-textarea" rows="5" required>' + esc(tpls.sppReminder) + '</textarea>' +
+                        '</div>' +
+                        '<div style="display:flex; justify-content:flex-end; margin-top:12px;">' +
+                            '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Template WA</button>' +
+                        '</div>' +
+                    '</form>' +
+                '</div>';
+        } else if (_setSubTab === "wifi" && canTab("wifi")) {
+            var gps = cfg.gps || { enabled: false, lat: 1.0456, lng: 103.9721, radiusMeters: 100 };
+            
+            bodyHtml =
+                '<div class="ts-card" style="max-width:600px; border-color:var(--ts-teal);">' +
+                    '<h3 style="margin:0 0 8px; font-size:17px;">📍 Pelacak GPS Radius 100 Meter Bimbel</h3>' +
+                    '<p class="ts-text-muted" style="margin-top:0;">Wajibkan Admin, Full Timer, &amp; Tutor berada dalam radius bimbel saat menekan tombol Check-in / Check-out / Absensi.</p>' +
+                    '<form onsubmit="window.tsManager.saveGpsConfig(event)">' +
+                        '<div class="portal-form-grid">' +
+                            '<div class="ts-form-group"><label class="ts-label">Latitude Bimbel *</label><input type="number" step="any" id="cfg-gps-lat" class="ts-input" value="' + esc(gps.lat) + '" required></div>' +
+                            '<div class="ts-form-group"><label class="ts-label">Longitude Bimbel *</label><input type="number" step="any" id="cfg-gps-lng" class="ts-input" value="' + esc(gps.lng) + '" required></div>' +
+                        '</div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Radius Maksimal (Meter)</label><input type="number" id="cfg-gps-radius" class="ts-input" min="20" max="1000" value="' + (gps.radiusMeters || 100) + '" required></div>' +
+                        '<label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; margin-bottom:14px; cursor:pointer;"><input type="checkbox" id="cfg-gps-enabled" ' + (gps.enabled ? "checked" : "") + '> Aktifkan Kunci Lokasi GPS (Radius ' + (gps.radiusMeters || 100) + 'm)</label>' +
+                        '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsManager.captureCurrentGpsLocation()">🎯 Ambil Koordinat Lokasi Saat Ini</button>' +
+                            '<button type="submit" class="ts-btn ts-btn-success ts-btn-sm">💾 Simpan GPS</button>' +
+                        '</div>' +
+                    '</form>' +
                 '</div>';
         } else if (_setSubTab === "akun" && isManager) {
             var uRows = Object.keys(users).map(function(k, idx) {
@@ -1555,4 +1681,56 @@
 
         container.innerHTML = tabsHtml + bodyHtml;
     };
+
+    // =====================================================================
+    // AUTO-HOOK: TOMBOL ROOM DOKUMENTASI DI "SESIKU" & KUNCI EDIT SISWA FULL TIMER
+    // =====================================================================
+    function applySesikuAndFullTimerGuards() {
+        var user = (window.tsAuth && typeof window.tsAuth.getUser === "function") ? window.tsAuth.getUser() : null;
+        if (!user) return;
+
+        // 1. Suntikkan tombol "📸 Room Dokumentasi" saat berada di tab Sesiku
+        var activeTab = (window.tsApp && typeof window.tsApp.getActiveTab === "function") ? window.tsApp.getActiveTab() : "";
+        var mainCont = document.getElementById("portal-main-content");
+        if (mainCont && (activeTab === "sesiku" || mainCont.innerHTML.indexOf("Rencana Pembelajaran") !== -1 || mainCont.innerHTML.indexOf("Mood Tracker") !== -1)) {
+            if (!document.getElementById("ts-btn-sesiku-dokumentasi")) {
+                var bar = document.createElement("div");
+                bar.id = "ts-btn-sesiku-dokumentasi";
+                bar.style.cssText = "display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#FFF4E5; border:1.5px solid var(--ts-orange); border-radius:14px; padding:10px 16px; margin-bottom:16px;";
+                bar.innerHTML =
+                    '<div style="font-size:13px; color:var(--ts-brown);"><strong>📸 Room Dokumentasi Kelas &amp; Kegiatan</strong> — ' +
+                        (user.role === "manager" || user.role === "admin" ? "Akses semua file dokumentasi tim." : "Upload &amp; lihat file dokumentasi yang Anda unggah.") +
+                    '</div>' +
+                    '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openRoomDokumentasiFromSesiku()">📸 Buka Room Dokumentasi</button>';
+                mainCont.insertBefore(bar, mainCont.firstChild);
+            }
+        }
+
+        // 2. Kunci & sembunyikan fitur Edit/Tambah/Hapus/Mutasi Data Siswa jika login sebagai Full Timer
+        if (user.role === "fulltimer") {
+            if (window.tsSiswaMutasi && !window.tsSiswaMutasi.__ftLocked) {
+                window.tsSiswaMutasi.__ftLocked = true;
+                ["openFormSiswa", "saveSiswa", "deleteSiswa", "openMutasiModal", "saveMutasi", "promoteWaitingList"].forEach(function(fnName) {
+                    if (typeof window.tsSiswaMutasi[fnName] === "function") {
+                        var origFn = window.tsSiswaMutasi[fnName];
+                        window.tsSiswaMutasi[fnName] = function() {
+                            var curUser = window.tsAuth.getUser();
+                            if (curUser && curUser.role === "fulltimer") {
+                                window.tsApp.toast("🔒 Akun Full Timer hanya dapat melihat data siswa (tidak dapat mengedit).", "error");
+                                return;
+                            }
+                            return origFn.apply(this, arguments);
+                        };
+                    }
+                });
+            }
+            if (mainCont) {
+                mainCont.querySelectorAll('button[onclick*="tsSiswaMutasi.openFormSiswa"], button[onclick*="tsSiswaMutasi.deleteSiswa"], button[onclick*="tsSiswaMutasi.openMutasiModal"]').forEach(function(btn) {
+                    btn.style.display = "none";
+                });
+            }
+        }
+    }
+
+    setInterval(applySesikuAndFullTimerGuards, 350);
 })();

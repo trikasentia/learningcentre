@@ -1041,15 +1041,19 @@
             var prog = (window.tsDB.get("programs") || []).find(function(p) { return p.id === st.programId; });
             var rec = ((window.tsDB.get("sppRecords") || {})[monthKey] || {})[studentId];
             var fin = computeRowFinancial(st, rec);
+            var cfg = window.tsDB.get("config") || {};
+            var bimbelName = cfg.brandName || "Trika Sentia Learning Centre";
+            var tpls = cfg.waTemplates || {};
 
-            var msg = "Halo " + st.ortuNama + ",\n" +
-                "Kami dari *Trika Sentia Learning Centre* mengingatkan dengan hormat terkait pembayaran SPP periode *" + formatMonthLabel(monthKey) + "*:\n" +
-                "• Nama Siswa: " + st.nama + "\n" +
-                "• Program: " + (prog ? prog.nama : "-") + "\n" +
-                "• Tarif SPP: " + window.tsApp.formatRupiah(fin.baseTarif) + "\n" +
-                (fin.discount > 0 ? "• Diskon: -" + window.tsApp.formatRupiah(fin.discount) + "\n" : "") +
-                "• *Total yang Harus Dibayar: " + window.tsApp.formatRupiah(fin.netTotal) + "*\n\n" +
-                "Apabila sudah melakukan pembayaran, mohon kirimkan bukti transfer agar dapat kami centang di sistem. Terima kasih.";
+            var sppTpl = tpls.sppReminder || "Halo [Ortu],\nKami dari *[Bimbel]* mengingatkan dengan hormat terkait pembayaran SPP periode *[Periode]*:\n• Nama Siswa: [Siswa]\n• Program: [Program]\n• *Total yang Harus Dibayar: [TotalTagihan]*\n\nApabila sudah melakukan pembayaran, mohon kirimkan bukti transfer agar dapat kami centang di sistem. Terima kasih.";
+            var msg = sppTpl
+                .replace(/\[Ortu\]/g, st.ortuNama)
+                .replace(/\[Bimbel\]/g, bimbelName)
+                .replace(/\[Periode\]/g, formatMonthLabel(monthKey))
+                .replace(/\[Siswa\]/g, st.nama)
+                .replace(/\[Program\]/g, (prog ? prog.nama : "-"))
+                .replace(/\[TotalTagihan\]/g, window.tsApp.formatRupiah(fin.netTotal));
+
             window.tsApp.openWhatsApp(st.ortuWa, msg);
         },
 
@@ -2210,14 +2214,19 @@
                 '</tr>';
         });
 
-        container.innerHTML =
-            subTabsHtml +
-            '<div class="portal-kpi-grid">' +
+        // Hanya Manager yang boleh melihat kartu KPI akumulasi uang SPP masuk & tombol Rekap Bulanan
+        var kpiAccumulationHtml = isManager
+            ? '<div class="portal-kpi-grid">' +
                 '<div class="portal-kpi-card teal"><div class="portal-kpi-label">Pemasukan SPP (' + esc(formatMonthLabel(monthKey)) + ')</div><div class="portal-kpi-value">' + rp(totalMasuk) + '</div><div class="portal-kpi-sub">' + paidCount + ' siswa lunas</div></div>' +
                 '<div class="portal-kpi-card coral"><div class="portal-kpi-label">Belum Bayar</div><div class="portal-kpi-value">' + unpaidCount + ' Siswa</div><div class="portal-kpi-sub">Tagihan tersisa: ' + rp(totalPotensi) + '</div></div>' +
                 '<div class="portal-kpi-card"><div class="portal-kpi-label">Total Diskon Bulan Ini</div><div class="portal-kpi-value">' + rp(totalDiskonBulan) + '</div><div class="portal-kpi-sub">Otomatis memotong tagihan</div></div>' +
                 '<div class="portal-kpi-card blue"><div class="portal-kpi-label">Persentase Lunas</div><div class="portal-kpi-value">' + (students.length > 0 ? Math.round((paidCount / students.length) * 100) : 0) + '%</div><div class="portal-kpi-sub">Klik nama siswa untuk riwayat penuh</div></div>' +
-            '</div>' +
+              '</div>'
+            : '';
+
+        container.innerHTML =
+            subTabsHtml +
+            kpiAccumulationHtml +
 
             '<div class="portal-toolbar">' +
                 '<div class="portal-toolbar-filters">' +
@@ -2233,14 +2242,14 @@
                 '</div>' +
                 '<div class="portal-toolbar-actions">' +
                     '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsImport && window.tsImport.openModal(\'spp\')">📥 Import Excel/PDF</button>' +
-                    (canPrint
+                    (isManager
                         ? '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsSpp.exportCsvSpreadsheet()">📊 Export CSV</button>' +
                           '<button type="button" class="ts-btn ts-btn-brown ts-btn-sm" onclick="window.tsSpp.triggerPdfLaporan()">🖨️ Rekap Bulanan (PDF)</button>'
-                        : '<span class="ts-badge ts-badge-brown">🔒 Mode Input Full Timer (Cetak SPP khusus Admin/Manager)</span>') +
+                        : '') +
                 '</div>' +
             '</div>' +
 
-            '<div class="ts-text-muted" style="font-size:12px; margin-bottom:8px;">💡 <b>Tips:</b> Klik langsung <b>Nama Siswa</b> pada tabel untuk melihat seluruh riwayat SPP. Pilih <b>Transfer</b> pada kolom Metode untuk mengunggah bukti foto/PDF dari HP atau laptop.</div>' +
+            '<div class="ts-text-muted" style="font-size:12px; margin-bottom:8px;">💡 <b>Tips:</b> Klik langsung <b>Nama Siswa</b> pada tabel untuk melihat riwayat SPP anak tersebut. Pilih <b>Transfer</b> pada kolom Metode untuk mengunggah bukti foto/PDF.</div>' +
 
             '<div class="ts-table-wrap">' +
                 '<table class="ts-table">' +

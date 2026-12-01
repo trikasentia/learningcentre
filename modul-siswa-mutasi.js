@@ -46,7 +46,12 @@
         return window.tsAuth.hasRole(["manager", "admin"]);
     }
 
-    // Manager, Admin, & Full Timer: Sinkron Data Siswa, Jadwal & Kuota (Sesi), Waiting List
+    // Khusus Manager & Admin: Tambah, Edit, Hapus, & Mutasi Data Siswa (Full Timer TIDAK BISA edit data siswa)
+    function canEditSiswa() {
+        return window.tsAuth.hasRole(["manager", "admin"]);
+    }
+
+    // Manager, Admin, & Full Timer: Kelola Jadwal & Kuota (Sesi) serta Waiting List
     function canManageAcademic() {
         return window.tsAuth.hasRole(["manager", "admin", "fulltimer"]);
     }
@@ -650,7 +655,10 @@
         // A. DATA SISWA (SINKRON PROGRAM, JENIS KELAS, & SESI JADWAL)
         // =================================================================
         openFormSiswa: function(studentId) {
-            if (!canManageAcademic()) return;
+            if (!canEditSiswa()) {
+                window.tsApp.toast("🔒 Akun Full Timer tidak dapat menambah atau mengedit data siswa.", "error");
+                return;
+            }
             var students = window.tsDB.get("students") || [];
             var s = studentId ? students.find(function(x) { return x.id === studentId; }) : null;
             var programs = window.tsDB.get("programs") || [];
@@ -738,7 +746,7 @@
 
         saveSiswa: function(e, existingId) {
             e.preventDefault();
-            if (!canManageAcademic()) return;
+            if (!canEditSiswa()) return;
             var students = window.tsDB.get("students") || [];
             var statusVal = document.getElementById("f-std-status").value;
             var tglKeluar = document.getElementById("f-std-keluar").value;
@@ -795,7 +803,7 @@
         },
 
         deleteSiswa: function(studentId) {
-            if (!canManageAcademic()) return;
+            if (!canEditSiswa()) return;
             var students = window.tsDB.get("students") || [];
             var s = students.find(function(x) { return x.id === studentId; });
             if (!s) return;
@@ -1736,6 +1744,7 @@
 
         // --- SUB-TAB 1: DATA SISWA ---
         if (_subTab === "siswa") {
+            var allowEditSiswa = canEditSiswa();
             var progFilterOpts = '<option value="ALL">Semua Program</option>' + programs.map(function(p) {
                 return '<option value="' + esc(p.id) + '"' + (_filterProgram === p.id ? " selected" : "") + '>' + esc(p.nama) + '</option>';
             }).join("");
@@ -1747,10 +1756,12 @@
                 return true;
             });
 
+            var alphaRes = window.tsDB.get("alphaResolutions") || {};
             var rowsHtml = filteredSiswa.map(function(s, idx) {
                 var p = progsMap[s.programId];
                 var alpha = window.tsDB.getStudentAlphaCount(s.id);
-                var isRed = s.status === "Aktif" && alpha >= threshold;
+                var isResolved = (alphaRes[s.id] && alphaRes[s.id].alphaCount === alpha);
+                var isRed = s.status === "Aktif" && alpha >= threshold && !isResolved;
                 var sesiList = getStudentScheduleSummaries(s.id, schedules, progsMap);
                 return '<tr class="' + (isRed ? "row-alert-red" : "") + '">' +
                     '<td>' + (idx + 1) + '</td>' +
@@ -1767,7 +1778,11 @@
                     '<td>' + window.tsApp.formatTanggalIndo(s.tglMasuk) + '</td>' +
                     '<td>' + (s.tglKeluar ? window.tsApp.formatTanggalIndo(s.tglKeluar) : "-") + '</td>' +
                     '<td><span class="ts-badge ' + (s.status === "Aktif" ? "ts-badge-green" : "ts-badge-brown") + '">' + esc(s.status) + '</span></td>' +
-                    '<td><div style="display:flex; gap:5px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.openFormSiswa(\'' + esc(s.id) + '\')">✏️ Edit</button><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsSiswaMutasi.deleteSiswa(\'' + esc(s.id) + '\')">🗑️</button></div></td>' +
+                    '<td>' +
+                        (allowEditSiswa
+                            ? '<div style="display:flex; gap:5px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.openFormSiswa(\'' + esc(s.id) + '\')">✏️ Edit</button><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsSiswaMutasi.deleteSiswa(\'' + esc(s.id) + '\')">🗑️</button></div>'
+                            : '<span class="ts-text-muted" style="font-size:11px;">🔒 Lihat Saja</span>') +
+                    '</td>' +
                 '</tr>';
             }).join("");
 
@@ -1779,8 +1794,10 @@
                         '<select class="ts-select" onchange="window.tsSiswaMutasi.setFilterSiswa(null, null, this.value)"><option value="Aktif"' + (_filterStatusSiswa === "Aktif" ? " selected" : "") + '>Siswa Aktif</option><option value="Keluar"' + (_filterStatusSiswa === "Keluar" ? " selected" : "") + '>Keluar</option><option value="ALL"' + (_filterStatusSiswa === "ALL" ? " selected" : "") + '>Semua</option></select>' +
                     '</div>' +
                     '<div class="portal-toolbar-actions">' +
-                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsImport && window.tsImport.openModal(\'siswa\')">📥 Import Excel/PDF</button>' +
-                        '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormSiswa()">➕ Tambah Siswa</button>' +
+                        (allowEditSiswa
+                            ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsImport && window.tsImport.openModal(\'siswa\')">📥 Import Excel/PDF</button>' +
+                              '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormSiswa()">➕ Tambah Siswa</button>'
+                            : '<span class="ts-badge ts-badge-brown">🔒 Mode Lihat Data Siswa</span>') +
                     '</div>' +
                 '</div>' +
                 '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Nama Siswa, Wali &amp; Catatan</th><th>Sekolah &amp; Alamat</th><th>Program, Kelas &amp; Sesi</th><th>Tgl Masuk</th><th>Tgl Keluar</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
@@ -2047,7 +2064,7 @@
                     '<td style="font-size:12px;">' + esc(s.catatanMutasi || (isRed ? "Alpha mencapai " + threshold + "x" : "-")) + '</td>' +
                     '<td><div style="display:flex; gap:5px;">' +
                         (isRed ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsSiswaMutasi.contactAlphaOrtuWa(\'' + esc(s.id) + '\')">💬 WA Ortu</button>' : '') +
-                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.openFormSiswa(\'' + esc(s.id) + '\')">✏️ Update</button>' +
+                        (canEditSiswa() ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.openFormSiswa(\'' + esc(s.id) + '\')">✏️ Update</button>' : '') +
                     '</div></td>' +
                 '</tr>';
             }).join("");
