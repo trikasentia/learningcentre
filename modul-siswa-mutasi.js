@@ -440,7 +440,7 @@
             var staffChecks = staffList.map(function(s) {
                 var chk = selNewTutors.indexOf(s.username) !== -1 ? " checked" : "";
                 var rTag = s.role === "manager" ? "Manager" : (s.role === "fulltimer" ? "Full Timer" : (s.role === "admin" ? "Admin" : "Tutor"));
-                return '<label class="tutor-checkbox-pill"><input type="checkbox" class="f-ovr-tutor-chk" value="' + esc(s.username) + '"' + chk + ' onchange="' + liveCheckCall + '"><span>' + esc(s.nama) + ' <small style="color:var(--ts-muted);">(' + rTag + ')</small></span></label>';
+                return '<label class="tutor-checkbox-pill"><input type="radio" name="f-ovr-tutor-radio" class="f-ovr-tutor-chk" value="' + esc(s.username) + '"' + chk + ' onchange="' + liveCheckCall + '"><span>' + esc(s.nama) + ' <small style="color:var(--ts-muted);">(' + rTag + ')</small></span></label>';
             }).join("");
 
             var html =
@@ -1111,47 +1111,101 @@
             var staffChecks = staffList.map(function(s) {
                 var chk = selTutors.indexOf(s.username) !== -1 ? " checked" : "";
                 var roleTag = s.role === "manager" ? "Manager" : (s.role === "fulltimer" ? "Full Timer" : (s.role === "admin" ? "Admin" : "Tutor"));
-                return '<label class="tutor-checkbox-pill"><input type="checkbox" class="f-sch-tutor-chk" value="' + esc(s.username) + '"' + chk + '><span>' + esc(s.nama) + ' <small style="color:var(--ts-muted);">(' + roleTag + ')</small></span></label>';
+                return '<label class="tutor-checkbox-pill"><input type="radio" name="f-sch-tutor-radio" class="f-sch-tutor-chk" value="' + esc(s.username) + '"' + chk + '><span>' + esc(s.nama) + ' <small style="color:var(--ts-muted);">(' + roleTag + ')</small></span></label>';
             }).join("");
 
             var endTimePreview = window.tsDB.minutesToTime(window.tsDB.timeToMinutes(selTime) + selDur);
+            var dayOpts = window.tsDB.DAYS_ORDER.map(function(d) { return '<option value="' + d + '">' + d + '</option>'; }).join("");
+
+            window._tsDynamicRowTemplate = 
+                '<div class="dynamic-sesi-row" style="background:#FFFBF6; border:1px solid var(--ts-border); border-radius:10px; padding:12px; margin-bottom:12px; position:relative;">' +
+                    '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" style="position:absolute; top:12px; right:12px; padding:4px 8px; z-index:10;" onclick="this.parentElement.remove()">✕ Hapus</button>' +
+                    '<div class="portal-form-grid" style="gap:10px;">' +
+                        '<div class="ts-form-group" style="margin:0;"><label class="ts-label" style="font-size:11px;">Hari *</label><select class="ts-select dyn-day" required>' + dayOpts + '</select></div>' +
+                        '<div class="ts-form-group" style="margin:0;"><label class="ts-label" style="font-size:11px;">Ruangan *</label><select class="ts-select dyn-room" required>' + roomOpts + '</select></div>' +
+                        '<div class="ts-form-group" style="margin:0;"><label class="ts-label" style="font-size:11px;">Jam Mulai *</label><select class="ts-select dyn-start" required>' + build15MinTimeOptions(selTime) + '</select></div>' +
+                        '<div class="ts-form-group" style="margin:0;"><label class="ts-label" style="font-size:11px;">Durasi *</label><select class="ts-select dyn-dur" required><option value="45"' + (selDur === 45 ? " selected" : "") + '>45 Menit</option><option value="60"' + (selDur === 60 ? " selected" : "") + '>1 Jam (60 Menit)</option><option value="75"' + (selDur === 75 ? " selected" : "") + '>1 Jam 15 Menit</option><option value="90"' + (selDur === 90 ? " selected" : "") + '>1,5 Jam (90 Menit)</option><option value="105"' + (selDur === 105 ? " selected" : "") + '>1 Jam 45 Menit</option><option value="120"' + (selDur === 120 ? " selected" : "") + '>2 Jam (120 Menit)</option></select></div>' +
+                        '<div class="ts-form-group full-span" style="margin:0;"><label class="ts-label" style="font-size:11px;">Pengajar / Staf *</label><div class="tutor-checkbox-grid" style="grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:6px;">' + staffChecks.replace(/f-sch-tutor-chk/g, 'dyn-tutor-chk').replace(/name="f-sch-tutor-radio"/g, 'name="dyn-tutor-radio-__ROWID__"') + '</div></div>' +
+                    '</div>' +
+                '</div>';
+
+            window.tsSiswaMutasi.addDynamicRow = function() {
+                var cont = document.getElementById("f-sch-dynamic-container");
+                if (cont) {
+                    var rowId = Date.now() + "_" + Math.random().toString(36).substr(2, 5);
+                    var div = document.createElement("div");
+                    div.innerHTML = window._tsDynamicRowTemplate.replace(/__ROWID__/g, rowId);
+                    cont.appendChild(div.firstElementChild);
+                }
+            };
+            
+            window.tsSiswaMutasi.toggleAdvancedMode = function(isChecked) {
+                var stdBlock = document.getElementById("f-sch-standard-block");
+                var advBlock = document.getElementById("f-sch-advanced-block");
+                if (stdBlock) stdBlock.style.display = isChecked ? "none" : "block";
+                if (advBlock) advBlock.style.display = isChecked ? "block" : "none";
+                
+                if (stdBlock) {
+                    var stdReqs = stdBlock.querySelectorAll("select, input");
+                    stdReqs.forEach(function(el) { el.disabled = isChecked; });
+                }
+            };
 
             var html =
                 '<form onsubmit="window.tsSiswaMutasi.saveSlotJadwal(event, \'' + esc(slot ? slot.id : '') + '\')">' +
                     '<div class="portal-form-grid">' +
                         '<div class="ts-form-group"><label class="ts-label">1. Program *</label><select id="f-sch-prog" class="ts-select" required onchange="window.tsSiswaMutasi.refreshSesiStudentPicker()">' + progOpts + '</select></div>' +
                         '<div class="ts-form-group"><label class="ts-label">2. Kelas *</label><select id="f-sch-jenis" class="ts-select" required onchange="window.tsSiswaMutasi.onJenisKelasChange(this.value)">' + jenisOpts + '</select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">3. Ruangan *</label><select id="f-sch-room" class="ts-select" required>' + roomOpts + '</select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Kuota Max Siswa Sesi Ini *</label><input type="number" id="f-sch-max" class="ts-input" min="1" max="30" value="' + selMax + '" required oninput="window.tsSiswaMutasi.updateSesiStudentCounter()"></div>' +
+                        '<div class="ts-form-group full-span" style="margin-bottom:0;"><label class="ts-label">3. Kuota Max Siswa *</label><input type="number" id="f-sch-max" class="ts-input" min="1" max="30" value="' + selMax + '" required oninput="window.tsSiswaMutasi.updateSesiStudentCounter()"></div>' +
 
-                        '<div class="ts-form-group full-span">' +
-                            '<label class="ts-label">4. Hari (Bisa Pilih Lebih dari 1 Hari — misal Selasa &amp; Kamis jam sama) *</label>' +
-                            '<div class="day-checkbox-grid">' + dayChecks + '</div>' +
-                            (slot ? '<div class="ts-text-muted" style="font-size:11px; margin-top:4px;">💡 Jika Anda mencentang hari tambahan saat edit, sistem akan otomatis menyalin sesi ini ke hari tambahan tersebut.</div>' : '') +
+                        (!slot ? 
+                        '<div class="ts-form-group full-span" style="background:#FFF4E5; border:1px solid #F58A1F; padding:10px 12px; border-radius:10px; margin-bottom:4px; margin-top:8px;">' +
+                            '<label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; color:var(--ts-brown); cursor:pointer;">' +
+                                '<input type="checkbox" id="f-sch-is-advanced" style="width:18px; height:18px; accent-color:var(--ts-orange); cursor:pointer;" onchange="window.tsSiswaMutasi.toggleAdvancedMode(this.checked)">' +
+                                '⚙️ Beda Hari, Beda Tutor / Jam / Ruangan (Advanced Mode)' +
+                            '</label>' +
+                        '</div>' : '<input type="hidden" id="f-sch-is-advanced" value="false">') +
+
+                        '<div id="f-sch-standard-block" class="full-span" style="display:block;">' +
+                            '<div class="portal-form-grid" style="padding-top:4px;">' +
+                                '<div class="ts-form-group"><label class="ts-label">Ruangan *</label><select id="f-sch-room" class="ts-select" required>' + roomOpts + '</select></div>' +
+                                '<div class="ts-form-group full-span">' +
+                                    '<label class="ts-label">4. Hari (Bisa Pilih > 1 Hari jika jam/tutor sama) *</label>' +
+                                    '<div class="day-checkbox-grid">' + dayChecks + '</div>' +
+                                    (slot ? '<div class="ts-text-muted" style="font-size:11px; margin-top:4px;">💡 Centang hari tambahan saat edit untuk menyalin sesi ini ke hari tersebut.</div>' : '') +
+                                '</div>' +
+                                '<div class="ts-form-group"><label class="ts-label">Jam Mulai *</label><select id="f-sch-start" class="ts-select" required onchange="window.tsSiswaMutasi.updateSlotEndPreview()">' + build15MinTimeOptions(selTime) + '</select></div>' +
+                                '<div class="ts-form-group"><label class="ts-label">Lama Sesi *</label>' +
+                                    '<select id="f-sch-dur" class="ts-select" onchange="window.tsSiswaMutasi.updateSlotEndPreview()">' +
+                                        '<option value="45"' + (selDur === 45 ? " selected" : "") + '>45 Menit</option>' +
+                                        '<option value="60"' + (selDur === 60 ? " selected" : "") + '>1 Jam (60 Menit)</option>' +
+                                        '<option value="75"' + (selDur === 75 ? " selected" : "") + '>1 Jam 15 Menit</option>' +
+                                        '<option value="90"' + (selDur === 90 ? " selected" : "") + '>1,5 Jam (90 Menit)</option>' +
+                                        '<option value="105"' + (selDur === 105 ? " selected" : "") + '>1 Jam 45 Menit</option>' +
+                                        '<option value="120"' + (selDur === 120 ? " selected" : "") + '>2 Jam (120 Menit)</option>' +
+                                    '</select>' +
+                                '</div>' +
+                                '<div class="ts-form-group full-span" style="margin-top:-6px;"><div id="f-sch-end-preview" class="ts-badge ts-badge-brown">⏰ ' + esc(selTime) + '–' + esc(endTimePreview) + ' (' + window.tsDB.formatDurasiLabel(selDur) + ')</div></div>' +
+                                '<div class="ts-form-group full-span">' +
+                                    '<label class="ts-label">Pengajar / Staf *</label>' +
+                                    '<div class="tutor-checkbox-grid">' + staffChecks + '</div>' +
+                                '</div>' +
+                            '</div>' +
                         '</div>' +
 
-                        '<div class="ts-form-group"><label class="ts-label">Jam Mulai (Per 15 Menit) *</label><select id="f-sch-start" class="ts-select" required onchange="window.tsSiswaMutasi.updateSlotEndPreview()">' + build15MinTimeOptions(selTime) + '</select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Lama Sesi *</label>' +
-                            '<select id="f-sch-dur" class="ts-select" onchange="window.tsSiswaMutasi.updateSlotEndPreview()">' +
-                                '<option value="45"' + (selDur === 45 ? " selected" : "") + '>45 Menit</option>' +
-                                '<option value="60"' + (selDur === 60 ? " selected" : "") + '>1 Jam (60 Menit)</option>' +
-                                '<option value="75"' + (selDur === 75 ? " selected" : "") + '>1 Jam 15 Menit</option>' +
-                                '<option value="90"' + (selDur === 90 ? " selected" : "") + '>1,5 Jam (90 Menit)</option>' +
-                                '<option value="105"' + (selDur === 105 ? " selected" : "") + '>1 Jam 45 Menit</option>' +
-                                '<option value="120"' + (selDur === 120 ? " selected" : "") + '>2 Jam (120 Menit)</option>' +
-                            '</select>' +
-                        '</div>' +
-                        '<div class="ts-form-group full-span" style="margin-top:-6px;"><div id="f-sch-end-preview" class="ts-badge ts-badge-brown">⏰ ' + esc(selTime) + '–' + esc(endTimePreview) + ' (' + window.tsDB.formatDurasiLabel(selDur) + ')</div></div>' +
+                        (!slot ? 
+                        '<div id="f-sch-advanced-block" class="full-span" style="display:none; padding-top:10px;">' +
+                            '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">' +
+                                '<label class="ts-label" style="margin:0;">Atur Kombinasi Sesi Harian</label>' +
+                                '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSiswaMutasi.addDynamicRow()">➕ Tambah Sesi</button>' +
+                            '</div>' +
+                            '<div id="f-sch-dynamic-container" style="max-height:280px; overflow-y:auto; padding-right:5px;"></div>' +
+                        '</div>' : '') +
 
-                        '<div class="ts-form-group full-span">' +
-                            '<label class="ts-label">Pengajar / Staf (Manager, Admin, Full Timer, Tutor — Bisa > 1) *</label>' +
-                            '<div class="tutor-checkbox-grid">' + staffChecks + '</div>' +
-                        '</div>' +
-
-                        '<div class="ts-form-group full-span">' +
+                        '<div class="ts-form-group full-span" style="margin-top:8px; border-top:1px dashed var(--ts-border); padding-top:12px;">' +
                             '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">' +
                                 '<label class="ts-label" style="margin:0;">Pilih Data Siswa di Sesi Ini <span id="f-sch-std-counter" class="ts-badge ts-badge-green">0 / ' + selMax + '</span></label>' +
-                                '<label style="font-size:11.5px; font-weight:700; color:var(--ts-muted); cursor:pointer;"><input type="checkbox" id="f-sch-show-all-std" onchange="window.tsSiswaMutasi.refreshSesiStudentPicker()"> Tampilkan siswa dari program lain</label>' +
+                                '<label style="font-size:11.5px; font-weight:700; color:var(--ts-muted); cursor:pointer;"><input type="checkbox" id="f-sch-show-all-std" onchange="window.tsSiswaMutasi.refreshSesiStudentPicker()"> Tampilkan semua program</label>' +
                             '</div>' +
                             '<div id="f-sch-student-list" class="tutor-checkbox-grid" style="max-height:175px; overflow-y:auto;"></div>' +
                         '</div>' +
@@ -1160,7 +1214,7 @@
                         (slot ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-sm" onclick="window.tsSiswaMutasi.deleteSlotJadwal(\'' + esc(slot.id) + '\')">🗑️ Hapus Sesi</button>' : '<span></span>') +
                         '<div style="display:flex; gap:8px;">' +
                             '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
-                            '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Sesi</button>' +
+                            '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Jadwal</button>' +
                         '</div>' +
                     '</div>' +
                 '</form>';
@@ -1168,6 +1222,7 @@
             this._tempSelectedStudentIds = selStudentIds.slice();
             window.tsApp.openDynamicModal(slot ? "✏️ Edit Sesi Jadwal" : "➕ Tambah Sesi Jadwal", html, 660);
             this.refreshSesiStudentPicker();
+            if (!slot) setTimeout(function(){ window.tsSiswaMutasi.addDynamicRow(); }, 50);
         },
 
         onJenisKelasChange: function(jenisVal) {
@@ -1245,51 +1300,85 @@
             e.preventDefault();
             if (!canManageAcademic()) return;
 
-            var checkedDays = Array.from(document.querySelectorAll(".f-sch-day-chk:checked")).map(function(el) { return el.value; });
-            if (checkedDays.length === 0) { window.tsApp.toast("Pilih minimal 1 hari untuk sesi ini.", "error"); return; }
-
-            var checkedTutors = Array.from(document.querySelectorAll(".f-sch-tutor-chk:checked")).map(function(el) { return el.value; });
-            if (checkedTutors.length === 0) { window.tsApp.toast("Pilih minimal 1 pengajar/staf untuk sesi ini.", "error"); return; }
-
-            var checkedStudents = Array.from(document.querySelectorAll(".f-sch-std-chk:checked")).map(function(el) { return el.value; });
+            var programId = document.getElementById("f-sch-prog").value;
+            var jenisKelas = document.getElementById("f-sch-jenis").value;
             var maxSiswa = Math.max(1, parseInt(document.getElementById("f-sch-max").value, 10) || 10);
+            var checkedStudents = Array.from(document.querySelectorAll(".f-sch-std-chk:checked")).map(function(el) { return el.value; });
+            
             if (checkedStudents.length > maxSiswa) {
                 window.tsApp.toast("Jumlah siswa terpilih (" + checkedStudents.length + ") melebihi kuota sesi (" + maxSiswa + "). Tambah kuota atau kurangi siswa.", "error");
                 return;
             }
 
-            var programId = document.getElementById("f-sch-prog").value;
-            var jenisKelas = document.getElementById("f-sch-jenis").value;
-            var ruangan = document.getElementById("f-sch-room").value;
-            var jamMulai = document.getElementById("f-sch-start").value;
-            var durasiMenit = parseInt(document.getElementById("f-sch-dur").value, 10) || 60;
+            var isAdvanced = document.getElementById("f-sch-is-advanced") && document.getElementById("f-sch-is-advanced").checked;
+            var schedulePayloads = [];
+            
+            if (!isAdvanced) {
+                var checkedDays = Array.from(document.querySelectorAll(".f-sch-day-chk:checked")).map(function(el) { return el.value; });
+                if (checkedDays.length === 0) { window.tsApp.toast("Pilih minimal 1 hari untuk sesi ini.", "error"); return; }
+                
+                var checkedTutors = Array.from(document.querySelectorAll(".f-sch-tutor-chk:checked")).map(function(el) { return el.value; });
+                if (checkedTutors.length === 0) { window.tsApp.toast("Pilih minimal 1 pengajar/staf untuk sesi ini.", "error"); return; }
 
-            var newStart = window.tsDB.timeToMinutes(jamMulai);
-            var newEnd = newStart + durasiMenit;
-            var schedules = window.tsDB.get("schedules") || [];
+                var ruangan = document.getElementById("f-sch-room").value;
+                var jamMulai = document.getElementById("f-sch-start").value;
+                var durasiMenit = parseInt(document.getElementById("f-sch-dur").value, 10) || 60;
+
+                checkedDays.forEach(function(d) {
+                    schedulePayloads.push({
+                        hari: d, ruangan: ruangan, jamMulai: jamMulai, durasiMenit: durasiMenit, tutorUsernames: checkedTutors
+                    });
+                });
+            } else {
+                var dynamicRows = document.querySelectorAll(".dynamic-sesi-row");
+                if (dynamicRows.length === 0) { window.tsApp.toast("Tambahkan minimal 1 sesi harian.", "error"); return; }
+                
+                for (var i = 0; i < dynamicRows.length; i++) {
+                    var row = dynamicRows[i];
+                    var dHari = row.querySelector(".dyn-day").value;
+                    var dRoom = row.querySelector(".dyn-room").value;
+                    var dStart = row.querySelector(".dyn-start").value;
+                    var dDur = parseInt(row.querySelector(".dyn-dur").value, 10) || 60;
+                    var dTutors = Array.from(row.querySelectorAll(".dyn-tutor-chk:checked")).map(function(el) { return el.value; });
+                    
+                    if (dTutors.length === 0) {
+                        window.tsApp.toast("Gagal! Setiap kombinasi sesi harian wajib memilih minimal 1 pengajar.", "error");
+                        return;
+                    }
+                    schedulePayloads.push({
+                        hari: dHari, ruangan: dRoom, jamMulai: dStart, durasiMenit: dDur, tutorUsernames: dTutors
+                    });
+                }
+            }
+
             var staffNameMap = window.tsDB.getStaffNameMap();
-
-            // Validasi bentrok ruangan & bentrok pengajar pada SEMUA hari yang dicentang
+            var schedules = window.tsDB.get("schedules") || [];
             var conflictMsg = "";
-            for (var dIdx = 0; dIdx < checkedDays.length; dIdx++) {
-                var targetHari = checkedDays[dIdx];
-                for (var i = 0; i < schedules.length; i++) {
-                    var s = schedules[i];
+
+            // Validasi bentrok untuk semua baris payload yang dibuat
+            for (var pIdx = 0; pIdx < schedulePayloads.length; pIdx++) {
+                var payload = schedulePayloads[pIdx];
+                var newStart = window.tsDB.timeToMinutes(payload.jamMulai);
+                var newEnd = newStart + payload.durasiMenit;
+                
+                for (var j = 0; j < schedules.length; j++) {
+                    var s = schedules[j];
                     if (existingSlotId && s.id === existingSlotId) continue;
-                    if (s.hari !== targetHari) continue;
+                    if (s.hari !== payload.hari) continue;
+                    
                     var sStart = window.tsDB.timeToMinutes(s.jamMulai);
                     var sEnd = sStart + (Number(s.durasiMenit) || 60);
                     if (!(newStart < sEnd && newEnd > sStart)) continue;
 
                     var otherLbl = window.tsDB.getScheduleLabel(s);
-                    if (s.ruangan === ruangan) {
-                        conflictMsg = "Bentrok Ruangan pada hari " + targetHari + "! Ruangan " + ruangan + " sedang dipakai sesi \"" + otherLbl + "\" (" + s.jamMulai + "–" + window.tsDB.getSlotEndTime(s) + ").";
+                    if (s.ruangan === payload.ruangan) {
+                        conflictMsg = "Bentrok Ruangan pada hari " + payload.hari + "! Ruangan " + payload.ruangan + " sedang dipakai sesi \"" + otherLbl + "\" (" + s.jamMulai + "–" + window.tsDB.getSlotEndTime(s) + ").";
                         break;
                     }
                     var sTuts = s.tutorUsernames || [];
-                    var clash = checkedTutors.find(function(u) { return sTuts.indexOf(u) !== -1; });
+                    var clash = payload.tutorUsernames.find(function(u) { return sTuts.indexOf(u) !== -1; });
                     if (clash) {
-                        conflictMsg = "Bentrok Jadwal Pengajar pada hari " + targetHari + "! " + (staffNameMap[clash] || clash) + " sudah mengajar sesi \"" + otherLbl + "\" (" + s.jamMulai + "–" + window.tsDB.getSlotEndTime(s) + ").";
+                        conflictMsg = "Bentrok Jadwal Pengajar pada hari " + payload.hari + "! " + (staffNameMap[clash] || clash) + " sudah mengajar sesi \"" + otherLbl + "\" (" + s.jamMulai + "–" + window.tsDB.getSlotEndTime(s) + ").";
                         break;
                     }
                 }
@@ -1298,43 +1387,44 @@
             if (conflictMsg) { window.tsApp.dialog("alert", "⚠️ Sesi Bentrok Terdeteksi", conflictMsg, ""); return; }
 
             var nowTs = Date.now();
-            if (existingSlotId) {
+            if (existingSlotId && !isAdvanced) {
                 var idx = schedules.findIndex(function(x) { return x.id === existingSlotId; });
-                var oldDay = idx !== -1 ? schedules[idx].hari : checkedDays[0];
-                var primaryDay = checkedDays.indexOf(oldDay) !== -1 ? oldDay : checkedDays[0];
-
-                var primaryPayload = {
+                var oldDay = idx !== -1 ? schedules[idx].hari : schedulePayloads[0].hari;
+                var primaryPayloadObj = schedulePayloads.find(function(p) { return p.hari === oldDay; }) || schedulePayloads[0];
+                
+                var primaryFullPayload = {
                     id: existingSlotId,
-                    programId: programId, jenisKelas: jenisKelas, ruangan: ruangan,
-                    hari: primaryDay, jamMulai: jamMulai, durasiMenit: durasiMenit,
-                    maxSiswa: maxSiswa, tutorUsernames: checkedTutors, studentIds: checkedStudents
+                    programId: programId, jenisKelas: jenisKelas, ruangan: primaryPayloadObj.ruangan,
+                    hari: primaryPayloadObj.hari, jamMulai: primaryPayloadObj.jamMulai, durasiMenit: primaryPayloadObj.durasiMenit,
+                    maxSiswa: maxSiswa, tutorUsernames: primaryPayloadObj.tutorUsernames, studentIds: checkedStudents
                 };
-                if (idx !== -1) schedules[idx] = primaryPayload;
-                else schedules.push(primaryPayload);
+                
+                if (idx !== -1) schedules[idx] = primaryFullPayload;
+                else schedules.push(primaryFullPayload);
 
-                checkedDays.forEach(function(dName, k) {
-                    if (dName === primaryDay) return;
+                schedulePayloads.forEach(function(p, k) {
+                    if (p.hari === primaryFullPayload.hari) return; 
                     schedules.push({
                         id: "sch_" + nowTs + "_" + k,
-                        programId: programId, jenisKelas: jenisKelas, ruangan: ruangan,
-                        hari: dName, jamMulai: jamMulai, durasiMenit: durasiMenit,
-                        maxSiswa: maxSiswa, tutorUsernames: checkedTutors.slice(), studentIds: checkedStudents.slice()
+                        programId: programId, jenisKelas: jenisKelas, ruangan: p.ruangan,
+                        hari: p.hari, jamMulai: p.jamMulai, durasiMenit: p.durasiMenit,
+                        maxSiswa: maxSiswa, tutorUsernames: p.tutorUsernames.slice(), studentIds: checkedStudents.slice()
                     });
                 });
             } else {
-                checkedDays.forEach(function(dName, k) {
+                schedulePayloads.forEach(function(p, k) {
                     schedules.push({
                         id: "sch_" + nowTs + "_" + k,
-                        programId: programId, jenisKelas: jenisKelas, ruangan: ruangan,
-                        hari: dName, jamMulai: jamMulai, durasiMenit: durasiMenit,
-                        maxSiswa: maxSiswa, tutorUsernames: checkedTutors.slice(), studentIds: checkedStudents.slice()
+                        programId: programId, jenisKelas: jenisKelas, ruangan: p.ruangan,
+                        hari: p.hari, jamMulai: p.jamMulai, durasiMenit: p.durasiMenit,
+                        maxSiswa: maxSiswa, tutorUsernames: p.tutorUsernames.slice(), studentIds: checkedStudents.slice()
                     });
                 });
             }
 
             window.tsDB.set("schedules", schedules);
             window.tsApp.closeModal("modal-ts-dynamic");
-            window.tsApp.toast("Berhasil menyimpan " + checkedDays.length + " sesi (" + checkedDays.join(", ") + ") di " + ruangan + "!", "success");
+            window.tsApp.toast("Berhasil menyimpan " + schedulePayloads.length + " sesi jadwal baru!", "success");
             window.tsApp.updateAlertBadge();
             rerender();
         },

@@ -852,9 +852,9 @@
             '<form onsubmit="window.tsManager.processUploadDokumentasi(event)">' +
                 '<div class="ts-form-group"><label class="ts-label">Kategori Kegiatan *</label><select id="f-dok-kat" class="ts-select"><option value="Kegiatan Belajar">📚 Kegiatan Belajar</option><option value="Acara Bimbel">🎉 Acara Bimbel</option><option value="Lainnya">📌 Lainnya</option></select></div>' +
                 '<div class="ts-form-group"><label class="ts-label">Judul / Keterangan *</label><input type="text" id="f-dok-judul" class="ts-input" required placeholder="Contoh: Belajar kelompok mapel IPA"></div>' +
-                '<div class="ts-form-group"><label class="ts-label">File Foto / Video (Otomatis ke Cloudinary) *</label><input type="file" id="f-dok-file" accept="image/*,video/*" class="ts-input" required></div>' +
+                '<div class="ts-form-group"><label class="ts-label">File Foto / Video (Bisa pilih lebih dari 1 file) *</label><input type="file" id="f-dok-file" accept="image/*,video/*" class="ts-input" required multiple></div>' +
                 '<div id="f-dok-status" class="ts-text-muted" style="font-size:12px; margin-bottom:12px;"></div>' +
-                '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsManager.openRoomDokumentasiFromSesiku()">← Kembali</button><button type="submit" id="f-dok-btn" class="ts-btn ts-btn-primary ts-btn-sm">☁️ Upload ke Cloudinary</button></div>' +
+                '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsManager.openRoomDokumentasiFromSesiku()">← Kembali</button><button type="submit" id="f-dok-btn" class="ts-btn ts-btn-primary ts-btn-sm">☁️ Upload ke Google Drive</button></div>' +
             '</form>';
         window.tsApp.openDynamicModal("📤 Upload Media ke Room Dokumentasi", html, 520);
     };
@@ -862,48 +862,51 @@
     window.tsManager.processUploadDokumentasi = async function(e) {
         e.preventDefault();
         var fileInp = document.getElementById("f-dok-file");
-        var file = fileInp.files[0];
-        if (!file) return;
+        if (!fileInp.files || fileInp.files.length === 0) return;
 
         var user = window.tsAuth.getUser();
-        var cfg = window.tsDB.get("config") || {};
-        if (!cfg.cloudinary || !cfg.cloudinary.cloudName || cfg.cloudinary.cloudName === "ISI_CLOUD_NAME_CLOUDINARY") {
-            window.tsApp.toast("Cloud Name Cloudinary belum diisi di storage-local.js.", "error");
-            return;
-        }
-
         var btn = document.getElementById("f-dok-btn");
         var stat = document.getElementById("f-dok-status");
         btn.disabled = true;
-        stat.innerHTML = "⏳ Mengunggah media ke Cloudinary...";
+        stat.innerHTML = "⏳ Mengunggah " + fileInp.files.length + " file ke Google Drive...";
 
         try {
-            var fd = new FormData();
-            fd.append("file", file);
-            fd.append("upload_preset", cfg.cloudinary.uploadPreset);
-            var res = await fetch("https://api.cloudinary.com/v1_1/" + cfg.cloudinary.cloudName + "/auto/upload", { method: "POST", body: fd });
-            var data = await res.json();
-
-            if (res.ok && data && data.secure_url) {
-                var isVideo = Boolean(data.resource_type === "video");
-                var list = window.tsDB.get("gallery") || [];
-                list.unshift({
-                    id: "dok_" + Date.now(),
-                    judul: document.getElementById("f-dok-judul").value.trim(),
-                    kategori: document.getElementById("f-dok-kat").value,
-                    tanggal: window.tsApp.getTodayISO(),
-                    foto: data.secure_url,
-                    isVideo: isVideo,
-                    uploadedByUsername: user ? user.username : "staff",
-                    uploadedByName: user ? user.nama : "Staf",
-                    approved: true
+            var list = window.tsDB.get("gallery") || [];
+            var baseJudul = document.getElementById("f-dok-judul").value.trim();
+            var kategori = document.getElementById("f-dok-kat").value;
+            var today = window.tsApp.getTodayISO();
+            
+            var uploadPromises = Array.from(fileInp.files).map(function(file, index) {
+                return new Promise(function(resolve, reject) {
+                    var reader = new FileReader();
+                    reader.onload = async function(ev) {
+                        try {
+                            var driveUrl = await window.tsApp.uploadToGDrive(ev.target.result, file.type, file.name, "GALERI");
+                            var isVideo = file.type.indexOf("video/") === 0;
+                            var judulSuffix = fileInp.files.length > 1 ? (" (" + (index + 1) + ")") : "";
+                            list.unshift({
+                                id: "dok_" + Date.now() + "_" + index,
+                                judul: baseJudul + judulSuffix,
+                                kategori: kategori,
+                                tanggal: today,
+                                foto: driveUrl,
+                                isVideo: isVideo,
+                                uploadedByUsername: user ? user.username : "staff",
+                                uploadedByName: user ? user.nama : "Staf",
+                                approved: true
+                            });
+                            resolve();
+                        } catch(err) { reject(err); }
+                    };
+                    reader.onerror = function() { reject(new Error("Gagal membaca file")); };
+                    reader.readAsDataURL(file);
                 });
-                window.tsDB.set("gallery", list);
-                window.tsApp.toast("Media berhasil diunggah ke Room Dokumentasi!", "success");
-                window.tsManager.openRoomDokumentasiFromSesiku();
-            } else {
-                throw new Error(data.error ? data.error.message : "Upload gagal.");
-            }
+            });
+
+            await Promise.all(uploadPromises);
+            window.tsDB.set("gallery", list);
+            window.tsApp.toast(fileInp.files.length + " media berhasil diunggah ke Google Drive!", "success");
+            window.tsManager.openRoomDokumentasiFromSesiku();
         } catch (err) {
             stat.innerHTML = "❌ " + err.message;
             btn.disabled = false;
@@ -1199,6 +1202,67 @@
         });
     };
 
+    window.tsManager.openUploadSignatureModal = function() {
+        var user = window.tsAuth.getUser();
+        if (!user) return;
+        var curSig = user.signature || "";
+        var esc = window.tsApp.escapeHtml;
+        var html = '<form onsubmit="window.tsManager.processUploadSignature(event)">' +
+            '<div class="ts-form-group"><label class="ts-label">File Tanda Tangan (Sebaiknya PNG dengan background transparan/putih) *</label>' +
+            '<input type="file" id="f-sig-file" accept="image/png,image/jpeg" class="ts-input" required></div>' +
+            '<div id="f-sig-status" class="ts-text-muted" style="font-size:12px; margin-bottom:12px;">Peringatan: Tanda tangan ini akan dicetak otomatis di bagian bawah Rapor siswa Anda.</div>' +
+            (curSig ? '<div style="margin-bottom:12px; text-align:center;"><label class="ts-label">Tanda Tangan Anda Saat Ini:</label><img src="' + esc(curSig) + '" style="max-height:80px; border:1px solid var(--ts-border); padding:4px; background:#fff; border-radius:8px; display:inline-block;"></div>' : '') +
+            '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" id="f-sig-btn" class="ts-btn ts-btn-primary ts-btn-sm">☁️ Upload ke Google Drive</button></div>' +
+            '</form>';
+        window.tsApp.openDynamicModal("✍️ Upload Tanda Tangan Rapor", html, 460);
+    };
+
+    window.tsManager.processUploadSignature = async function(e) {
+        e.preventDefault();
+        var fileInp = document.getElementById("f-sig-file");
+        if (!fileInp.files || fileInp.files.length === 0) return;
+        var file = fileInp.files[0];
+
+        var user = window.tsAuth.getUser();
+        var btn = document.getElementById("f-sig-btn");
+        var stat = document.getElementById("f-sig-status");
+        btn.disabled = true;
+        stat.innerHTML = "⏳ Mengunggah foto tanda tangan ke Google Drive...";
+
+        var reader = new FileReader();
+        reader.onload = async function(ev) {
+            try {
+                var driveUrl = await window.tsApp.uploadToGDrive(ev.target.result, file.type, file.name, "SIGNATURE");
+                
+                var users = window.tsDB.get("users") || {};
+                if (users[user.username]) {
+                    users[user.username].signature = driveUrl;
+                    window.tsDB.set("users", users);
+                }
+                
+                var tutors = window.tsDB.get("tutors") || [];
+                var tIdx = tutors.findIndex(function(t) { return t.username === user.username; });
+                if (tIdx !== -1) {
+                    tutors[tIdx].signature = driveUrl;
+                    window.tsDB.set("tutors", tutors);
+                }
+
+                window.tsApp.toast("Tanda tangan berhasil disimpan ke Google Drive!", "success");
+                window.tsApp.closeModal("modal-ts-dynamic");
+                var cont = document.getElementById("portal-main-content");
+                if (cont) window.renderTabDokumenEval(cont);
+            } catch (err) {
+                stat.innerHTML = "❌ " + err.message;
+                btn.disabled = false;
+            }
+        };
+        reader.onerror = function() {
+            stat.innerHTML = "❌ Gagal membaca file";
+            btn.disabled = false;
+        };
+        reader.readAsDataURL(file);
+    };
+
     // === RENDERER 2: ROOM GABUNGAN "DOKUMEN & RAPOR" (SEMUA 4 PERAN) ===
     window.renderTabDokumenEval = function(container) {
         if (!container) return;
@@ -1211,11 +1275,11 @@
 
         if (_lastDocRole !== (user ? user.role : "")) {
             _lastDocRole = user ? user.role : "";
-            _docSubTab = isTutor ? "siswa-tutor" : "modul";
+            _docSubTab = isTutor ? "siswa-tutor" : "dokumen";
         }
-        if (!isTutor && _docSubTab === "siswa-tutor") _docSubTab = "modul";
-        if (_docSubTab === "evaluasi" || _docSubTab === "galeri") _docSubTab = isTutor ? "siswa-tutor" : "modul";
-        if (!canSppPdf && _docSubTab === "spp-pdf") _docSubTab = isTutor ? "siswa-tutor" : "modul";
+        if (!isTutor && _docSubTab === "siswa-tutor") _docSubTab = "dokumen";
+        if (_docSubTab === "evaluasi" || _docSubTab === "galeri" || _docSubTab === "modul") _docSubTab = isTutor ? "siswa-tutor" : "dokumen";
+        if (!canSppPdf && _docSubTab === "spp-pdf") _docSubTab = isTutor ? "siswa-tutor" : "dokumen";
 
         // Hitung daftar siswa yang diajar tutor (khusus akun Tutor)
         var tutorStudents = [];
@@ -1249,7 +1313,6 @@
         var tabsHtml =
             '<div class="portal-subtabs">' +
                 (isTutor ? '<button type="button" class="portal-subtab-btn' + (_docSubTab === "siswa-tutor" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'siswa-tutor\')">👨‍🎓 Data Siswa <span class="portal-subtab-count">' + tutorStudents.length + '</span></button>' : '') +
-                '<button type="button" class="portal-subtab-btn' + (_docSubTab === "modul" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'modul\')">📘 Modul Pembelajaran (' + mods.length + ')</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_docSubTab === "dokumen" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'dokumen\')">📂 SOP &amp; Dokumen (' + docs.length + ')</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_docSubTab === "rapor" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'rapor\')">📄 Rapor Siswa (' + syncedRaporCnt + ')</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_docSubTab === "pdf-lain" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'pdf-lain\')">📚 Brosur &amp; PDF Jadwal</button>' +
@@ -1346,63 +1409,23 @@
                 (cardsHtml
                     ? '<div class="portal-cards-grid">' + cardsHtml + '</div>'
                     : '<div class="portal-empty-box">Tidak ada siswa pada filter program/sesi ini.</div>');
-        } else if (_docSubTab === "modul") {
-            var progs = window.tsDB.get("programs") || [];
-            var progsMap = {}; progs.forEach(function(p) { progsMap[p.id] = p; });
-            var progOpts = '<option value="ALL">⭐ Semua Program</option>' + progs.map(function(p) {
-                return '<option value="' + esc(p.id) + '"' + (_modulFilterProg === p.id ? " selected" : "") + '>' + esc(p.nama) + '</option>';
-            }).join("");
-
-            var filteredMods = mods.filter(function(m) {
-                if (_modulFilterProg !== "ALL" && m.programId !== _modulFilterProg) return false;
-                if (_modulSearch) {
-                    var q = _modulSearch.toLowerCase();
-                    if (String(m.namaModul || "").toLowerCase().indexOf(q) === -1 && String(m.mapel || "").toLowerCase().indexOf(q) === -1) return false;
-                }
-                return true;
-            });
-
-            var modRows = filteredMods.map(function(m, idx) {
-                var pName = progsMap[m.programId] ? progsMap[m.programId].nama : "-";
-                var badgeCloud = m.storageMode === "cloudinary"
-                    ? '<span class="ts-badge ts-badge-green">☁️ Cloudinary</span>'
-                    : '<span class="ts-badge ts-badge-brown">💾 Lokal (Siap Cloud)</span>';
-                return '<tr>' +
-                    '<td>' + (idx + 1) + '</td>' +
-                    '<td><strong>' + esc(m.namaModul) + '</strong><div class="ts-text-muted" style="font-size:11px;">📄 ' + esc(m.fileName || "modul.pdf") + ' (' + (m.fileSizeKB || 0) + ' KB) • Oleh ' + esc(m.uploadedBy || "-") + '</div></td>' +
-                    '<td><span class="ts-badge ts-badge-orange">' + esc(pName) + '</span></td>' +
-                    '<td><b>' + esc(m.mapel || "-") + '</b></td>' +
-                    '<td>' + badgeCloud + '</td>' +
-                    '<td><div style="display:flex; gap:5px; flex-wrap:wrap;">' +
-                        '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsManager.openModulPdfViewer(\'' + esc(m.id) + '\', false)">👁️ Buka PDF</button>' +
-                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsManager.openModulPdfViewer(\'' + esc(m.id) + '\', true)">📥 Unduh</button>' +
-                        (canUploadModul ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsManager.deleteModulPdf(\'' + esc(m.id) + '\')">🗑️</button>' : '') +
-                    '</div></td>' +
-                '</tr>';
-            }).join("");
-
-            bodyHtml =
-                '<div class="portal-toolbar">' +
-                    '<div class="portal-toolbar-filters">' +
-                        '<select class="ts-select" onchange="window.tsManager.setModulFilter(this.value, null)">' + progOpts + '</select>' +
-                        '<input type="text" id="ts-modul-search-inp" class="ts-input" placeholder="🔍 Cari nama modul / mapel..." value="' + esc(_modulSearch) + '" oninput="window.tsManager.onModulSearchLive(this.value)">' +
-                    '</div>' +
-                    (canUploadModul ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormModulPdf()">📤 Upload Modul PDF</button>' : '') +
-                '</div>' +
-                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Nama Modul</th><th>Program</th><th>Mata Pelajaran</th><th>Penyimpanan</th><th>Aksi</th></tr></thead><tbody>' +
-                (modRows || '<tr><td colspan="6" class="ts-text-center" style="padding:26px; color:var(--ts-muted);">Belum ada Modul Pembelajaran PDF yang diunggah. Klik "📤 Upload Modul PDF".</td></tr>') +
-                '</tbody></table></div>';
-        } else
-
-        if (_docSubTab === "dokumen") {
+        } else if (_docSubTab === "dokumen") {
             var docRows = docs.map(function(d, idx) {
                 return '<tr><td>' + (idx + 1) + '</td><td><span class="ts-badge ts-badge-orange">' + esc(d.kategori) + '</span></td><td><strong>' + esc(d.judul) + '</strong><div class="ts-text-muted" style="font-size:11.5px;">' + esc(d.catatan || "-") + '</div></td><td>' + window.tsApp.formatTanggalIndo(d.updatedAt) + '</td><td><div style="display:flex; gap:6px;"><a href="' + esc(d.link) + '" target="_blank" rel="noopener" class="ts-btn ts-btn-primary ts-btn-xs">🔗 Buka</a>' + (canEditDoc ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsManager.deleteDokumen(\'' + esc(d.id) + '\')">🗑️</button>' : '') + '</div></td></tr>';
             }).join("");
             bodyHtml = '<div class="portal-toolbar"><div><strong>📂 Document Center (Modul, Worksheet, SOP)</strong><div class="ts-text-muted" style="font-size:12px;">Dapat diakses oleh Manager, Admin, Full Timer, dan Tutor.</div></div>' + (canEditDoc ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormDokumen()">➕ Tambah Dokumen</button>' : '') + '</div><div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Kategori</th><th>Judul</th><th>Update</th><th>Aksi</th></tr></thead><tbody>' + (docRows || '<tr><td colspan="5" class="ts-text-center" style="padding:24px;">Belum ada dokumen.</td></tr>') + '</tbody></table></div>';
         } else if (_docSubTab === "rapor") {
-            bodyHtml = (window.tsPdf && typeof window.tsPdf.renderAutoRaporPanelHtml === "function")
+            var curSig = user && user.signature ? '<span class="ts-badge ts-badge-green">✅ Tanda tangan tersimpan</span>' : '<span class="ts-badge ts-badge-orange">Belum ada tanda tangan</span>';
+            var sigBanner = '<div class="ts-card" style="margin-bottom:16px; padding:12px 16px; background:#FFFBF6; border:1.5px dashed var(--ts-orange); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">' +
+                '<div><strong style="color:var(--ts-brown); font-size:14px;">✍️ Tanda Tangan Digital Rapor</strong><div style="font-size:12px; color:var(--ts-muted);">Upload foto tanda tangan Anda (PNG transparan disarankan) agar otomatis tercetak di PDF Rapor siswa. ' + curSig + '</div></div>' +
+                '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openUploadSignatureModal()">📤 Upload Tanda Tangan</button>' +
+                '</div>';
+                
+            var raporContent = (window.tsPdf && typeof window.tsPdf.renderAutoRaporPanelHtml === "function")
                 ? window.tsPdf.renderAutoRaporPanelHtml(user)
                 : '<div class="portal-empty-box">Modul Rapor Otomatis belum termuat.</div>';
+                
+            bodyHtml = sigBanner + raporContent;
         } else if (_docSubTab === "pdf-lain") {
             var progs = window.tsDB.get("programs") || [];
             var mkNow = window.tsApp.getMonthKey();
@@ -1624,6 +1647,33 @@
                     '</div>' +
                 '</div>';
         } else if (_setSubTab === "konten") {
+            window.tsManager.saveWebContent = function(e) {
+                e.preventDefault();
+                var dbCfg = window.tsDB.get("config");
+                dbCfg.aboutTitle = document.getElementById("cfg-about-title").value.trim();
+                dbCfg.aboutText = document.getElementById("cfg-about-text").value.trim();
+                dbCfg.visiText = document.getElementById("cfg-visi").value.trim();
+                dbCfg.misiText = document.getElementById("cfg-misi").value.trim();
+                window.tsDB.set("config", dbCfg);
+                window.tsApp.toast("Teks Tentang Kami & Visi Misi berhasil disimpan!", "success");
+                rerenderSet();
+            };
+
+            var formWebContentHtml = 
+                '<div class="ts-card" style="margin-bottom:22px;">' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">' +
+                        '<h3 style="margin:0; font-size:16.5px;">📝 Teks "Tentang Kami" &amp; "Visi Misi"</h3>' +
+                        '<span class="ts-badge ts-badge-green">Otomatis Update ke Web</span>' +
+                    '</div>' +
+                    '<form onsubmit="window.tsManager.saveWebContent(event)">' +
+                        '<div class="ts-form-group"><label class="ts-label">Judul Tentang Kami *</label><input type="text" id="cfg-about-title" class="ts-input" value="' + esc(cfg.aboutTitle || "") + '" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Deskripsi Tentang Kami *</label><textarea id="cfg-about-text" class="ts-textarea" rows="3" required>' + esc(cfg.aboutText || "") + '</textarea></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Teks Visi Kami *</label><textarea id="cfg-visi" class="ts-textarea" rows="2" required>' + esc(cfg.visiText || "") + '</textarea></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Teks Misi (Pisahkan setiap poin misi dengan baris baru / Enter) *</label><textarea id="cfg-misi" class="ts-textarea" rows="4" required>' + esc(cfg.misiText || "") + '</textarea></div>' +
+                        '<div style="display:flex; justify-content:flex-end;"><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Teks Profil</button></div>' +
+                    '</form>' +
+                '</div>';
+
             var testiList = window.tsDB.get("testimonials") || [];
             var faqList = window.tsDB.get("faqs") || [];
 
@@ -1646,6 +1696,7 @@
             }).join("");
 
             bodyHtml =
+                formWebContentHtml +
                 '<div class="portal-toolbar"><div><strong>💬 Testimoni Orang Tua (Tampil di Web Publik)</strong></div><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormTestimoni()">➕ Tambah Testimoni</button></div>' +
                 '<div class="ts-table-wrap" style="margin-bottom:22px;"><table class="ts-table"><thead><tr><th>No</th><th>Orang Tua</th><th>Rating</th><th>Isi Testimoni</th><th>Aksi</th></tr></thead><tbody>' +
                 (testiRows || '<tr><td colspan="5" class="ts-text-center" style="padding:20px;">Belum ada testimoni.</td></tr>') + '</tbody></table></div>' +

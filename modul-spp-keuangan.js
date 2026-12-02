@@ -148,6 +148,66 @@
     }
 
     window.tsSpp = {
+        renderNotaGeneratorView: function() {
+            var esc = window.tsApp.escapeHtml;
+            var today = window.tsApp.getTodayISO();
+            return '' +
+            '<div class="ts-card" style="max-width:640px; margin:0 auto;">' +
+                '<h3 style="margin:0 0 12px; font-size:18px;">🧾 Nota Generator (Barang &amp; Jasa)</h3>' +
+                '<p class="ts-text-muted" style="margin-top:0; margin-bottom:16px;">Buat nota pembayaran berformat rapi siap cetak PDF layaknya rapor.</p>' +
+                '<form onsubmit="window.tsSpp.generateNotaPreview(event)">' +
+                    '<div class="portal-form-grid">' +
+                        '<div class="ts-form-group"><label class="ts-label">Tanggal Nota *</label><input type="date" id="f-nota-date" class="ts-input" value="' + today + '" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Diterima Dari / Kepada *</label><input type="text" id="f-nota-to" class="ts-input" placeholder="Nama siswa / pembeli" required></div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">Keterangan Pembayaran *</label><textarea id="f-nota-desc" class="ts-textarea" rows="3" placeholder="Contoh: Pembelian 1 set seragam bimbel anak" required></textarea></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Total Nominal (Rp) *</label><input type="number" id="f-nota-total" class="ts-input" min="0" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Diterima Oleh *</label><input type="text" id="f-nota-by" class="ts-input" value="' + esc((window.tsAuth.getUser() || {}).nama || "Admin") + '" required></div>' +
+                    '</div>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
+                        '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">🖨️ Preview &amp; Cetak PDF</button>' +
+                    '</div>' +
+                '</form>' +
+            '</div>';
+        },
+        generateNotaPreview: function(e) {
+            e.preventDefault();
+            var date = document.getElementById('f-nota-date').value;
+            var to = document.getElementById('f-nota-to').value.trim();
+            var desc = document.getElementById('f-nota-desc').value.trim();
+            var total = parseInt(document.getElementById('f-nota-total').value, 10) || 0;
+            var by = document.getElementById('f-nota-by').value.trim();
+            var esc = window.tsApp.escapeHtml;
+            var rp = window.tsApp.formatRupiah;
+            
+            var kopHtml = (window.tsPdf && typeof window.tsPdf.buildPdfKop === "function") 
+                ? window.tsPdf.buildPdfKop("NOTA PEMBAYARAN") 
+                : '<h2 style="color:var(--ts-brown);">TRIKA SENTIA</h2>';
+
+            var sheetHtml =
+                '<div class="pdf-sheet">' +
+                    kopHtml +
+                    '<div style="text-align:center; margin-bottom:20px;">' +
+                        '<h2 style="margin:0; font-size:18px; color:#5C371C;">BUKTI PEMBAYARAN</h2>' +
+                    '</div>' +
+                    '<table class="pdf-table" style="margin-bottom:14px; font-size:14px;">' +
+                        '<tr><th style="width:25%; padding:12px;">Tanggal</th><td style="width:75%; padding:12px;">' + window.tsApp.formatTanggalIndo(date) + '</td></tr>' +
+                        '<tr><th style="padding:12px;">Telah Diterima Dari</th><td style="padding:12px;"><b>' + esc(to) + '</b></td></tr>' +
+                        '<tr><th style="padding:12px;">Keterangan</th><td style="padding:12px; white-space:pre-wrap;">' + esc(desc) + '</td></tr>' +
+                        '<tr><th style="padding:12px;">Total Nominal</th><td style="padding:12px;"><strong style="font-size:18px; color:#116D54;">' + rp(total) + '</strong></td></tr>' +
+                    '</table>' +
+                    '<div style="display:grid; grid-template-columns:1fr 1fr; margin-top:40px; text-align:center; font-size:13px;">' +
+                        '<div>Penyetor / Pembeli,<div style="height:70px;"></div><b>' + esc(to) + '</b></div>' +
+                        '<div>Penerima,<div style="height:70px;"></div><b>' + esc(by) + '</b></div>' +
+                    '</div>' +
+                '</div>';
+            
+            if (window.tsPdf && typeof window.tsPdf.openPrintPreviewModal === "function") {
+                window.tsPdf.openPrintPreviewModal("🧾 Nota Pembayaran", sheetHtml, "Nota_" + to.replace(/[^a-zA-Z0-9]+/g, "_"));
+            } else {
+                window.tsApp.toast("Modul PDF belum dimuat.", "error");
+            }
+        },
+
         formatMonthLabel: formatMonthLabel,
 
         // Sumber data tunggal untuk Modal Riwayat & Cetak PDF SPP Per Anak
@@ -758,195 +818,85 @@
         // =================================================================
         // AUTOMASI: EKSPOR PDF KUITANSI + RIWAYAT SPP & KIRIM KE WA ORTU
         // =================================================================
-        buildReceiptPdfDocument: function(studentId, monthKey) {
-            if (!window.jspdf || !window.jspdf.jsPDF) return null;
+        buildReceiptPdfSheetHtml: function(studentId, monthKey) {
             var hist = this.getStudentHistoryData(studentId, monthKey);
             if (!hist) return null;
 
             var st = hist.student;
-            var cfg = window.tsDB.get("config") || {};
             var prog = (window.tsDB.get("programs") || []).find(function(p) { return p.id === st.programId; });
             var curItem = hist.items.find(function(it) { return it.monthKey === monthKey; }) || hist.items[hist.items.length - 1];
+            var esc = window.tsApp.escapeHtml;
             var rp = window.tsApp.formatRupiah;
 
-            var doc = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-            var y = 16;
+            var kopHtml = (window.tsPdf && typeof window.tsPdf.buildPdfKop === "function") 
+                ? window.tsPdf.buildPdfKop("KUITANSI SPP (LUNAS)") 
+                : '<h2>TRIKA SENTIA</h2>';
 
-            // Header Kop Trika Sentia
-            doc.setFillColor(92, 55, 28);
-            doc.rect(14, 12, 182, 24, "F");
-            doc.setTextColor(255, 255, 255);
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(15);
-            doc.text(String(cfg.brandName || "TRIKA SENTIA LEARNING CENTRE").toUpperCase(), 20, 21);
-            doc.setTextColor(251, 192, 45);
-            doc.setFontSize(9.5);
-            doc.text(String(cfg.tagline || "Belajar Sepenuh Hati, Bertumbuh Setiap Hari."), 20, 27);
-            doc.setTextColor(252, 231, 204);
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(8);
-            doc.text("Alamat: " + String(cfg.address || "-") + " | WA: " + String(cfg.whatsappDisplay || "-"), 20, 32.5);
+            var rowsHtml = hist.items.map(function(it, idx) {
+                return '<tr style="' + (!it.isPaid ? "background:#FFF8F7;" : "") + '">' +
+                    '<td style="text-align:center;">' + (idx + 1) + '</td>' +
+                    '<td><b>' + esc(it.monthLabel) + '</b></td>' +
+                    '<td style="text-align:right;">' + rp(it.baseTarif) + '</td>' +
+                    '<td style="text-align:right; color:#C25E00;">' + (it.discount > 0 ? "-" + rp(it.discount) : "-") + '</td>' +
+                    '<td style="text-align:right; font-weight:800;">' + rp(it.netTotal) + '</td>' +
+                    '<td style="text-align:center; font-weight:800; color:' + (it.isPaid ? "#1D9A78" : "#EA5B4F") + ';">' + (it.isPaid ? "LUNAS" : "BELUM") + '</td>' +
+                    '<td>' + (it.isPaid ? esc(it.receivedBy) + ' <br><span style="font-size:9.5px; font-weight:normal;">' + esc(it.paidAt.split(" ")[0]) + '</span>' : '-') + '</td>' +
+                '</tr>';
+            }).join("");
 
-            // Judul Kuitansi, Nomor Kuitansi Resmi, & Badge LUNAS
-            y = 43;
-            doc.setTextColor(92, 55, 28);
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(13);
-            doc.text("BUKTI PEMBAYARAN SPP (LUNAS)", 14, y);
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(8.5);
-            doc.setTextColor(110, 90, 75);
-            doc.text("No. Kuitansi: " + String(curItem && curItem.receiptNo ? curItem.receiptNo : "-"), 14, y + 4.5);
-            doc.setFillColor(29, 154, 120);
-            doc.roundedRect(162, y - 5.5, 34, 8, 2, 2, "F");
-            doc.setTextColor(255, 255, 255);
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(9.5);
-            doc.text("LUNAS", 179, y - 0.3, { align: "center" });
-            y += 2;
+            var sheetHtml =
+                '<div class="pdf-sheet">' +
+                    kopHtml +
+                    '<div style="text-align:center; margin-bottom:14px;">' +
+                        '<h2 style="margin:0; font-size:18px; color:#5C371C;">BUKTI PEMBAYARAN SPP (LUNAS)</h2>' +
+                        '<div style="font-size:12px; color:#6E5A4B; font-weight:700;">No. Kuitansi: ' + esc(curItem.receiptNo || "-") + '</div>' +
+                    '</div>' +
+                    
+                    '<table class="pdf-table" style="margin-bottom:14px;">' +
+                        '<tr><th style="width:18%;">Nama Siswa</th><td style="width:32%;"><b>' + esc(st.nama) + '</b></td><th style="width:18%;">Periode Bayar</th><td><b>' + esc(curItem.monthLabel) + '</b></td></tr>' +
+                        '<tr><th>Program / Kelas</th><td>' + esc(prog ? prog.nama : "-") + ' (' + esc(st.jenisKelas || "Reguler") + ')</td><th>Diterima Oleh</th><td>' + esc(curItem.receivedBy) + ' (' + esc(curItem.paidAt) + ')</td></tr>' +
+                        '<tr><th>Orang Tua / WA</th><td colspan="3">' + esc(st.ortuNama) + ' (' + esc(st.ortuWa) + ')</td></tr>' +
+                    '</table>' +
 
-            // Kotak Data Siswa & Detail Bulan Ini
-            y += 6;
-            doc.setDrawColor(234, 219, 200);
-            doc.setFillColor(255, 249, 242);
-            doc.roundedRect(14, y, 182, 40, 3, 3, "FD");
+                    '<div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:24px;">' +
+                        '<div style="background:#FFFBF6; border:1px solid #EADBC8; border-radius:10px; padding:12px; text-align:center;">' +
+                            '<div style="font-size:12px; font-weight:bold; color:var(--ts-brown);">Rincian Nominal SPP ' + esc(curItem.monthLabel) + '</div>' +
+                            '<div style="display:flex; justify-content:space-between; margin-top:8px; font-size:13px;"><span>Tarif SPP:</span> <span>' + rp(curItem.baseTarif) + '</span></div>' +
+                            '<div style="display:flex; justify-content:space-between; margin-top:4px; font-size:13px; color:#C25E00;"><span>Diskon:</span> <span>' + (curItem.discount > 0 ? "-" + rp(curItem.discount) : "Rp0") + '</span></div>' +
+                            '<hr style="border:0; border-top:1px dashed #EADBC8; margin:8px 0;">' +
+                            '<div style="display:flex; justify-content:space-between; font-weight:bold; font-size:15px; color:#116D54;"><span>Total Bayar:</span> <span>' + rp(curItem.netTotal) + '</span></div>' +
+                        '</div>' +
+                        '<div style="display:grid; grid-template-columns:1fr; gap:6px;">' +
+                            '<div style="background:#E6F7F1; border:1px solid #A7E3D1; border-radius:10px; padding:10px; text-align:center;">' +
+                                '<div style="font-size:11px; color:#116D54;">Total Telah Dibayar (' + hist.paidMonths + ' bln)</div>' +
+                                '<strong style="font-size:15px; color:#116D54;">' + rp(hist.totalPaid) + '</strong>' +
+                            '</div>' +
+                            '<div style="background:#FDECEB; border:1px solid #F6BEB9; border-radius:10px; padding:10px; text-align:center;">' +
+                                '<div style="font-size:11px; color:#B83227;">Tunggakan / Belum Dibayar (' + hist.unpaidMonths + ' bln)</div>' +
+                                '<strong style="font-size:15px; color:#B83227;">' + rp(hist.totalUnpaid) + '</strong>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>' +
 
-            doc.setTextColor(43, 29, 18);
-            doc.setFontSize(9.5);
-            doc.setFont("helvetica", "bold");
-            doc.text("Nama Siswa", 19, y + 8);
-            doc.text("Orang Tua / WA", 19, y + 15);
-            doc.text("Program / Kelas", 19, y + 22);
-            doc.text("Periode Bayar", 19, y + 29);
-            doc.text("Diterima Oleh", 19, y + 36);
-
-            doc.setFont("helvetica", "normal");
-            doc.text(": " + String(st.nama || "-"), 54, y + 8);
-            doc.text(": " + String(st.ortuNama || "-") + " (" + String(st.ortuWa || "-") + ")", 54, y + 15);
-            doc.text(": " + String(prog ? prog.nama : "-") + " (" + String(st.jenisKelas || "Reguler") + ")", 54, y + 22);
-            doc.text(": " + String(curItem ? curItem.monthLabel : formatMonthLabel(monthKey)), 54, y + 29);
-            doc.text(": " + String(curItem ? curItem.receivedBy : "-") + " | Tgl: " + String(curItem ? curItem.paidAt : "-"), 54, y + 36);
-
-            // Rincian Nominal di Kanan Kotak
-            doc.setFont("helvetica", "bold");
-            doc.text("Tarif SPP:", 136, y + 10);
-            doc.text("Diskon:", 136, y + 18);
-            doc.setTextColor(29, 154, 120);
-            doc.setFontSize(11);
-            doc.text("TOTAL BAYAR:", 136, y + 30);
-
-            doc.setTextColor(43, 29, 18);
-            doc.setFontSize(9.5);
-            doc.text(rp(curItem ? curItem.baseTarif : 0), 191, y + 10, { align: "right" });
-            doc.text(curItem && curItem.discount > 0 ? "-" + rp(curItem.discount) : "Rp0", 191, y + 18, { align: "right" });
-            doc.setTextColor(29, 154, 120);
-            doc.setFontSize(12);
-            doc.text(rp(curItem ? curItem.netTotal : 0), 191, y + 30, { align: "right" });
-
-            // Tabel Riwayat SPP Lengkap (Lunas & Belum Bayar)
-            y += 49;
-            doc.setTextColor(92, 55, 28);
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(11);
-            doc.text("RIWAYAT PEMBAYARAN SPP SISWA (LUNAS & BELUM BAYAR)", 14, y);
-            y += 5;
-
-            doc.setFillColor(92, 55, 28);
-            doc.rect(14, y, 182, 8, "F");
-            doc.setTextColor(255, 255, 255);
-            doc.setFontSize(8.5);
-            doc.text("Periode", 17, y + 5.5);
-            doc.text("Tarif", 56, y + 5.5);
-            doc.text("Diskon", 82, y + 5.5);
-            doc.text("Total", 107, y + 5.5);
-            doc.text("Status", 134, y + 5.5);
-            doc.text("Diterima / Tgl", 156, y + 5.5);
-            y += 8;
-
-            doc.setFont("helvetica", "normal");
-            hist.items.forEach(function(it, idx) {
-                if (y > 268) {
-                    doc.addPage();
-                    y = 18;
-                }
-                if (!it.isPaid) {
-                    doc.setFillColor(253, 236, 235);
-                    doc.rect(14, y, 182, 7.5, "F");
-                } else if (idx % 2 === 1) {
-                    doc.setFillColor(250, 246, 241);
-                    doc.rect(14, y, 182, 7.5, "F");
-                }
-                doc.setDrawColor(232, 220, 208);
-                doc.line(14, y + 7.5, 196, y + 7.5);
-
-                doc.setTextColor(43, 29, 18);
-                doc.setFontSize(8.2);
-                doc.text(String(it.monthLabel).slice(0, 18), 17, y + 5);
-                doc.text(rp(it.baseTarif), 56, y + 5);
-                doc.text(it.discount > 0 ? "-" + rp(it.discount) : "-", 82, y + 5);
-                doc.text(rp(it.netTotal), 107, y + 5);
-
-                if (it.isPaid) doc.setTextColor(29, 154, 120);
-                else doc.setTextColor(234, 91, 79);
-                doc.setFont("helvetica", "bold");
-                doc.text(it.isPaid ? "LUNAS" : "BELUM", 134, y + 5);
-
-                doc.setFont("helvetica", "normal");
-                doc.setTextColor(90, 75, 65);
-                var infoPenerima = it.isPaid ? (String(it.receivedBy) + " (" + String(it.paidAt).split(" ")[0] + ")") : "-";
-                doc.text(infoPenerima.slice(0, 26), 156, y + 5);
-                y += 7.5;
-            });
-
-            // Ringkasan Bawah & Footer Sah
-            y += 6;
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(9);
-            doc.setTextColor(29, 154, 120);
-            doc.text("Total Sudah Dibayar: " + rp(hist.totalPaid) + " (" + hist.paidMonths + " bln)", 14, y);
-            doc.setTextColor(234, 91, 79);
-            doc.text("Tunggakan Belum Bayar: " + rp(hist.totalUnpaid) + " (" + hist.unpaidMonths + " bln)", 110, y);
-
-            y += 10;
-            doc.setFont("helvetica", "italic");
-            doc.setFontSize(8);
-            doc.setTextColor(120, 105, 92);
-            doc.text("Kuitansi digital ini diterbitkan otomatis oleh sistem Trika Sentia Learning Centre dan sah tanpa tanda tangan basah.", 14, y);
-
-            var cleanName = String(st.nama || "Siswa").replace(/[^a-zA-Z0-9]+/g, "_");
-            var fileName = "Kuitansi_SPP_" + cleanName + "_" + monthKey + ".pdf";
-            return { doc: doc, fileName: fileName, hist: hist, curItem: curItem };
+                    '<div style="color:var(--ts-brown); font-weight:bold; font-size:12px; margin-bottom:6px;">RIWAYAT PEMBAYARAN SPP SISWA</div>' +
+                    '<table class="pdf-table" style="font-size:11px;">' +
+                        '<thead><tr><th style="width:30px; text-align:center;">No</th><th>Periode</th><th style="text-align:right;">Tarif</th><th style="text-align:right;">Diskon</th><th style="text-align:right;">Total</th><th style="text-align:center;">Status</th><th>Diterima / Tgl</th></tr></thead>' +
+                        '<tbody>' + rowsHtml + '</tbody>' +
+                    '</table>' +
+                    '<div style="font-size:11px; color:#6E5A4B; margin-top:8px; font-style:italic;">Kuitansi digital ini diterbitkan otomatis oleh sistem Trika Sentia Learning Centre dan sah tanpa tanda tangan basah.</div>' +
+                '</div>';
+            return { html: sheetHtml, fileName: "Kuitansi_SPP_" + st.nama.replace(/[^a-zA-Z0-9]+/g, "_") + "_" + monthKey, hist: hist, fin: curItem, st: st, prog: prog };
         },
 
         runAutoReceiptExportAndWa: function(studentId, monthKey) {
-            var built = this.buildReceiptPdfDocument(studentId, monthKey);
-            var st = (window.tsDB.get("students") || []).find(function(x) { return x.id === studentId; });
-            if (!st) return;
+            var built = this.buildReceiptPdfSheetHtml(studentId, monthKey);
+            if (!built) return;
 
-            var esc = window.tsApp.escapeHtml;
+            var st = built.st;
+            var fin = built.fin;
+            var prog = built.prog;
+            var hist = built.hist;
             var rp = window.tsApp.formatRupiah;
-            var prog = (window.tsDB.get("programs") || []).find(function(p) { return p.id === st.programId; });
-            var rec = ((window.tsDB.get("sppRecords") || {})[monthKey] || {})[studentId];
-            var fin = computeRowFinancial(st, rec);
-            var hist = this.getStudentHistoryData(studentId, monthKey);
-
-            var fileName = "Kuitansi_SPP_" + String(st.nama).replace(/[^a-zA-Z0-9]+/g, "_") + "_" + monthKey + ".pdf";
-            var pdfExported = false;
-
-            if (built && built.doc) {
-                fileName = built.fileName;
-                var blob = built.doc.output("blob");
-                _lastAutoReceiptPdf = {
-                    blob: blob,
-                    fileName: fileName,
-                    studentName: st.nama,
-                    ortuNama: st.ortuNama,
-                    ortuWa: st.ortuWa
-                };
-                // 1. Otomatis unduh file PDF langsung ke perangkat
-                built.doc.save(fileName);
-                pdfExported = true;
-            }
 
             var waText =
                 "Halo " + (st.ortuNama || "Bapak/Ibu") + ",\n" +
@@ -959,79 +909,16 @@
                 (fin.discount > 0 ? "• Diskon: -" + rp(fin.discount) + "\n" : "") +
                 "• *Total Dibayar: " + rp(fin.netTotal) + "*\n" +
                 "• Diterima Oleh: " + fin.receivedBy + " (" + fin.paidAt + ")\n" +
-                (hist && hist.unpaidMonths > 0 ? "\n_Info: Masih terdapat " + hist.unpaidMonths + " bulan SPP lain yang belum tercatat lunas (rincian lengkap terlampir di PDF)._\n" : "\n_Seluruh riwayat SPP sampai bulan ini tercatat LUNAS._\n") +
-                "\nTerlampir file PDF kuitansi resmi (*" + fileName + "*). Terima kasih atas kepercayaannya!";
+                (hist && hist.unpaidMonths > 0 ? "\n_Info: Masih terdapat " + hist.unpaidMonths + " bulan SPP lain yang belum tercatat lunas (rincian lengkap terlampir di Kuitansi PDF)._\n" : "\n_Seluruh riwayat SPP sampai bulan ini tercatat LUNAS._\n") +
+                "\nTerima kasih atas kepercayaannya!";
 
-            _lastAutoReceiptPdf = Object.assign(_lastAutoReceiptPdf || {}, { waText: waText });
-
-            var canNativeShare = Boolean(
-                pdfExported &&
-                navigator.share &&
-                navigator.canShare &&
-                typeof File === "function" &&
-                navigator.canShare({ files: [new File([_lastAutoReceiptPdf.blob], fileName, { type: "application/pdf" })] })
-            );
-
-            var modalBody =
-                '<div class="ts-text-center" style="padding:6px 4px;">' +
-                    '<div style="font-size:44px; margin-bottom:6px;">✅📄</div>' +
-                    '<h3 style="margin:0 0 6px;">SPP Lunas &amp; PDF Otomatis Tereksport!</h3>' +
-                    '<p class="ts-text-muted" style="margin:0 0 12px;">' +
-                        (pdfExported
-                            ? 'File <b>' + esc(fileName) + '</b> otomatis terunduh ke perangkat Anda (berisi kuitansi lunas + riwayat SPP sebelumnya).'
-                            : 'Engine PDF sedang memuat. Anda tetap dapat mengirim kuitansi teks ke WhatsApp orang tua.') +
-                    '</p>' +
-                    '<div style="background:var(--ts-cream); border:1px solid var(--ts-border); border-radius:12px; padding:12px; text-align:left; font-size:12.5px; margin-bottom:14px;">' +
-                        '<div><b>Tujuan Orang Tua:</b> ' + esc(st.ortuNama || "-") + '</div>' +
-                        '<div><b>Nomor WhatsApp:</b> ' + esc(st.ortuWa || "Belum diisi") + '</div>' +
-                        '<div><b>Total Lunas:</b> <span style="color:#116D54; font-weight:800;">' + rp(fin.netTotal) + '</span> • Diterima oleh <b>' + esc(fin.receivedBy) + '</b></div>' +
-                    '</div>' +
-                    '<div style="display:flex; flex-direction:column; gap:8px;">' +
-                        (canNativeShare
-                            ? '<button type="button" class="ts-btn ts-btn-primary ts-w-full" onclick="window.tsSpp.shareLastPdfNative()">📤 Kirim Langsung File PDF ke WhatsApp (HP/Mac)</button>'
-                            : '') +
-                        '<button type="button" class="ts-btn ts-btn-success ts-w-full" onclick="window.tsSpp.openWaLastReceipt()">💬 Buka Chat WhatsApp Orang Tua (' + esc(st.ortuWa || "-") + ')</button>' +
-                        (pdfExported
-                            ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm ts-w-full" onclick="window.tsSpp.redownloadLastReceiptPdf()">📥 Unduh Ulang File PDF</button>'
-                            : '') +
-                    '</div>' +
-                    '<div class="ts-text-muted" style="font-size:11px; margin-top:10px;">💡 Di laptop: setelah chat WA terbuka, cukup seret file <b>' + esc(fileName) + '</b> dari bar unduhan browser lalu kirim.</div>' +
-                '</div>';
-
-            window.tsApp.openDynamicModal("🧾 Automasi Kuitansi PDF & WhatsApp", modalBody, 490);
-        },
-
-        openWaLastReceipt: function() {
-            if (!_lastAutoReceiptPdf) return;
-            window.tsApp.openWhatsApp(_lastAutoReceiptPdf.ortuWa, _lastAutoReceiptPdf.waText);
-        },
-
-        shareLastPdfNative: async function() {
-            if (!_lastAutoReceiptPdf || !_lastAutoReceiptPdf.blob) return;
-            try {
-                var pdfFile = new File([_lastAutoReceiptPdf.blob], _lastAutoReceiptPdf.fileName, { type: "application/pdf" });
-                await navigator.share({
-                    title: "Kuitansi SPP " + _lastAutoReceiptPdf.studentName,
-                    text: _lastAutoReceiptPdf.waText,
-                    files: [pdfFile]
-                });
-            } catch (err) {
-                if (err && err.name !== "AbortError") {
-                    this.openWaLastReceipt();
-                }
+            var waBtn = '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsApp.openWhatsApp(\'' + st.ortuWa + '\', \'' + encodeURIComponent(waText) + '\')">💬 Kirim Teks ke WA Ortu</button>';
+            
+            if (window.tsPdf && typeof window.tsPdf.openPrintPreviewModal === "function") {
+                window.tsPdf.openPrintPreviewModal("🧾 Kuitansi SPP Lunas", built.html, built.fileName, waBtn);
+            } else {
+                window.tsApp.toast("Modul PDF belum dimuat.", "error");
             }
-        },
-
-        redownloadLastReceiptPdf: function() {
-            if (!_lastAutoReceiptPdf || !_lastAutoReceiptPdf.blob) return;
-            var url = URL.createObjectURL(_lastAutoReceiptPdf.blob);
-            var a = document.createElement("a");
-            a.href = url;
-            a.download = _lastAutoReceiptPdf.fileName;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
         },
 
         sendReminderWa: function(studentId) {
@@ -1507,7 +1394,6 @@
             _filterArrearsOnly = !_filterArrearsOnly;
             rerender();
         },
-
         
 
         // =================================================================
@@ -2081,11 +1967,12 @@
         var isManager = window.tsAuth.hasRole("manager");
         var canPrint = window.tsAuth.canPrintSppReport();
 
-        if (!isManager && (_subTab === "bukubesar" || _subTab === "honor")) _subTab = "spp";
+        if (!isManager && (_subTab === "bukubesar" || _subTab === "honor" || _subTab === "nota")) _subTab = "spp";
 
         var subTabsHtml = isManager
             ? '<div class="portal-subtabs">' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "spp" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'spp\')">💳 Pembayaran SPP Siswa</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "nota" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'nota\')">🧾 Nota Pembelian</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "honor" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'honor\')">💼 Honor Karyawan &amp; Slip</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "bukubesar" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'bukubesar\')">📒 Buku Besar, Pengeluaran &amp; Grafik</button>' +
               '</div>'
@@ -2098,6 +1985,11 @@
 
         if (isManager && _subTab === "bukubesar") {
             container.innerHTML = subTabsHtml + renderLedgerManagerView(monthKey);
+            return;
+        }
+
+        if (isManager && _subTab === "nota") {
+            container.innerHTML = subTabsHtml + window.tsSpp.renderNotaGeneratorView();
             return;
         }
 
@@ -2207,6 +2099,7 @@
                     '<td>' +
                         '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
                             (canPrint ? '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsSpp.triggerPdfPerAnak(\'' + esc(s.id) + '\')" title="Cetak PDF Riwayat SPP Anak Ini">🖨️ PDF</button>' : '') +
+                            (fin.isPaid ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSpp.runAutoReceiptExportAndWa(\'' + esc(s.id) + '\', \'' + esc(monthKey) + '\')" title="Generate Nota / Kuitansi">🧾 Nota</button>' : '') +
                             '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSpp.openEditPaymentModal(\'' + esc(s.id) + '\')">✏️</button>' +
                             (!fin.isPaid ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsSpp.sendReminderWa(\'' + esc(s.id) + '\')">💬 WA</button>' : '') +
                         '</div>' +

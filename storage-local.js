@@ -80,6 +80,10 @@
                 tagline: "Belajar Sepenuh Hati, Bertumbuh Setiap Hari.",
                 promoBanner: "PROMO AWAL TAHUN AJARAN — GRATIS Biaya Pendaftaran bagi 20 orang pertama!",
                 levelsText: "TK - SD - SMP - SMA - UMUM",
+                aboutTitle: "Tempat Belajar yang Hangat Seperti Rumah Kedua",
+                aboutText: "Kami percaya setiap anak punya potensi unik. Dengan pendekatan yang sabar, terukur, dan menyenangkan, anak tidak hanya paham pelajaran sekolah, tetapi juga tumbuh rasa percaya dirinya.",
+                visiText: "Menjadi pusat bimbingan belajar terpercaya di Batam yang menumbuhkan kecintaan belajar sepenuh hati dan karakter positif pada setiap siswa.",
+                misiText: "Menyediakan pendampingan belajar intensif dengan rasio kelas kecil (maksimal 10 siswa).\nMembangun komunikasi aktif bersama orang tua melalui Rapor Perkembangan Siswa berkala.\nMenciptakan lingkungan belajar ber-AC yang aman, bersih, ramah, dan bebas tekanan.",
                 address: "Perum Pemda II Batu Aji, Jalan Pulau Mendora No. 159, Batam",
                 whatsappDisplay: "0878-8241-2877",
                 whatsappNumber: "6287882412877",
@@ -301,6 +305,15 @@
         }
         if (!db.config.gdrive) {
             db.config.gdrive = { enabled: true, scriptUrl: "https://script.google.com/macros/s/ISI_DEPLOYMENT_ID_GDRIVE/exec" };
+            changed = true;
+        }
+        
+        // Migrasi teks dinamis web publik
+        if (db.config.aboutTitle === undefined) {
+            db.config.aboutTitle = "Tempat Belajar yang Hangat Seperti Rumah Kedua";
+            db.config.aboutText = "Kami percaya setiap anak punya potensi unik. Dengan pendekatan yang sabar, terukur, dan menyenangkan, anak tidak hanya paham pelajaran sekolah, tetapi juga tumbuh rasa percaya dirinya.";
+            db.config.visiText = "Menjadi pusat bimbingan belajar terpercaya di Batam yang menumbuhkan kecintaan belajar sepenuh hati dan karakter positif pada setiap siswa.";
+            db.config.misiText = "Menyediakan pendampingan belajar intensif dengan rasio kelas kecil (maksimal 10 siswa).\nMembangun komunikasi aktif bersama orang tua melalui Rapor Perkembangan Siswa berkala.\nMenciptakan lingkungan belajar ber-AC yang aman, bersih, ramah, dan bebas tekanan.";
             changed = true;
         }
 

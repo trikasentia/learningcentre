@@ -314,7 +314,9 @@
     }
 
     window.tsPdf = {
-        setSubTab: function(tabName) { _subTab = tabName; rerender(); },
+            buildPdfKop: buildPdfKop,
+            openPrintPreviewModal: openPrintPreviewModal,
+            setSubTab: function(tabName) { _subTab = tabName; rerender(); },
 
         getRaporMonth: function() { return ensureRaporMonth(); },
 

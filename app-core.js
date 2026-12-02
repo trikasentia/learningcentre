@@ -21,7 +21,8 @@
             { id: "dokumen-eval", label: "Dokumen & Rapor",   icon: "📂", bottom: true },
             { id: "admin-ops",    label: "Tim & Evaluasi",    icon: "📋", bottom: false },
             { id: "pengaturan",   label: "Pengaturan",        icon: "⚙️", bottom: false },
-            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: false }
+            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: false },
+            { id: "my-files",     label: "My Files",          icon: "🗂️", bottom: false }
         ],
         admin: [
             { id: "dashboard",    label: "Dashboard",         icon: "🏠", bottom: true },
@@ -29,7 +30,8 @@
             { id: "spp-keuangan", label: "Keuangan & SPP",    icon: "💳", bottom: true },
             { id: "dokumen-eval", label: "Dokumen & Rapor",   icon: "📂", bottom: true },
             { id: "pengaturan",   label: "Pengaturan",        icon: "⚙️", bottom: false },
-            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: true }
+            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: true },
+            { id: "my-files",     label: "My Files",          icon: "🗂️", bottom: false }
         ],
         fulltimer: [
             { id: "dashboard",    label: "Dashboard",         icon: "🏠", bottom: true },
@@ -37,12 +39,14 @@
             { id: "spp-keuangan", label: "Keuangan & SPP",    icon: "💳", bottom: true },
             { id: "dokumen-eval", label: "Dokumen & Rapor",   icon: "📂", bottom: true },
             { id: "pengaturan",   label: "Pengaturan",        icon: "⚙️", bottom: false },
-            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: true }
+            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: true },
+            { id: "my-files",     label: "My Files",          icon: "🗂️", bottom: false }
         ],
         tutor: [
             { id: "dashboard",    label: "Dashboard",         icon: "🏠", bottom: true },
             { id: "dokumen-eval", label: "Dokumen & Rapor",   icon: "📂", bottom: true },
-            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: true }
+            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: true },
+            { id: "my-files",     label: "My Files",          icon: "🗂️", bottom: false }
         ]
     };
 
@@ -193,7 +197,7 @@
         uploadToGDrive: async function(base64Data, mimeType, fileName, category) {
             var cfg = window.tsDB.get("config") || {};
             var scriptUrl = (cfg.gdrive && cfg.gdrive.scriptUrl) ? cfg.gdrive.scriptUrl : "https://script.google.com/macros/s/AKfycbzeFA6XDKCaftfR7bEIQhJT2Lv0lxJwYkyGMAntgE-wRAvdK5rXN8b8TfC4PA0pE-rN/exec";
-            var folderId = (cfg.gdrive && cfg.gdrive.folderId) ? cfg.gdrive.folderId : "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi";
+            var folderId = (cfg.gdrive && cfg.gdrive.folderId) ? cfg.gdrive.folderId : "1qTWZHXIjjmKZtpt4cv1cRT_8g-kSQvQ9";
             if (!scriptUrl) throw new Error("URL Google Apps Script belum dikonfigurasi.");
 
             var payload = { base64: base64Data, mimeType: mimeType, fileName: fileName, category: category, folderId: folderId };
@@ -534,47 +538,10 @@
                         '<span class="ts-badge ts-badge-brown" style="background:#ffffff;">' + (todayMood ? (todayMood.emoji + ' ' + todayMood.label) : 'Lihat Kalender ➔') + '</span>' +
                     '</button>' +
                 '</div>' +
-                '<form onsubmit="window.tsApp.saveOwnPassword(event)">' +
-                    '<div class="ts-form-group"><label class="ts-label">Password Lama *</label><input type="password" id="f-pwd-old" class="ts-input" required autocomplete="current-password"></div>' +
-                    '<div class="ts-form-group"><label class="ts-label">Password Baru (Minimal 5 karakter) *</label><input type="password" id="f-pwd-new" class="ts-input" minlength="5" required autocomplete="new-password"></div>' +
-                    '<div class="ts-form-group"><label class="ts-label">Ulangi Password Baru *</label><input type="password" id="f-pwd-conf" class="ts-input" minlength="5" required autocomplete="new-password"></div>' +
-                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
-                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
-                        '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">🔐 Simpan Password Baru</button>' +
-                    '</div>' +
-                '</form>';
-            this.openDynamicModal("🔐 Profil Akun &amp; Ganti Password", html, 460);
-        },
-
-        saveOwnPassword: function(e) {
-            e.preventDefault();
-            var user = window.tsAuth.getUser();
-            if (!user) return;
-            var oldP = document.getElementById("f-pwd-old").value;
-            var newP = document.getElementById("f-pwd-new").value.trim();
-            var confP = document.getElementById("f-pwd-conf").value.trim();
-
-            if (String(oldP) !== String(user.password)) {
-                this.toast("Password lama tidak sesuai.", "error");
-                return;
-            }
-            if (newP.length < 5) {
-                this.toast("Password baru minimal 5 karakter.", "error");
-                return;
-            }
-            if (newP !== confP) {
-                this.toast("Konfirmasi password baru tidak cocok.", "error");
-                return;
-            }
-
-            var users = window.tsDB.get("users") || {};
-            if (users[user.username]) {
-                users[user.username].password = newP;
-                window.tsDB.set("users", users);
-                window.tsDB.logAudit("Ganti Password", user.nama + " mengubah password akunnya sendiri.");
-                this.closeModal("modal-ts-dynamic");
-                this.toast("Password berhasil diperbarui!", "success");
-            }
+                '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Tutup</button>' +
+                '</div>';
+            this.openDynamicModal("👤 Profil Akun", html, 460);
         },
 
         // === MOOD TRACKER: SEBELUM CHECK-OUT, KALENDER PROFIL, & BEBAS ISI HARI MINGGU ===
@@ -925,6 +892,7 @@
                 ? '<div class="portal-subtabs">' +
                     '<button type="button" class="portal-subtab-btn' + (_dashSubTab === "beranda" ? " active" : "") + '" onclick="window.tsApp.setDashboardState(\'beranda\', null, null, null)">🏠 Beranda, Check-in &amp; Jadwal</button>' +
                     '<button type="button" class="portal-subtab-btn' + (_dashSubTab === "tugas" ? " active" : "") + '" onclick="window.tsApp.setDashboardState(\'tugas\', null, null, null)">✅ Daily Task &amp; Daily Report</button>' +
+                    '<button type="button" class="portal-subtab-btn" onclick="window.tsApp.openPortalTab(\'absensi-tutor\')">📝 Presensi Mengajar</button>' +
                   '</div>'
                 : '';
 
@@ -1098,14 +1066,7 @@
             var rooms = (Array.isArray(cfg.rooms) && cfg.rooms.length > 0) ? cfg.rooms.slice() : window.tsDB.DEFAULT_ROOMS.slice();
             filtered.forEach(function(s) { if (s.ruangan && rooms.indexOf(s.ruangan) === -1) rooms.push(s.ruangan); });
 
-            var columns = isWeek
-                ? window.tsDB.DAYS_ORDER.slice(0, 6).map(function(d) {
-                    return { key: d, label: d, type: "day", dateStr: weekDateMap[d] || targetDate, room: rooms[0] };
-                })
-                : rooms.map(function(rm) {
-                    return { key: rm, label: "🏠 " + rm, type: "room", dateStr: targetDate, room: rm };
-                });
-
+            // 1. Ekstrak Custom List (Catatan Slot Kosong & Aktivitas Kalender) TERLEBIH DAHULU
             var calLogs = window.tsDB.get("staffCalendarLogs") || {};
             var customList = [];
             Object.keys(calLogs).forEach(function(logKey) {
@@ -1124,6 +1085,25 @@
                     }));
                 });
             });
+
+            // 2. Filter ruangan yang hanya ada jadwal kelas atau aktivitas di hari tersebut
+            var activeRooms = [];
+            if (!isWeek) {
+                rooms.forEach(function(rm) {
+                    var hasClass = filtered.some(function(s) { return s.ruangan === rm; });
+                    var hasCustom = customList.some(function(ce) { return ce._date === targetDate && ce._room === rm; });
+                    if (hasClass || hasCustom) activeRooms.push(rm);
+                });
+                if (activeRooms.length === 0) activeRooms = [rooms[0]]; // Fallback agar kalender tidak hilang
+            }
+
+            var columns = isWeek
+                ? window.tsDB.DAYS_ORDER.slice(0, 6).map(function(d) {
+                    return { key: d, label: d, type: "day", dateStr: weekDateMap[d] || targetDate, room: rooms[0] };
+                })
+                : activeRooms.map(function(rm) {
+                    return { key: rm, label: "🏠 " + rm, type: "room", dateStr: targetDate, room: rm };
+                });
 
             var ROW_H = 22, startMin = 8 * 60, endMin = 21 * 60;
             var slotCount = (endMin - startMin) / 15;
@@ -1279,7 +1259,8 @@
                     "rapor-pdf": window.renderTabRaporPdf,
                     "dokumen-eval": window.renderTabDokumenEval,
                     "pengaturan": window.renderTabPengaturanManager,
-                    "sesiku": window.renderTabSesiku
+                    "sesiku": window.renderTabSesiku,
+                    "my-files": window.renderTabMyFiles
                 };
                 var renderFn = dispatchMap[tabId];
                 if (typeof renderFn === "function") renderFn(container);
@@ -1333,4 +1314,104 @@
     window.addEventListener("hashchange", function() {
         window.tsApp.checkResetVerificationHash();
     });
+
+    // =====================================================================
+    // PWA & INSTALLATION HANDLER (SERVICE WORKER)
+    // =====================================================================
+    var deferredPrompt;
+    window.addEventListener('beforeinstallprompt', function(e) {
+        e.preventDefault();
+        deferredPrompt = e;
+        showInstallPromotion();
+    });
+
+    function showInstallPromotion() {
+        if (document.getElementById("ts-pwa-install-btn")) return;
+        var btn = document.createElement("button");
+        btn.id = "ts-pwa-install-btn";
+        btn.className = "ts-btn ts-btn-primary";
+        btn.style.cssText = "position:fixed; bottom:24px; left:24px; z-index:9999; box-shadow:0 8px 24px rgba(0,0,0,0.3); border-radius:99px; font-size:14px; padding:12px 24px;";
+        btn.innerHTML = "📲 Instal App Trika Sentia";
+        btn.onclick = function() {
+            btn.style.display = 'none';
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.then(function(choiceResult) {
+                deferredPrompt = null;
+            });
+        };
+        document.body.appendChild(btn);
+    }
+
+    window.addEventListener('appinstalled', function() {
+        var btn = document.getElementById("ts-pwa-install-btn");
+        if (btn) btn.style.display = 'none';
+        if (window.tsApp && window.tsApp.toast) window.tsApp.toast("Aplikasi berhasil diinstal!", "success");
+    });
+
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function() {
+            navigator.serviceWorker.register('./sw.js')
+            .then(function(registration) {
+                initPushNotification(registration);
+            })
+            .catch(function(err) {
+                console.warn('SW registration failed: ', err);
+            });
+        });
+    }
+
+    // =====================================================================
+    // INIT FIREBASE PUSH NOTIFICATION (MINTA IZIN KE USER)
+    // =====================================================================
+    function initPushNotification(swRegistration) {
+        // Suntikkan script Firebase secara dinamis
+        var scriptApp = document.createElement('script');
+        scriptApp.src = "https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js";
+        document.head.appendChild(scriptApp);
+
+        scriptApp.onload = function() {
+            var scriptMsg = document.createElement('script');
+            scriptMsg.src = "https://www.gstatic.com/firebasejs/8.10.1/firebase-messaging.js";
+            document.head.appendChild(scriptMsg);
+
+            scriptMsg.onload = function() {
+                // Cegah inisialisasi ganda jika Firebase sudah aktif
+                if (!firebase.apps.length) {
+                    firebase.initializeApp({
+                        apiKey: "AIzaSyCQB1IfInDdd82PmcTeirG_uBrcTUSMZYY",
+                        projectId: "trika-sentia",
+                        messagingSenderId: "394389832173",
+                        appId: "1:394389832173:web:128fed31b943261064e7e4"
+                    });
+                }
+                
+                const messaging = firebase.messaging();
+                
+                // Minta izin ke HP / Laptop user untuk menampilkan notifikasi
+                Notification.requestPermission().then(function(permission) {
+                    if (permission === 'granted') {
+                        console.log('✅ Izin notifikasi Push diberikan!');
+                        
+                        /* 
+                           Catatan: Untuk nantinya benar-benar bisa MENGIRIM pesan, 
+                           kamu perlu membuat VAPID Key Web Push di:
+                           Firebase Console -> Project Settings -> Cloud Messaging -> Web configuration -> Generate Key Pair
+                        */
+                        // messaging.getToken({ vapidKey: "ISI_VAPID_KEY_KAMU", serviceWorkerRegistration: swRegistration })
+                        //   .then(function(currentToken) {
+                        //       if (currentToken) console.log("Token Unik Perangkat Ini:", currentToken);
+                        //   });
+                    }
+                });
+
+                // Menangkap & menampilkan notifikasi saat aplikasi sedang DIBUKA (Foreground)
+                messaging.onMessage(function(payload) {
+                    console.log('Notifikasi masuk saat app dibuka: ', payload);
+                    if (window.tsApp && window.tsApp.toast) {
+                        window.tsApp.toast("🔔 " + payload.notification.title + ": " + payload.notification.body, "success");
+                    }
+                });
+            };
+        };
+    }
 })();
