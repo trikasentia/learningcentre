@@ -17,13 +17,15 @@
         if (!fb.apiKey || !fb.projectId || !fb.databaseURL) return;
 
         // 1. Inisialisasi SDK Firebase Compat (diambil dari CDN HTML)
-        firebase.initializeApp({
-            apiKey: fb.apiKey,
-            authDomain: fb.projectId + ".firebaseapp.com",
-            databaseURL: fb.databaseURL,
-            projectId: fb.projectId,
-            storageBucket: fb.projectId + ".firebasestorage.app"
-        });
+        if (!firebase.apps.length) {
+            firebase.initializeApp({
+                apiKey: fb.apiKey,
+                authDomain: fb.projectId + ".firebaseapp.com",
+                databaseURL: fb.databaseURL,
+                projectId: fb.projectId,
+                storageBucket: fb.projectId + ".firebasestorage.app"
+            });
+        }
 
         var database = firebase.database();
         _isFirebaseInitialized = true;

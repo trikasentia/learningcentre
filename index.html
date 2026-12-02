@@ -59,12 +59,15 @@
         <div class="portal-layout">
             <!-- Sidebar Desktop -->
             <aside class="portal-sidebar" id="portal-sidebar">
-                <div class="portal-brand">
-                    <img src="./icon-192.png" alt="Logo Trika Sentia" class="portal-brand-logo">
-                    <div>
-                        <div class="portal-brand-name">Trika Sentia</div>
-                        <div class="portal-brand-sub" id="portal-role-badge">Staff Portal</div>
+                <div class="portal-brand" style="display:flex; justify-content:space-between; align-items:center;">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <img src="./icon-192.png" alt="Logo Trika Sentia" class="portal-brand-logo">
+                        <div>
+                            <div class="portal-brand-name">Trika Sentia</div>
+                            <div class="portal-brand-sub" id="portal-role-badge">Staff Portal</div>
+                        </div>
                     </div>
+                    <button type="button" class="ts-btn ts-btn-danger" style="padding:6px 10px; border-radius:10px; box-shadow:none;" onclick="window.tsApp.handleLogout()" title="Keluar / Logout">🚪 Keluar</button>
                 </div>
                 <nav class="portal-nav-list" id="portal-sidebar-nav"></nav>
                 <div class="portal-sidebar-footer">
@@ -152,11 +155,11 @@
                 <div class="ts-dev-helper">
                     <div style="font-weight:700; color:var(--ts-brown); margin-bottom:6px;">🧪 Akun Uji Coba Lokal (Klik untuk isi cepat):</div>
                     <div class="ts-dev-quick-btns">
-                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('ratna','trika123')">👑 Miss Ratna (Manager)</button>
-                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('alifa','trika123')">📋 Miss Alifa (Admin)</button>
-                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('nadia','trika123')">💼 Miss Nadia (Full Timer)</button>
-                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('sari','trika123')">👩‍🏫 Miss Sari (Tutor)</button>
+                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('ratna','trika123')">👑 Miss Ratna Lama</button>
+                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('tigaratnaa','cicakterbang')">👑 Miss Ratna Baru</button>
+                        <button type="button" class="ts-btn ts-btn-sm ts-btn-outline" onclick="window.tsApp.fillDemoLogin('alifa','trika123')">📋 Miss Alifa</button>
                     </div>
+                    <div class="ts-text-muted" style="font-size:10.5px; margin-top:8px;">💡 Login pakai <b>Miss Ratna Lama</b> dulu, masuk menu Pengaturan, edit username jadi <code>tigaratnaa</code> & sandi <code>cicakterbang</code>. Setelah tersimpan, baru bisa pakai <b>Miss Ratna Baru</b>.</div>
                 </div>
             </div>
         </div>

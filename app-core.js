@@ -1333,11 +1333,15 @@
         btn.style.cssText = "position:fixed; bottom:24px; left:24px; z-index:9999; box-shadow:0 8px 24px rgba(0,0,0,0.3); border-radius:99px; font-size:14px; padding:12px 24px;";
         btn.innerHTML = "📲 Instal App Trika Sentia";
         btn.onclick = function() {
-            btn.style.display = 'none';
-            deferredPrompt.prompt();
-            deferredPrompt.userChoice.then(function(choiceResult) {
-                deferredPrompt = null;
-            });
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                deferredPrompt.userChoice.then(function(choiceResult) {
+                    if (choiceResult.outcome === 'accepted') {
+                        btn.style.display = 'none';
+                    }
+                    deferredPrompt = null;
+                });
+            }
         };
         document.body.appendChild(btn);
     }

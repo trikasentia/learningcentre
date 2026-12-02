@@ -4,21 +4,36 @@
 (function() {
     var _currentFolderId = "root";
     var _searchQuery = "";
+    var _viewMode = "grid"; // Bisa "grid" atau "list"
 
     // CSS Injeksi Khusus Room My Files
     var style = document.createElement("style");
     style.innerHTML = `
         .mf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 16px; margin-top: 16px; }
-        .mf-item { background: #fff; border: 1.5px solid var(--ts-border); border-radius: 14px; padding: 18px 12px 14px; text-align: center; cursor: pointer; transition: all 0.15s ease; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-height: 140px; box-shadow: var(--ts-shadow-sm); }
+        .mf-list { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+        
+        .mf-grid .mf-item { background: #fff; border: 1.5px solid var(--ts-border); border-radius: 14px; padding: 18px 12px 14px; text-align: center; cursor: pointer; transition: all 0.15s ease; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-height: 140px; box-shadow: var(--ts-shadow-sm); }
+        .mf-list .mf-item { background: #fff; border: 1px solid var(--ts-border); border-radius: 10px; padding: 10px 14px; text-align: left; cursor: pointer; transition: all 0.15s ease; position: relative; display: flex; align-items: center; gap: 12px; box-shadow: var(--ts-shadow-sm); }
+        
         .mf-item:hover { transform: translateY(-3px); border-color: var(--ts-orange); box-shadow: var(--ts-shadow-md); background: #FFFDF9; }
-        .mf-icon { font-size: 48px; margin-bottom: 8px; line-height: 1; filter: drop-shadow(0 4px 6px rgba(92,55,28,0.06)); }
-        .mf-name { font-size: 12.5px; font-weight: 700; color: var(--ts-brown-dark); word-break: break-word; line-height: 1.35; padding: 0 4px; }
-        .mf-meta { font-size: 10px; font-weight: 600; color: var(--ts-muted); margin-top: 6px; }
-        .mf-actions { position: absolute; top: 8px; right: 8px; opacity: 0; transition: opacity 0.2s; display:flex; gap:4px; flex-direction:column; }
+        
+        .mf-grid .mf-icon { font-size: 48px; margin-bottom: 8px; line-height: 1; filter: drop-shadow(0 4px 6px rgba(92,55,28,0.06)); }
+        .mf-list .mf-icon { font-size: 28px; line-height: 1; flex-shrink: 0; }
+        
+        .mf-grid .mf-name { font-size: 12.5px; font-weight: 700; color: var(--ts-brown-dark); word-break: break-word; line-height: 1.35; padding: 0 4px; }
+        .mf-list .mf-name { font-size: 13.5px; font-weight: 700; color: var(--ts-brown-dark); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        
+        .mf-grid .mf-meta { font-size: 10px; font-weight: 600; color: var(--ts-muted); margin-top: 6px; }
+        .mf-list .mf-meta { font-size: 11.5px; font-weight: 600; color: var(--ts-muted); width: 100px; text-align: right; flex-shrink: 0; }
+        
+        .mf-grid .mf-actions { position: absolute; top: 8px; right: 8px; opacity: 0; transition: opacity 0.2s; display:flex; gap:4px; flex-direction:column; }
+        .mf-list .mf-actions { opacity: 0; transition: opacity 0.2s; display:flex; gap:6px; flex-shrink: 0; }
         .mf-item:hover .mf-actions { opacity: 1; }
+        
         .mf-btn { background: rgba(255,255,255,0.9); border: 1px solid var(--ts-border); border-radius: 8px; width: 28px; height: 28px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--ts-brown); font-size:12px; backdrop-filter: blur(4px); transition: 0.15s; }
         .mf-btn:hover { background: var(--ts-cream); border-color: var(--ts-orange); }
         .mf-btn-danger:hover { background: var(--ts-coral-soft); border-color: var(--ts-coral); color: var(--ts-coral); }
+        
         .mf-breadcrumb { display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 800; color: var(--ts-brown); margin-bottom: 20px; flex-wrap: wrap; background: #fff; padding: 10px 16px; border-radius: 12px; border: 1px solid var(--ts-border); box-shadow: var(--ts-shadow-sm); }
         .mf-crumb { cursor: pointer; color: var(--ts-orange); transition: 0.15s; }
         .mf-crumb:hover { color: var(--ts-orange-hover); text-decoration: underline; }
@@ -107,20 +122,23 @@
 
             return `
             <div class="mf-item" onclick="${actionClick}" title="${esc(f.name)}">
+                <div class="mf-icon">${icon}</div>
+                <div class="mf-name">${esc(f.name)}</div>
+                <div class="mf-meta">${metaTxt}</div>
                 <div class="mf-actions">
                     <div class="mf-btn" title="Ganti Nama" onclick="event.stopPropagation(); window.tsMyFiles.renameItem('${esc(f.id)}')">✏️</div>
                     <div class="mf-btn mf-btn-danger" title="Hapus" onclick="event.stopPropagation(); window.tsMyFiles.deleteItem('${esc(f.id)}')">🗑️</div>
                     ${!isFolder ? `<div class="mf-btn" title="Copy Link URL" onclick="event.stopPropagation(); window.tsMyFiles.shareFile('${esc(f.url)}')">🔗</div>` : ''}
                 </div>
-                <div class="mf-icon">${icon}</div>
-                <div class="mf-name">${esc(f.name)}</div>
-                <div class="mf-meta">${metaTxt}</div>
             </div>`;
         }).join("");
 
         var emptyState = items.length === 0 
             ? '<div class="portal-empty-box" style="margin-top:20px;">' + (_searchQuery ? 'Pencarian tidak ditemukan.' : 'Folder ini masih kosong.') + '</div>' 
             : '';
+            
+        var viewClass = _viewMode === "list" ? "mf-list" : "mf-grid";
+        var viewBtnIcon = _viewMode === "list" ? "🔲 Mode Grid" : "📄 Mode List";
 
         container.innerHTML = `
             <div class="portal-toolbar">
@@ -129,17 +147,23 @@
                     <input type="text" id="mf-search" class="ts-input" placeholder="🔍 Cari nama file / folder..." value="${esc(_searchQuery)}" oninput="window.tsMyFiles.onSearch(this.value)" style="width:250px;">
                 </div>
                 <div class="portal-toolbar-actions">
+                    <button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsMyFiles.toggleViewMode()">${viewBtnIcon}</button>
                     <button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsMyFiles.newFolder()">📁 Folder Baru</button>
                     <button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsMyFiles.uploadFile()">📤 Upload File</button>
                 </div>
             </div>
             ${breadcrumbHtml}
-            <div class="mf-grid">${gridHtml}</div>
+            <div class="${viewClass}">${gridHtml}</div>
             ${emptyState}
         `;
     };
 
     window.tsMyFiles = {
+        toggleViewMode: function() {
+            _viewMode = _viewMode === "grid" ? "list" : "grid";
+            var cont = document.getElementById("portal-main-content");
+            if (cont) window.renderTabMyFiles(cont);
+        },
         onSearch: function(val) {
             clearTimeout(this._searchTimer);
             this._searchTimer = setTimeout(() => {
@@ -177,9 +201,9 @@
             var html = `
             <form onsubmit="window.tsMyFiles.processUpload(event)">
                 <div class="ts-form-group">
-                    <label class="ts-label">Pilih File (PDF, Word, Excel, Gambar, dll) *</label>
-                    <input type="file" id="mf-upload-inp" class="ts-input" required>
-                    <div class="ts-text-muted" style="font-size:11px; margin-top:4px;">File akan diunggah otomatis ke server / Google Drive Trika Sentia.</div>
+                    <label class="ts-label">Pilih File (Bisa pilih lebih dari 1) *</label>
+                    <input type="file" id="mf-upload-inp" class="ts-input" multiple required>
+                    <div class="ts-text-muted" style="font-size:11px; margin-top:4px;">Semua file akan diunggah otomatis ke Google Drive Trika Sentia.</div>
                 </div>
                 <div id="mf-upload-status" class="ts-text-muted" style="font-size:12px; margin-bottom:12px; font-weight:700;"></div>
                 <div style="display:flex; justify-content:flex-end; gap:8px;">
@@ -189,44 +213,53 @@
             </form>`;
             window.tsApp.openDynamicModal("📤 Upload File", html, 480);
         },
-        processUpload: function(e) {
+        processUpload: async function(e) {
             e.preventDefault();
-            var file = document.getElementById("mf-upload-inp").files[0];
-            if (!file) return;
+            var fileInp = document.getElementById("mf-upload-inp");
+            if (!fileInp.files || fileInp.files.length === 0) return;
 
             var btn = document.getElementById("mf-upload-btn");
             var stat = document.getElementById("mf-upload-status");
             btn.disabled = true;
-            stat.innerHTML = "⏳ Mengunggah file ke Google Drive (Mohon tunggu sebentar)...";
+            stat.innerHTML = "⏳ Mengunggah " + fileInp.files.length + " file ke Google Drive (Mohon tunggu)...";
             stat.style.color = "var(--ts-orange)";
 
-            var reader = new FileReader();
-            reader.onload = async function(ev) {
-                try {
-                    // Pakai bridge Google Drive yang sudah kita punya di app-core.js
-                    var driveUrl = await window.tsApp.uploadToGDrive(ev.target.result, file.type, file.name, "MYFILES");
-                    var files = getFiles();
-                    files.push({
-                        id: "file_" + Date.now(),
-                        parentId: _currentFolderId,
-                        type: "file",
-                        name: file.name,
-                        url: driveUrl,
-                        size: file.size,
-                        updatedAt: window.tsApp.getTodayISO()
+            try {
+                var filesDb = getFiles();
+                var uploadPromises = Array.from(fileInp.files).map(function(file, index) {
+                    return new Promise(function(resolve, reject) {
+                        var reader = new FileReader();
+                        reader.onload = async function(ev) {
+                            try {
+                                var driveUrl = await window.tsApp.uploadToGDrive(ev.target.result, file.type, file.name, "MYFILES");
+                                filesDb.push({
+                                    id: "file_" + Date.now() + "_" + index,
+                                    parentId: _currentFolderId,
+                                    type: "file",
+                                    name: file.name,
+                                    url: driveUrl,
+                                    size: file.size,
+                                    updatedAt: window.tsApp.getTodayISO()
+                                });
+                                resolve();
+                            } catch(err) { reject(err); }
+                        };
+                        reader.onerror = function() { reject(new Error("Gagal membaca file " + file.name)); };
+                        reader.readAsDataURL(file);
                     });
-                    saveFiles(files);
-                    window.tsApp.closeModal("modal-ts-dynamic");
-                    window.tsApp.toast("File berhasil diunggah!", "success");
-                    var cont = document.getElementById("portal-main-content");
-                    if (cont) window.renderTabMyFiles(cont);
-                } catch(err) {
-                    stat.innerHTML = "❌ " + err.message;
-                    stat.style.color = "var(--ts-coral)";
-                    btn.disabled = false;
-                }
-            };
-            reader.readAsDataURL(file);
+                });
+
+                await Promise.all(uploadPromises);
+                saveFiles(filesDb);
+                window.tsApp.closeModal("modal-ts-dynamic");
+                window.tsApp.toast(fileInp.files.length + " file berhasil diunggah!", "success");
+                var cont = document.getElementById("portal-main-content");
+                if (cont) window.renderTabMyFiles(cont);
+            } catch (err) {
+                stat.innerHTML = "❌ " + err.message;
+                stat.style.color = "var(--ts-coral)";
+                btn.disabled = false;
+            }
         },
         renameItem: function(id) {
             var files = getFiles();
@@ -281,7 +314,9 @@
             } else if (["mp4", "mov"].includes(ext)) {
                 mediaHtml = '<video src="' + esc(f.url) + '" controls style="max-width:100%; max-height:65vh; border-radius:10px;"></video>';
             } else {
-                mediaHtml = '<iframe src="' + esc(f.url) + '" style="width:100%; height:65vh; border:1px solid var(--ts-border); border-radius:10px;"></iframe>';
+                // Trik: Ubah URL ujungnya dari /view menjadi /preview agar GDrive mengizinkan Iframe
+                var previewUrl = String(f.url).replace(/\/view.*/, '/preview');
+                mediaHtml = '<iframe src="' + esc(previewUrl) + '" style="width:100%; height:65vh; border:1px solid var(--ts-border); border-radius:10px;"></iframe>';
             }
 
             var html = `

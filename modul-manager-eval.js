@@ -404,66 +404,97 @@
             window.tsApp.toast("Jam pulang " + users[uKey].nama + " diatur ke " + newTime + " WIB.", "success");
         },
 
-        openFormAkunStaf: function() {
+        openFormAkunStaf: function(existingUserKey) {
+            var users = window.tsDB.get("users") || {};
+            var u = existingUserKey ? users[existingUserKey] : null;
+            var esc = window.tsApp.escapeHtml;
+
             var html =
-                '<form onsubmit="window.tsManager.saveAkunStaf(event)">' +
+                '<form onsubmit="window.tsManager.saveAkunStaf(event, \'' + esc(existingUserKey || '') + '\')">' +
                     '<div class="portal-form-grid">' +
-                        '<div class="ts-form-group"><label class="ts-label">Nama Lengkap *</label><input type="text" id="f-usr-nama" class="ts-input" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Peran (Role) *</label><select id="f-usr-role" class="ts-select"><option value="fulltimer">Full Timer (Tanpa Cetak SPP &amp; Darurat)</option><option value="admin">Admin</option><option value="tutor">Tutor</option><option value="manager">Manager</option></select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Username *</label><input type="text" id="f-usr-user" class="ts-input" required placeholder="tanpa spasi"></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Password *</label><input type="text" id="f-usr-pass" class="ts-input" value="trika123" required></div>' +
-                        '<div class="ts-form-group full-span"><label class="ts-label">Jam Pulang Spesifik (Khusus Admin &amp; Full Timer)</label><input type="time" id="f-usr-checkout" class="ts-input" value="18:00"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Nama Lengkap *</label><input type="text" id="f-usr-nama" class="ts-input" value="' + esc(u ? u.nama : '') + '" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Peran (Role) *</label><select id="f-usr-role" class="ts-select"><option value="fulltimer"' + (u && u.role === "fulltimer" ? " selected" : "") + '>Full Timer (Tanpa Cetak SPP)</option><option value="admin"' + (u && u.role === "admin" ? " selected" : "") + '>Admin</option><option value="tutor"' + (u && u.role === "tutor" ? " selected" : "") + '>Tutor</option><option value="manager"' + (u && u.role === "manager" ? " selected" : "") + '>Manager</option></select></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Username *</label><input type="text" id="f-usr-user" class="ts-input" value="' + esc(u ? u.username : '') + '" required ' + (u ? 'readonly style="background:#f5f0ea;"' : '') + '></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Password Login *</label><input type="text" id="f-usr-pass" class="ts-input" value="' + esc(u ? u.password : 'trika123') + '" required></div>' +
                     '</div>' +
-                    '<label style="display:flex; align-items:center; gap:8px; font-size:12px; margin-bottom:14px; font-weight:600; cursor:pointer;"><input type="checkbox" id="f-usr-em"> Hak buka Mode Darurat Mati Lampu (khusus Manager/Admin; otomatis nonaktif untuk Full Timer &amp; Tutor)</label>' +
-                    '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Buat Akun</button></div>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 ' + (u ? 'Simpan Perubahan' : 'Buat Akun') + '</button></div>' +
                 '</form>';
-            window.tsApp.openDynamicModal("🔑 Tambah Akun Tim Trika", html, 560);
+            window.tsApp.openDynamicModal(u ? "✏️ Edit Akun Tim & Sandi" : "🔑 Tambah Akun Tim Trika", html, 560);
         },
 
-        saveAkunStaf: function(e) {
+        saveAkunStaf: function(e, existingUserKey) {
             e.preventDefault();
             var users = window.tsDB.get("users") || {};
             var uKey = document.getElementById("f-usr-user").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
-            if (!uKey || users[uKey]) { window.tsApp.toast("Username kosong atau sudah dipakai.", "error"); return; }
-            var roleVal = document.getElementById("f-usr-role").value;
-            var canEm = (roleVal === "manager") || (roleVal === "admin" && document.getElementById("f-usr-em").checked);
+            
+            if (!uKey || (!existingUserKey && users[uKey])) { 
+                window.tsApp.toast("Username kosong atau sudah dipakai akun lain.", "error"); return; 
+            }
+            if (existingUserKey && existingUserKey !== uKey && users[uKey]) {
+                window.tsApp.toast("Username baru sudah dipakai akun lain.", "error"); return;
+            }
 
+            var roleVal = document.getElementById("f-usr-role").value;
             var fullNama = document.getElementById("f-usr-nama").value.trim();
             var isFixedShift = (roleVal === "admin" || roleVal === "fulltimer");
-            users[uKey] = {
+            
+            // Tangkap data lama pakai kunci yang LAMA (sebelum diganti)
+            var oldData = existingUserKey ? (users[existingUserKey] || {}) : {};
+
+            // Jika ganti username, hapus object database dengan kunci lama
+            if (existingUserKey && existingUserKey !== uKey) {
+                delete users[existingUserKey];
+            }
+
+            users[uKey] = Object.assign({}, oldData, {
                 username: uKey,
-                password: document.getElementById("f-usr-pass").value.trim() || "trika123",
+                password: document.getElementById("f-usr-pass").value.trim(),
                 nama: fullNama,
                 role: roleVal,
-                canEmergency: canEm,
-                workDays: isFixedShift ? ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"] : [],
-                workStart: isFixedShift ? "09:00" : "",
-                checkoutTime: (isFixedShift || roleVal === "manager") ? (document.getElementById("f-usr-checkout").value || "18:00") : "",
-                phone: "", active: true
-            };
+                canEmergency: false,
+                workDays: oldData.workDays && oldData.workDays.length > 0 ? oldData.workDays : (isFixedShift ? ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"] : []),
+                workStart: oldData.workStart || (isFixedShift ? "09:00" : ""),
+                checkoutTime: oldData.checkoutTime || (isFixedShift || roleVal === "manager" ? "18:00" : ""),
+                active: oldData.active !== undefined ? oldData.active : true
+            });
             window.tsDB.set("users", users);
 
             if (roleVal !== "manager") {
                 var tutors = window.tsDB.get("tutors") || [];
-                if (!tutors.some(function(t) { return t.username === uKey; })) {
+                var targetKey = existingUserKey || uKey;
+                var tIdx = tutors.findIndex(function(t) { return t.username === targetKey; });
+                
+                if (tIdx === -1) {
                     tutors.push({
                         id: "tut_" + Date.now(),
                         username: uKey,
                         nama: fullNama,
                         role: roleVal,
                         spesialisasi: roleVal === "admin" ? "Administrasi & Pengajar" : (roleVal === "fulltimer" ? "Full Timer & Pengajar" : "Pengajar"),
-                        phone: "",
+                        phone: oldData.phone || "",
                         tglMulai: window.tsApp.getTodayISO(),
                         tglOff: "",
                         status: "Aktif"
                     });
-                    window.tsDB.set("tutors", tutors);
+                } else {
+                    tutors[tIdx].username = uKey;
+                    tutors[tIdx].nama = fullNama;
+                    tutors[tIdx].role = roleVal;
                 }
+                window.tsDB.set("tutors", tutors);
             }
 
             window.tsApp.closeModal("modal-ts-dynamic");
-            window.tsApp.toast("Akun \"" + uKey + "\" berhasil dibuat & tersinkron ke Data Tutor/Staf.", "success");
-            rerenderSet();
+            
+            // Jika yang diubah adalah akun yang sedang login, paksa logout agar sesi update
+            var currentUser = window.tsAuth.getUser();
+            if (currentUser && existingUserKey === currentUser.username && existingUserKey !== uKey) {
+                window.tsApp.toast("Username Anda berhasil diubah! Silakan login ulang.", "success");
+                setTimeout(function(){ window.tsApp.handleLogout(); }, 1500);
+            } else {
+                window.tsApp.toast("Data akun tim dan kata sandi berhasil disimpan!", "success");
+                rerenderSet();
+            }
         },
 
         toggleUserActive: function(uKey) {
@@ -1594,32 +1625,24 @@
         } else if (_setSubTab === "akun" && isManager) {
             var uRows = Object.keys(users).map(function(k, idx) {
                 var u = users[k], isAct = u.active !== false;
-                var hasWorkCtrl = (u.role === "admin" || u.role === "fulltimer");
-                var schedLines = hasWorkCtrl ? window.tsDB.formatUserWorkSummary(u) : [];
                 return '<tr>' +
                     '<td>' + (idx + 1) + '</td>' +
                     '<td><strong>' + esc(u.nama) + '</strong><div class="ts-text-muted" style="font-size:11px;"><code>' + esc(u.username) + '</code></div></td>' +
                     '<td><span class="ts-badge ts-badge-brown">' + esc(u.role.toUpperCase()) + '</span></td>' +
-                    '<td>' +
-                        (hasWorkCtrl
-                            ? schedLines.map(function(ln) {
-                                return '<div style="font-size:11.5px; font-weight:700; color:var(--ts-brown);">' + esc(ln) + '</div>';
-                              }).join("")
-                            : '<span class="ts-text-muted" style="font-size:11.5px;">' + (u.role === "tutor" ? "Part-Time (Ikut Jadwal)" : "Fleksibel") + '</span>') +
-                    '</td>' +
-                    '<td>' + (u.canEmergency ? '<span class="ts-badge ts-badge-orange">⚡ Bisa</span>' : '<span class="ts-text-muted">Tidak</span>') + '</td>' +
                     '<td><span class="ts-badge ' + (isAct ? "ts-badge-green" : "ts-badge-red") + '">' + (isAct ? "Aktif" : "Nonaktif") + '</span></td>' +
                     '<td><div style="display:flex; gap:5px; flex-wrap:wrap;">' +
-                        (u.role !== "manager" ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.openFormTutor(\'' + esc(u.username) + '\')">✏️ Peran &amp; Jam</button>' : '') +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsManager.openFormAkunStaf(\'' + esc(u.username) + '\')">✏️ Edit Akun &amp; Sandi</button>' +
+                        (u.role !== "manager" ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.openFormTutor(\'' + esc(u.username) + '\')" title="Atur tarif honor dan jam kerja khusus">⏰ Shift / Tarif</button>' : '') +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsManager.toggleUserActive(\'' + esc(u.username) + '\')">' + (isAct ? "Nonaktifkan" : "Aktifkan") + '</button>' +
                     '</div></td>' +
                 '</tr>';
             }).join("");
 
             bodyHtml =
-                '<div class="portal-toolbar"><div><strong>Manajemen Akun Tim, Peran &amp; Jam Kerja</strong><div class="ts-text-muted" style="font-size:12px;">Tersinkron 2 arah dengan Data Tutor &amp; Staf. Klik "✏️ Peran &amp; Jam" untuk memilih hari kerja &amp; jam masuk/pulang.</div></div><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormAkunStaf()">➕ Tambah Akun Tim</button></div>' +
-                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Nama &amp; User</th><th>Peran</th><th>Hari &amp; Jam Pulang</th><th>Darurat</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' + uRows + '</tbody></table></div>';
-        } else if (_setSubTab === "backup" && canTab("backup")) {
+                '<div class="portal-toolbar"><div><strong>Manajemen Akun Tim &amp; Kata Sandi</strong><div class="ts-text-muted" style="font-size:12px;">Tersinkron 2 arah dengan Data Tutor &amp; Staf. Klik "⏰ Shift / Tarif" untuk mengatur jadwal kerja dan honor.</div></div><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormAkunStaf()">➕ Tambah Akun Tim</button></div>' +
+                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th style="width:40px;">No</th><th>Nama &amp; User</th><th>Peran</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' + uRows + '</tbody></table></div>';
+        }
+         else if (_setSubTab === "backup" && canTab("backup")) {
             var pendingRst = getPendingResetRecord();
             var pendingBox = pendingRst
                 ? '<div style="margin-top:10px; padding:9px 11px; background:#FFF7EA; border:1px dashed #F58A1F; border-radius:10px; font-size:11.5px; color:#8A4300;">' +
