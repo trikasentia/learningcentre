@@ -31,6 +31,7 @@
     var _rekapMonth = "";
     var _rekapStaffFilter = "ALL";
     var _rekapSesiFilter = "ALL";
+    var _rekapStatusFilter = "ALL";
 
     function getNowTimeHHMM() {
         var d = new Date();
@@ -106,7 +107,7 @@
 
         if (!forceReload && _loadedDraftKey === draftKey) {
             sesiStudents.forEach(function(st) {
-                if (!_draftRecords[st.id]) _draftRecords[st.id] = "H";
+                if (_draftRecords[st.id] === undefined) _draftRecords[st.id] = "";
                 if (_draftStudentNotes[st.id] === undefined) _draftStudentNotes[st.id] = "";
             });
             return activeSlot;
@@ -134,12 +135,12 @@
             _draftKeterangan = existing.keterangan || "";
             _draftPhoto = existing.foto || "";
             sesiStudents.forEach(function(st) {
-                _draftRecords[st.id] = (existing.records && existing.records[st.id]) ? existing.records[st.id] : "H";
+                _draftRecords[st.id] = (existing.records && existing.records[st.id]) ? existing.records[st.id] : "";
                 _draftStudentNotes[st.id] = (existing.studentNotes && existing.studentNotes[st.id]) ? existing.studentNotes[st.id] : "";
             });
         } else {
             sesiStudents.forEach(function(st) {
-                _draftRecords[st.id] = "H";
+                _draftRecords[st.id] = "";
                 _draftStudentNotes[st.id] = "";
             });
         }
@@ -384,7 +385,7 @@
             });
         },
 
-        savePresensiMengajar: async function(e) {
+        savePresensiMengajar: async function(e, isComplete) {
             if (e) e.preventDefault();
             syncDraftInputsFromDom();
             var activeSlot = ensureDraftLoaded(false);
@@ -394,20 +395,29 @@
                 return;
             }
 
-            if (!_draftMapel.trim() || !_draftJudulMateri.trim()) {
-                window.tsApp.toast("Mata Pelajaran dan Judul Materi wajib diisi.", "error");
-                return;
-            }
-            if (!_draftPhoto) {
-                window.tsApp.toast("📷 Foto laporan kelas wajib dilampirkan sebelum menyimpan presensi.", "error");
+            // Pastikan semua siswa sudah dipilih status absensinya (tidak ada yang kosong)
+            var unselectedIds = Object.keys(_draftRecords).filter(function(id) { return !_draftRecords[id]; });
+            if (unselectedIds.length > 0) {
+                window.tsApp.toast("Mohon lengkapi absensi (pilih H/S/I/A) untuk semua siswa di kelas ini.", "error");
                 return;
             }
 
-            var btnSubmit = e.target.querySelector('button[type="submit"]');
+            if (isComplete) {
+                if (!_draftMapel.trim() || !_draftJudulMateri.trim()) {
+                    window.tsApp.toast("Mata Pelajaran dan Judul Materi wajib diisi untuk menyelesaikan sesi.", "error");
+                    return;
+                }
+                if (!_draftPhoto) {
+                    window.tsApp.toast("📷 Foto laporan kelas wajib dilampirkan sebelum menyelesaikan sesi.", "error");
+                    return;
+                }
+            }
+
+            var btnSubmit = e.target || null;
             var originalBtnText = btnSubmit ? btnSubmit.textContent : "Simpan";
             if (btnSubmit) {
                 btnSubmit.disabled = true;
-                btnSubmit.textContent = "⏳ Verifikasi GPS & Upload Foto ke GDrive...";
+                btnSubmit.textContent = isComplete ? "⏳ Verifikasi GPS & Upload Foto..." : "⏳ Menyimpan...";
             }
 
             try {
@@ -491,6 +501,7 @@
                 topik: _draftTopik.trim(),
                 keterangan: _draftKeterangan.trim(),
                 foto: _draftPhoto || "",
+                isComplete: _draftMapel.trim() !== "" && _draftPhoto !== "",
                 savedAt: new Date().toISOString(),
                 savedBy: user.nama,
                 networkMode: netStr
@@ -518,6 +529,7 @@
                 judulMateri: sessionPayload.judulMateri,
                 topik: sessionPayload.topik,
                 keterangan: sessionPayload.keterangan,
+                isComplete: sessionPayload.isComplete,
                 note: isHalfSession ? "Semua siswa tidak hadir (0.5 Sesi)" : ("Hadir " + presentCount + "/" + sessionPayload.totalStudents + " siswa"),
                 networkMode: netStr
             };
@@ -571,7 +583,7 @@
         },
 
         // === FILTER REKAP PRESENSI (PER HARI, PER MINGGU, PER BULAN, KARYAWAN, & SESI) ===
-        setRekapFilter: function(modeVal, dateVal, monthVal, staffVal, sesiVal) {
+        setRekapFilter: function(modeVal, dateVal, monthVal, staffVal, sesiVal, statusVal) {
             if (modeVal !== null && modeVal !== undefined) _rekapMode = modeVal;
             if (dateVal !== null && dateVal !== undefined) _rekapDate = dateVal;
             if (monthVal !== null && monthVal !== undefined) _rekapMonth = monthVal;
@@ -580,6 +592,7 @@
                 _rekapSesiFilter = "ALL";
             }
             if (sesiVal !== null && sesiVal !== undefined) _rekapSesiFilter = sesiVal;
+            if (statusVal !== null && statusVal !== undefined) _rekapStatusFilter = statusVal;
             rerender();
         },
 
@@ -654,7 +667,10 @@
         }
 
         var filteredTeach = allTutorAtt.filter(function(r) {
-            return matchPeriod(r.date) && matchStaff(r.tutorUsername) && matchSesi(r.slotId);
+            if (!matchPeriod(r.date) || !matchStaff(r.tutorUsername) || !matchSesi(r.slotId)) return false;
+            if (_rekapStatusFilter === "COMPLETE" && !r.isComplete) return false;
+            if (_rekapStatusFilter === "PARTIAL" && r.isComplete) return false;
+            return true;
         });
         var filteredCheckin = allCheckins.filter(function(c) {
             return matchPeriod(c.date) && matchStaff(c.username);
@@ -787,17 +803,24 @@
             : '<span class="ts-badge ts-badge-brown">👤 Rekap Pribadi: ' + esc(user.nama) + '</span>';
 
         var sesiFilterHtml =
-            '<select class="ts-select" onchange="window.tsAbsensiJurnal.setRekapFilter(null, null, null, null, this.value)">' +
+            '<select class="ts-select" onchange="window.tsAbsensiJurnal.setRekapFilter(null, null, null, null, this.value, null)">' +
                 '<option value="ALL"' + (_rekapSesiFilter === "ALL" ? " selected" : "") + '>🎯 Semua Sesi</option>' +
                 ds.sesiOptionsList.map(function(s) {
                     return '<option value="' + esc(s.id) + '"' + (_rekapSesiFilter === s.id ? " selected" : "") + '>' + esc(s.hari.slice(0, 3) + " " + s.jamMulai + " • " + window.tsDB.getScheduleLabel(s) + " (" + s.ruangan + ")") + '</option>';
                 }).join("") +
             '</select>';
+            
+        var statusFilterHtml =
+            '<select class="ts-select" onchange="window.tsAbsensiJurnal.setRekapFilter(null, null, null, null, null, this.value)">' +
+                '<option value="ALL"' + (_rekapStatusFilter === "ALL" ? " selected" : "") + '>Semua Status (Lengkap / Belum)</option>' +
+                '<option value="PARTIAL"' + (_rekapStatusFilter === "PARTIAL" ? " selected" : "") + '>⏳ Absen Saja (Agenda Belum Selesai)</option>' +
+                '<option value="COMPLETE"' + (_rekapStatusFilter === "COMPLETE" ? " selected" : "") + '>✅ Selesai (Absensi + Agenda)</option>' +
+            '</select>';
 
         return '' +
             '<div class="portal-toolbar">' +
                 '<div class="portal-toolbar-filters">' +
-                    '<select class="ts-select" onchange="window.tsAbsensiJurnal.setRekapFilter(this.value, null, null, null, null)">' +
+                    '<select class="ts-select" onchange="window.tsAbsensiJurnal.setRekapFilter(this.value, null, null, null, null, null)">' +
                         '<option value="day"' + (_rekapMode === "day" ? " selected" : "") + '>🗓️ Rekap Per Hari</option>' +
                         '<option value="week"' + (_rekapMode === "week" ? " selected" : "") + '>📆 Rekap Per Minggu</option>' +
                         '<option value="month"' + (_rekapMode === "month" ? " selected" : "") + '>📅 Rekap Per Bulan</option>' +
@@ -805,6 +828,7 @@
                     periodPickerHtml +
                     staffFilterHtml +
                     sesiFilterHtml +
+                    statusFilterHtml +
                 '</div>' +
                 '<div class="portal-toolbar-actions">' +
                     '<button type="button" class="ts-btn ts-btn-brown ts-btn-sm" onclick="window.tsAbsensiJurnal.exportRekapPdf()">🖨️ Export PDF</button>' +
@@ -938,7 +962,7 @@
 
             // Spreadsheet Nama Siswa + Centang Hadir + Detail Status (H/S/I/A) + Catatan Khusus Anak (Masuk Rapor)
             var studentRowsHtml = sesiStudents.map(function(st, idx) {
-                var cur = _draftRecords[st.id] || "H";
+                var cur = _draftRecords[st.id] || "";
                 var isHadir = (cur === "H");
                 var totalAlpha = window.tsDB.getStudentAlphaCount(st.id);
                 var isRed = totalAlpha >= threshold;
@@ -975,7 +999,7 @@
             }).join("");
 
             formHtml =
-                '<form class="ts-card" onsubmit="window.tsAbsensiJurnal.savePresensiMengajar(event)">' +
+                '<div class="ts-card">' +
                     '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; padding-bottom:12px; margin-bottom:14px; border-bottom:1.5px solid var(--ts-border);">' +
                         '<div>' +
                             '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">' +
@@ -1023,10 +1047,11 @@
                         '</div>' +
                     '</div>' +
 
-                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
-                        '<button type="submit" class="ts-btn ts-btn-primary">💾 Simpan Presensi &amp; Sinkron ke Rapor</button>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px; padding-top:14px; border-top:1px dashed var(--ts-border);">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsAbsensiJurnal.savePresensiMengajar(event, false)">💾 Simpan Absensi Sementara</button>' +
+                        '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsAbsensiJurnal.savePresensiMengajar(event, true)">✅ Selesaikan Sesi &amp; Simpan Agenda</button>' +
                     '</div>' +
-                '</form>';
+                '</div>';
         }
 
         container.innerHTML =

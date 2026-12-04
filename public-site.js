@@ -513,6 +513,7 @@
                     '</ul>' +
 
                     '<div class="pub-nav-actions">' +
+                        '<button type="button" id="btn-install-pwa-nav" class="ts-btn ts-btn-gold ts-btn-sm" style="display:none;" onclick="window.tsApp.triggerPwaInstall()">📲 Install App</button>' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.openLoginOrPortal()">' +
                             (isLoggedIn ? '🔓 Buka Portal Tim' : '🔐 Portal Tim') +
                         '</button>' +

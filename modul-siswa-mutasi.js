@@ -698,9 +698,13 @@
                         '</div>' +
                         '<div class="ts-form-group"><label class="ts-label">Tanggal Masuk *</label><input type="date" id="f-std-masuk" class="ts-input" value="' + esc(s ? s.tglMasuk : window.tsApp.getTodayISO()) + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Tanggal Keluar</label><input type="date" id="f-std-keluar" class="ts-input" value="' + esc(s ? (s.tglKeluar || '') : '') + '"></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Status</label><select id="f-std-status" class="ts-select"><option value="Aktif"' + (!s || s.status === "Aktif" ? " selected" : "") + '>Aktif</option><option value="Keluar"' + (s && s.status === "Keluar" ? " selected" : "") + '>Keluar / Mutasi</option></select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Catatan Mutasi</label><input type="text" id="f-std-catatan" class="ts-input" value="' + esc(s ? (s.catatanMutasi || '') : '') + '"></div>' +
-                    '</div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Status</label><select id="f-std-status" class="ts-select" onchange="document.getElementById(\'f-std-cuti-box\').style.display = this.value === \'Cuti\' ? \'grid\' : \'none\';"><option value="Aktif"' + (!s || s.status === "Aktif" ? " selected" : "") + '>Aktif</option><option value="Cuti"' + (s && s.status === "Cuti" ? " selected" : "") + '>Cuti (Libur Sementara)</option><option value="Keluar"' + (s && s.status === "Keluar" ? " selected" : "") + '>Keluar / Mutasi</option></select></div>' +
+                        '<div id="f-std-cuti-box" class="full-span" style="display:' + (s && s.status === "Cuti" ? "grid" : "none") + '; grid-template-columns:1fr 1fr; gap:12px; background:#FFF7EA; padding:12px 14px; border-radius:10px; border:1px dashed #F9CEA0; margin-bottom:6px;">' +
+                            '<div class="ts-form-group" style="margin:0;"><label class="ts-label">Mulai Cuti (Bulan)</label><input type="month" id="f-std-cuti-start" class="ts-input" value="' + esc(s ? (s.cutiStart || '') : '') + '"></div>' +
+                            '<div class="ts-form-group" style="margin:0;"><label class="ts-label">Selesai Cuti (Bulan)</label><input type="month" id="f-std-cuti-end" class="ts-input" value="' + esc(s ? (s.cutiEnd || '') : '') + '"></div>' +
+                        '</div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Catatan Mutasi / Cuti</label><input type="text" id="f-std-catatan" class="ts-input" value="' + esc(s ? (s.catatanMutasi || '') : '') + '"></div>' +
+                        '</div>' +
                     '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
                         '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Data Siswa</button>' +
@@ -773,7 +777,9 @@
                 tglKeluar: tglKeluar,
                 status: statusVal,
                 alphaManualOffset: oldStudent ? (Number(oldStudent.alphaManualOffset) || 0) : 0,
-                catatanMutasi: document.getElementById("f-std-catatan").value.trim()
+                catatanMutasi: document.getElementById("f-std-catatan").value.trim(),
+                cutiStart: document.getElementById("f-std-cuti-start") ? document.getElementById("f-std-cuti-start").value : "",
+                cutiEnd: document.getElementById("f-std-cuti-end") ? document.getElementById("f-std-cuti-end").value : ""
             };
 
             if (existingId) {
@@ -1821,12 +1827,14 @@
             ? Object.keys(usersAll).filter(function(k) { return usersAll[k].role !== "manager"; }).length
             : tutors.length;
 
+        var cutiStudentsCount = students.filter(function(s) { return s.status === "Cuti"; }).length;
         var subTabsHtml =
             '<div class="portal-subtabs">' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "jadwal" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'jadwal\')">📅 Jadwal &amp; Kuota <span class="portal-subtab-count">' + schedules.length + '</span></button>' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "siswa" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'siswa\')">👨‍🎓 Data Siswa <span class="portal-subtab-count">' + activeStudentsCount + '</span></button>' +
                 (canTutor ? '<button type="button" class="portal-subtab-btn' + (_subTab === "tutor" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'tutor\')">👩‍🏫 ' + (isMgr ? 'Data Tutor &amp; Staf' : 'Data Tutor') + ' <span class="portal-subtab-count">' + staffCountBadge + '</span></button>' : '') +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "waiting" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'waiting\')">⏳ Waiting List' + (waitingPendingCount > 0 ? ' <span class="portal-subtab-count">' + waitingPendingCount + '</span>' : '') + '</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "cuti" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'cuti\')">🏖️ Informasi Cuti' + (cutiStudentsCount > 0 ? ' <span class="portal-subtab-count">' + cutiStudentsCount + '</span>' : '') + '</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "mutasi" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'mutasi\')">🔄 Data Mutasi' + (redAlertStudents.length > 0 ? ' <span class="portal-subtab-count danger">!' + redAlertStudents.length + '</span>' : '') + '</button>' +
             '</div>';
 
@@ -1881,7 +1889,7 @@
                     '<div class="portal-toolbar-filters">' +
                         '<input type="text" id="ts-siswa-search-inp" class="ts-input" placeholder="🔍 Cari nama siswa..." value="' + esc(_searchSiswa) + '" oninput="window.tsSiswaMutasi.onSearchSiswaLive(this.value)">' +
                         '<select class="ts-select" onchange="window.tsSiswaMutasi.setFilterSiswa(null, this.value, null)">' + progFilterOpts + '</select>' +
-                        '<select class="ts-select" onchange="window.tsSiswaMutasi.setFilterSiswa(null, null, this.value)"><option value="Aktif"' + (_filterStatusSiswa === "Aktif" ? " selected" : "") + '>Siswa Aktif</option><option value="Keluar"' + (_filterStatusSiswa === "Keluar" ? " selected" : "") + '>Keluar</option><option value="ALL"' + (_filterStatusSiswa === "ALL" ? " selected" : "") + '>Semua</option></select>' +
+                        '<select class="ts-select" onchange="window.tsSiswaMutasi.setFilterSiswa(null, null, this.value)"><option value="Aktif"' + (_filterStatusSiswa === "Aktif" ? " selected" : "") + '>Siswa Aktif</option><option value="Cuti"' + (_filterStatusSiswa === "Cuti" ? " selected" : "") + '>Sedang Cuti</option><option value="Keluar"' + (_filterStatusSiswa === "Keluar" ? " selected" : "") + '>Keluar</option><option value="ALL"' + (_filterStatusSiswa === "ALL" ? " selected" : "") + '>Semua</option></select>' +
                     '</div>' +
                     '<div class="portal-toolbar-actions">' +
                         (allowEditSiswa
@@ -2102,6 +2110,34 @@
                 '<div class="portal-toolbar"><div class="portal-toolbar-filters"><select class="ts-select" onchange="window.tsSiswaMutasi.setFilterWlProgram(this.value)">' + wlProgOpts + '</select></div><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormWaitingList()">➕ Input Waiting List</button></div>' +
                 '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Calon Siswa</th><th>Orang Tua</th><th>Program &amp; Kuota</th><th>Preferensi</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
                 (wlRows || '<tr><td colspan="7" class="ts-text-center" style="padding:24px;">Belum ada Waiting List.</td></tr>') + '</tbody></table></div>';
+        }
+
+        
+
+        // --- SUB-TAB 4.5: INFORMASI CUTI SISWA ---
+        else if (_subTab === "cuti") {
+            var cutiStudents = students.filter(function(s) { return s.status === "Cuti"; });
+            var cutiRows = cutiStudents.map(function(s, idx) {
+                var p = progsMap[s.programId];
+                var durasiTxt = (s.cutiStart && s.cutiEnd) ? (window.tsApp.formatTanggalIndo(s.cutiStart+"-01").split(" ")[1] + " " + s.cutiStart.split("-")[0] + "  s/d  " + window.tsApp.formatTanggalIndo(s.cutiEnd+"-01").split(" ")[1] + " " + s.cutiEnd.split("-")[0]) : "Belum diatur";
+                return '<tr>' +
+                    '<td>' + (idx + 1) + '</td>' +
+                    '<td><strong>' + esc(s.nama) + '</strong><div class="ts-text-muted" style="font-size:11.5px;">Wali: ' + esc(s.ortuNama) + ' (' + esc(s.ortuWa) + ')</div></td>' +
+                    '<td>' + esc(p ? p.nama : "-") + ' • ' + esc(s.jenisKelas || "Reguler") + '</td>' +
+                    '<td><span class="ts-badge ts-badge-orange">🏖️ Sedang Cuti</span><div style="font-size:11.5px; margin-top:4px; font-weight:700; color:#8A4300;">' + durasiTxt + '</div></td>' +
+                    '<td style="font-size:12px;">' + esc(s.catatanMutasi || "Tidak ada keterangan cuti") + '</td>' +
+                    '<td><div style="display:flex; gap:5px;">' +
+                        (canEditSiswa() ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSiswaMutasi.openFormSiswa(\'' + esc(s.id) + '\')">Aktifkan / Edit</button>' : '') +
+                    '</div></td>' +
+                '</tr>';
+            }).join("");
+
+            bodyHtml =
+                '<div style="background:#FFF7EA; border:1px solid #F9CEA0; border-radius:12px; padding:12px 16px; margin-bottom:14px; font-size:12.5px; color:#8A4300;">' +
+                    '💡 <b>Sistem Cuti (Libur Sementara):</b> Siswa di tab ini disembunyikan dari daftar Absensi Harian (sehingga tidak dihitung Alpha) dan tidak diterbitkan tagihan SPP otomatisnya.' +
+                '</div>' +
+                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Nama Siswa</th><th>Program &amp; Kelas</th><th>Status &amp; Durasi Cuti</th><th>Keterangan / Alasan</th><th>Aksi</th></tr></thead><tbody>' +
+                (cutiRows || '<tr><td colspan="6" class="ts-text-center" style="padding:24px;">Tidak ada siswa yang sedang cuti.</td></tr>') + '</tbody></table></div>';
         }
 
         // --- SUB-TAB 5: DATA MUTASI (FILTER PROGRAM & SESI) ---

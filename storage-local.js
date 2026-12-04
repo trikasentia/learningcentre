@@ -93,7 +93,8 @@
                 waTemplates: {
                     late: "Halo [Ortu],\nKami dari *[Bimbel]* mengabarkan bahwa ananda *[Siswa]* belum hadir di kelas hingga lebih dari 10 menit sejak jadwal dimulai.\nMohon informasinya apakah ada kendala di perjalanan. Terima kasih.",
                     alpha: "Halo [Ortu],\nKami dari *[Bimbel]* mengonfirmasi bahwa ananda *[Siswa]* sudah tercatat Alpha *[Total]* kali.\nMohon informasinya apakah ada kendala jadwal yang bisa kami bantu sesuaikan. Terima kasih.",
-                    sppReminder: "Halo [Ortu],\nKami dari *[Bimbel]* mengingatkan dengan hormat terkait pembayaran SPP periode *[Periode]*:\n• Nama Siswa: [Siswa]\n• Program: [Program]\n• *Total yang Harus Dibayar: [TotalTagihan]*\n\nApabila sudah melakukan pembayaran, mohon kirimkan bukti transfer agar dapat kami centang di sistem. Terima kasih."
+                    sppReminder: "Halo [Ortu],\nKami dari *[Bimbel]* mengingatkan dengan hormat terkait pembayaran SPP periode *[Periode]*:\n• Nama Siswa: [Siswa]\n• Program: [Program]\n• *Total yang Harus Dibayar: [TotalTagihan]*\n\nApabila sudah melakukan pembayaran, mohon kirimkan bukti transfer agar dapat kami centang di sistem. Terima kasih.",
+                    rapor: "Halo [Ortu],\nBerikut kami lampirkan *PDF Rapor Perkembangan & Agenda Belajar* ananda *[Siswa]* untuk periode *[Periode]*.\n\nKehadiran: [Kehadiran]\nPerkembangan: *[Perkembangan]*\n\nTerima kasih atas kerja sama dan kepercayaan Bapak/Ibu bersama *[Bimbel]*."
                 },
                 resetEmailWebhookUrl: "",
                 mapsEmbedUrl: "https://maps.google.com/?q=Perum+Pemda+II+Batu+Aji+Batam",
@@ -211,6 +212,9 @@
             monthlyClosings: buildDefaultClosings(),
             raporList: [],
             learningModules: [],
+            bankSoal: {},
+            bankPrePost: {},
+            prePostResults: [],
             documents: [
                 { id: "doc_001", kategori: "SOP", judul: "SOP Penerimaan Siswa & Waiting List Trika Sentia", link: "https://drive.google.com/", catatan: "Panduan standar admin saat kuota kelas sudah penuh.", updatedAt: yyyy + "-" + mm + "-01" },
                 { id: "doc_002", kategori: "Modul", judul: "Modul Calistung Jilid 1 (Pengenalan Huruf & Suku Kata)", link: "https://drive.google.com/", catatan: "Digunakan untuk pertemuan 1 sampai 12.", updatedAt: yyyy + "-" + mm + "-01" }
@@ -408,6 +412,9 @@
         if (!Array.isArray(db.auditLogs)) { db.auditLogs = []; changed = true; }
         if (!db.honorPayouts || typeof db.honorPayouts !== "object") { db.honorPayouts = {}; changed = true; }
         if (!db.honorBonuses || typeof db.honorBonuses !== "object") { db.honorBonuses = {}; changed = true; }
+        if (!db.bankSoal || typeof db.bankSoal !== "object") { db.bankSoal = {}; changed = true; }
+        if (!db.bankPrePost || typeof db.bankPrePost !== "object") { db.bankPrePost = {}; changed = true; }
+        if (!Array.isArray(db.prePostResults)) { db.prePostResults = []; changed = true; }
         if (!db.receiptCounters || typeof db.receiptCounters !== "object") { db.receiptCounters = {}; changed = true; }
         Object.keys(db.users || {}).forEach(function(k) {
             var u = db.users[k];

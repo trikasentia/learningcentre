@@ -547,15 +547,8 @@
                     '<input type="hidden" id="f-scal-room" value="' + esc(selRoom) + '">' +
                     '<div class="portal-form-grid">' +
                         '<div class="ts-form-group"><label class="ts-label">Jam Mulai *</label><select id="f-scal-start" class="ts-select" required>' + build15MinOptions(selTime) + '</select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Durasi *</label>' +
-                            '<select id="f-scal-dur" class="ts-select" required>' +
-                                '<option value="15"' + (selDur === 15 ? " selected" : "") + '>15 Menit</option>' +
-                                '<option value="30"' + (selDur === 30 ? " selected" : "") + '>30 Menit</option>' +
-                                '<option value="45"' + (selDur === 45 ? " selected" : "") + '>45 Menit</option>' +
-                                '<option value="60"' + (selDur === 60 ? " selected" : "") + '>1 Jam (60 Menit)</option>' +
-                                '<option value="90"' + (selDur === 90 ? " selected" : "") + '>1,5 Jam (90 Menit)</option>' +
-                                '<option value="120"' + (selDur === 120 ? " selected" : "") + '>2 Jam (120 Menit)</option>' +
-                            '</select>' +
+                        '<div class="ts-form-group"><label class="ts-label">Durasi (Menit) *</label>' +
+                            '<input type="number" id="f-scal-dur" class="ts-input" min="5" value="' + selDur + '" required placeholder="Ketik durasi (contoh: 45, 60, 90)...">' +
                         '</div>' +
                         '<div class="ts-form-group full-span"><label class="ts-label">Judul Kegiatan / Pekerjaan *</label><input type="text" id="f-scal-judul" class="ts-input" value="' + esc(entry ? entry.judul : "") + '" required placeholder="Contoh: Merapikan modul Calistung & rekap WA"></div>' +
                         '<div class="ts-form-group full-span">' +

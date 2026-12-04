@@ -87,7 +87,7 @@
 
     function rerenderDoc() {
         var cont = document.getElementById("portal-main-content");
-        if (cont) window.renderTabDokumenEval(cont);
+        if (cont) window.renderTabBrosurSop(cont);
     }
 
     function rerenderTimEval() {
@@ -370,7 +370,8 @@
             cfg.waTemplates = {
                 late: document.getElementById("cfg-wa-late").value.trim(),
                 alpha: document.getElementById("cfg-wa-alpha").value.trim(),
-                sppReminder: document.getElementById("cfg-wa-spp").value.trim()
+                sppReminder: document.getElementById("cfg-wa-spp").value.trim(),
+                rapor: document.getElementById("cfg-wa-rapor").value.trim()
             };
             window.tsDB.set("config", cfg);
             window.tsApp.toast("Template pesan WA berhasil disimpan.", "success");
@@ -1294,174 +1295,34 @@
         reader.readAsDataURL(file);
     };
 
-    // === RENDERER 2: ROOM GABUNGAN "DOKUMEN & RAPOR" (SEMUA 4 PERAN) ===
-    window.renderTabDokumenEval = function(container) {
+    // === RENDERER 2: ROOM BROSUR & SOP (SEMUA 4 PERAN) ===
+    window.renderTabBrosurSop = function(container) {
         if (!container) return;
         var user = window.tsAuth.getUser();
-        var isTutor = user && user.role === "tutor";
         var canEditDoc = user && (user.role === "manager" || user.role === "admin");
-        var canUploadModul = Boolean(user);
-        var canSppPdf = window.tsAuth.canPrintSppReport();
+        var canEditBrosur = user && (user.role === "manager" || user.role === "admin" || user.role === "fulltimer");
         var esc = window.tsApp.escapeHtml;
 
-        if (_lastDocRole !== (user ? user.role : "")) {
-            _lastDocRole = user ? user.role : "";
-            _docSubTab = isTutor ? "siswa-tutor" : "dokumen";
-        }
-        if (!isTutor && _docSubTab === "siswa-tutor") _docSubTab = "dokumen";
-        if (_docSubTab === "evaluasi" || _docSubTab === "galeri" || _docSubTab === "modul") _docSubTab = isTutor ? "siswa-tutor" : "dokumen";
-        if (!canSppPdf && _docSubTab === "spp-pdf") _docSubTab = isTutor ? "siswa-tutor" : "dokumen";
+        if (_docSubTab !== "dokumen" && _docSubTab !== "pdf-lain") _docSubTab = "dokumen";
 
-        // Hitung daftar siswa yang diajar tutor (khusus akun Tutor)
-        var tutorStudents = [];
-        var tutorStudentSessionsMap = {};
-        if (isTutor) {
-            var mySchedules = (window.tsDB.get("schedules") || []).filter(function(sch) {
-                return window.tsDB.getSlotTutors(sch).indexOf(user.username) !== -1;
-            });
-            mySchedules.sort(function(a, b) {
-                var d = window.tsDB.DAYS_ORDER.indexOf(a.hari) - window.tsDB.DAYS_ORDER.indexOf(b.hari);
-                return d !== 0 ? d : (window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai));
-            });
-            mySchedules.forEach(function(sch) {
-                var sLabel = sch.hari + " " + sch.jamMulai + "–" + window.tsDB.getSlotEndTime(sch) + " (" + sch.ruangan + ")";
-                (sch.studentIds || []).forEach(function(sid) {
-                    if (!tutorStudentSessionsMap[sid]) tutorStudentSessionsMap[sid] = [];
-                    if (tutorStudentSessionsMap[sid].indexOf(sLabel) === -1) tutorStudentSessionsMap[sid].push(sLabel);
-                });
-            });
-            tutorStudents = (window.tsDB.get("students") || []).filter(function(st) {
-                return st.status === "Aktif" && Boolean(tutorStudentSessionsMap[st.id]);
-            });
-        }
-
-        var mods = window.tsDB.get("learningModules") || [];
         var docs = window.tsDB.get("documents") || [];
-        var syncedRaporCnt = (window.tsPdf && typeof window.tsPdf.getSyncedRaporCount === "function")
-            ? window.tsPdf.getSyncedRaporCount(user)
-            : 0;
+        var progs = window.tsDB.get("programs") || [];
+        var mkNow = window.tsApp.getMonthKey();
 
         var tabsHtml =
             '<div class="portal-subtabs">' +
-                (isTutor ? '<button type="button" class="portal-subtab-btn' + (_docSubTab === "siswa-tutor" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'siswa-tutor\')">👨‍🎓 Data Siswa <span class="portal-subtab-count">' + tutorStudents.length + '</span></button>' : '') +
                 '<button type="button" class="portal-subtab-btn' + (_docSubTab === "dokumen" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'dokumen\')">📂 SOP &amp; Dokumen (' + docs.length + ')</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_docSubTab === "rapor" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'rapor\')">📄 Rapor Siswa (' + syncedRaporCnt + ')</button>' +
                 '<button type="button" class="portal-subtab-btn' + (_docSubTab === "pdf-lain" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'pdf-lain\')">📚 Brosur &amp; PDF Jadwal</button>' +
-                (canSppPdf ? '<button type="button" class="portal-subtab-btn' + (_docSubTab === "spp-pdf" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'spp-pdf\')">💳 PDF Laporan SPP</button>' : '') +
             '</div>';
 
         var bodyHtml = "";
 
-        if (_docSubTab === "siswa-tutor" && isTutor) {
-            var allProgsTut = window.tsDB.get("programs") || [];
-            var progsMapTut = {};
-            allProgsTut.forEach(function(p) { progsMapTut[p.id] = p; });
-            var myPrivNotes = ((window.tsDB.get("tutorStudentNotes") || {})[user.username]) || {};
-
-            var tutSchedules = (window.tsDB.get("schedules") || []).filter(function(sch) {
-                return window.tsDB.getSlotTutors(sch).indexOf(user.username) !== -1;
-            }).sort(function(a, b) {
-                var d = window.tsDB.DAYS_ORDER.indexOf(a.hari) - window.tsDB.DAYS_ORDER.indexOf(b.hari);
-                return d !== 0 ? d : (window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai));
-            });
-
-            var taughtProgIds = {};
-            tutSchedules.forEach(function(s) { taughtProgIds[s.programId] = true; });
-            tutorStudents.forEach(function(st) { taughtProgIds[st.programId] = true; });
-            var tutProgsList = allProgsTut.filter(function(p) { return Boolean(taughtProgIds[p.id]); });
-
-            var tutProgOpts = '<option value="ALL"' + (_tutorSiswaProg === "ALL" ? " selected" : "") + '>⭐ Semua Program</option>' + tutProgsList.map(function(p) {
-                return '<option value="' + esc(p.id) + '"' + (_tutorSiswaProg === p.id ? " selected" : "") + '>' + esc(p.nama) + '</option>';
-            }).join("");
-
-            var tutSesiCandidates = tutSchedules.filter(function(s) {
-                return _tutorSiswaProg === "ALL" || s.programId === _tutorSiswaProg;
-            });
-            var tutSesiOpts = '<option value="ALL"' + (_tutorSiswaSesi === "ALL" ? " selected" : "") + '>🎯 Semua Sesi</option>' + tutSesiCandidates.map(function(s) {
-                return '<option value="' + esc(s.id) + '"' + (_tutorSiswaSesi === s.id ? " selected" : "") + '>' + esc(s.hari.slice(0, 3) + " " + s.jamMulai + " • " + window.tsDB.getScheduleLabel(s) + " (" + s.ruangan + ")") + '</option>';
-            }).join("");
-
-            var pickedTutSesi = _tutorSiswaSesi !== "ALL" ? tutSchedules.find(function(s) { return s.id === _tutorSiswaSesi; }) : null;
-
-            var filteredTutStudents = tutorStudents.filter(function(st) {
-                if (_tutorSiswaProg !== "ALL" && st.programId !== _tutorSiswaProg) return false;
-                if (pickedTutSesi) {
-                    var ids = Array.isArray(pickedTutSesi.studentIds) ? pickedTutSesi.studentIds : [];
-                    if (ids.indexOf(st.id) === -1) return false;
-                }
-                if (_tutorSiswaSearch) {
-                    var q = _tutorSiswaSearch.toLowerCase();
-                    if (String(st.nama || "").toLowerCase().indexOf(q) === -1 && String(st.ortuNama || "").toLowerCase().indexOf(q) === -1) return false;
-                }
-                return true;
-            });
-
-            var cardsHtml = filteredTutStudents.map(function(st) {
-                var pObj = progsMapTut[st.programId];
-                var sesiBadges = (tutorStudentSessionsMap[st.id] || []).map(function(lbl) {
-                    return '<span class="ts-badge ts-badge-brown" style="font-size:10.5px;">🗓️ ' + esc(lbl) + '</span>';
-                }).join(" ");
-                var hasMyNote = Boolean(myPrivNotes[st.id] && myPrivNotes[st.id].trim());
-
-                return '<div class="portal-class-card" style="gap:10px;">' +
-                    '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">' +
-                        '<div style="min-width:0;">' +
-                            '<h4 style="margin:0 0 3px; font-size:16px; color:var(--ts-brown-dark);">👨‍🎓 ' + esc(st.nama) + '</h4>' +
-                            '<div class="ts-text-muted" style="font-size:12px;">Orang Tua: <b style="color:var(--ts-brown);">' + esc(st.ortuNama || "-") + '</b></div>' +
-                        '</div>' +
-                        '<button type="button" class="ts-btn ' + (hasMyNote ? "ts-btn-gold" : "ts-btn-outline") + ' ts-btn-xs" style="flex-shrink:0;" onclick="window.tsManager.openTutorPrivateNoteModal(\'' + esc(st.id) + '\')" title="Catatan pribadi saya (hanya terlihat oleh saya)">' +
-                            (hasMyNote ? '📝 Catatan ✓' : '📝 Catatan') +
-                        '</button>' +
-                    '</div>' +
-                    '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
-                        '<span class="ts-badge ts-badge-orange">⭐ ' + esc(pObj ? pObj.nama : "-") + '</span>' +
-                        '<span class="ts-badge ts-badge-blue">🏷️ ' + esc(st.jenisKelas || "Reguler") + '</span>' +
-                    '</div>' +
-                    '<div>' +
-                        '<div style="font-size:11px; font-weight:800; color:var(--ts-muted); margin-bottom:4px;">Sesi Belajar:</div>' +
-                        '<div style="display:flex; flex-wrap:wrap; gap:5px;">' + (sesiBadges || '<span class="ts-text-muted">-</span>') + '</div>' +
-                    '</div>' +
-                    '<div style="background:#FFF7EA; border:1px solid #F9CEA0; border-radius:10px; padding:8px 10px; font-size:12px;">' +
-                        '<div style="font-weight:800; color:#9A4B00; font-size:11px; margin-bottom:2px;">📌 Catatan Khusus (Manager / Admin):</div>' +
-                        '<div style="color:var(--ts-text);">' + esc(st.catatanKhusus ? st.catatanKhusus : "Tidak ada catatan khusus.") + '</div>' +
-                    '</div>' +
-                '</div>';
-            }).join("");
-
-            bodyHtml =
-                '<div class="portal-toolbar">' +
-                    '<div class="portal-toolbar-filters">' +
-                        '<select class="ts-select" onchange="window.tsManager.setTutorSiswaFilter(this.value, null, null)">' + tutProgOpts + '</select>' +
-                        '<select class="ts-select" onchange="window.tsManager.setTutorSiswaFilter(null, this.value, null)">' + tutSesiOpts + '</select>' +
-                        '<input type="text" id="ts-tutsiswa-search-inp" class="ts-input" placeholder="🔍 Cari nama siswa / orang tua..." value="' + esc(_tutorSiswaSearch) + '" oninput="window.tsManager.onTutorSiswaSearchLive(this.value)">' +
-                    '</div>' +
-                    '<span class="ts-badge ts-badge-brown">👨‍🎓 Siswa yang Anda Ajar: ' + filteredTutStudents.length + '</span>' +
-                '</div>' +
-                (cardsHtml
-                    ? '<div class="portal-cards-grid">' + cardsHtml + '</div>'
-                    : '<div class="portal-empty-box">Tidak ada siswa pada filter program/sesi ini.</div>');
-        } else if (_docSubTab === "dokumen") {
+        if (_docSubTab === "dokumen") {
             var docRows = docs.map(function(d, idx) {
                 return '<tr><td>' + (idx + 1) + '</td><td><span class="ts-badge ts-badge-orange">' + esc(d.kategori) + '</span></td><td><strong>' + esc(d.judul) + '</strong><div class="ts-text-muted" style="font-size:11.5px;">' + esc(d.catatan || "-") + '</div></td><td>' + window.tsApp.formatTanggalIndo(d.updatedAt) + '</td><td><div style="display:flex; gap:6px;"><a href="' + esc(d.link) + '" target="_blank" rel="noopener" class="ts-btn ts-btn-primary ts-btn-xs">🔗 Buka</a>' + (canEditDoc ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsManager.deleteDokumen(\'' + esc(d.id) + '\')">🗑️</button>' : '') + '</div></td></tr>';
             }).join("");
-            bodyHtml = '<div class="portal-toolbar"><div><strong>📂 Document Center (Modul, Worksheet, SOP)</strong><div class="ts-text-muted" style="font-size:12px;">Dapat diakses oleh Manager, Admin, Full Timer, dan Tutor.</div></div>' + (canEditDoc ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormDokumen()">➕ Tambah Dokumen</button>' : '') + '</div><div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Kategori</th><th>Judul</th><th>Update</th><th>Aksi</th></tr></thead><tbody>' + (docRows || '<tr><td colspan="5" class="ts-text-center" style="padding:24px;">Belum ada dokumen.</td></tr>') + '</tbody></table></div>';
-        } else if (_docSubTab === "rapor") {
-            var curSig = user && user.signature ? '<span class="ts-badge ts-badge-green">✅ Tanda tangan tersimpan</span>' : '<span class="ts-badge ts-badge-orange">Belum ada tanda tangan</span>';
-            var sigBanner = '<div class="ts-card" style="margin-bottom:16px; padding:12px 16px; background:#FFFBF6; border:1.5px dashed var(--ts-orange); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">' +
-                '<div><strong style="color:var(--ts-brown); font-size:14px;">✍️ Tanda Tangan Digital Rapor</strong><div style="font-size:12px; color:var(--ts-muted);">Upload foto tanda tangan Anda (PNG transparan disarankan) agar otomatis tercetak di PDF Rapor siswa. ' + curSig + '</div></div>' +
-                '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openUploadSignatureModal()">📤 Upload Tanda Tangan</button>' +
-                '</div>';
-                
-            var raporContent = (window.tsPdf && typeof window.tsPdf.renderAutoRaporPanelHtml === "function")
-                ? window.tsPdf.renderAutoRaporPanelHtml(user)
-                : '<div class="portal-empty-box">Modul Rapor Otomatis belum termuat.</div>';
-                
-            bodyHtml = sigBanner + raporContent;
+            bodyHtml = '<div class="portal-toolbar"><div><strong>📂 SOP &amp; Dokumen</strong></div>' + (canEditDoc ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormDokumen()">➕ Tambah Dokumen</button>' : '') + '</div><div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Kategori</th><th>Judul</th><th>Update</th><th>Aksi</th></tr></thead><tbody>' + (docRows || '<tr><td colspan="5" class="ts-text-center" style="padding:24px;">Belum ada dokumen.</td></tr>') + '</tbody></table></div>';
         } else if (_docSubTab === "pdf-lain") {
-            var progs = window.tsDB.get("programs") || [];
-            var mkNow = window.tsApp.getMonthKey();
-            var canEditBrosur = user && (user.role === "manager" || user.role === "admin" || user.role === "fulltimer");
-
             var brosurCards =
                 '<div class="portal-class-card" style="border-color:var(--ts-orange); background:var(--ts-cream);">' +
                     '<span class="ts-badge ts-badge-orange" style="align-self:flex-start;">Pamflet</span>' +
@@ -1480,32 +1341,18 @@
                         (canEditBrosur ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsPdf.openEditJadwalPdfModal(document.getElementById(\'doc-pdf-jad-m\').value)">✏️ Edit</button>' : '') +
                     '</div>' +
                 '</div>' +
-                (!isTutor
-                    ? progs.map(function(p) {
-                        return '<div class="portal-class-card">' +
-                            '<span class="ts-badge ts-badge-brown" style="align-self:flex-start;">Program</span>' +
-                            '<h4 style="margin:0;">📄 ' + esc(p.nama) + '</h4>' +
-                            '<div class="ts-text-muted">' + esc(p.jenjang) + ' • ' + p.jumlahPertemuan + 'x/bln • Max ' + p.maxSiswaPerKelas + ' siswa</div>' +
-                            '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">' +
-                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" style="flex:1;" onclick="window.tsPdf.printBrosur(\'' + esc(p.id) + '\')">🖨️ Preview PDF</button>' +
-                                (canEditBrosur ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsPdf.openEditBrosurModal(\'' + esc(p.id) + '\')">✏️ Edit</button>' : '') +
-                            '</div>' +
-                        '</div>';
-                    }).join("")
-                    : '');
+                progs.map(function(p) {
+                    return '<div class="portal-class-card">' +
+                        '<span class="ts-badge ts-badge-brown" style="align-self:flex-start;">Program</span>' +
+                        '<h4 style="margin:0;">📄 ' + esc(p.nama) + '</h4>' +
+                        '<div class="ts-text-muted">' + esc(p.jenjang) + ' • ' + p.jumlahPertemuan + 'x/bln • Max ' + p.maxSiswaPerKelas + ' siswa</div>' +
+                        '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">' +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" style="flex:1;" onclick="window.tsPdf.printBrosur(\'' + esc(p.id) + '\')">🖨️ Preview PDF</button>' +
+                            (canEditBrosur ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsPdf.openEditBrosurModal(\'' + esc(p.id) + '\')">✏️ Edit</button>' : '') +
+                        '</div>' +
+                    '</div>';
+                }).join("");
             bodyHtml = '<div class="portal-cards-grid">' + brosurCards + '</div>';
-        } else if (_docSubTab === "spp-pdf" && canSppPdf) {
-            var students = window.tsDB.get("students") || [];
-            var stOpts = students.map(function(s) { return '<option value="' + esc(s.id) + '">' + esc(s.nama) + ' (' + esc(s.status) + ')</option>'; }).join("");
-            var mkSpp = window.tsApp.getMonthKey();
-            var isMgrDoc = user && user.role === "manager";
-            bodyHtml =
-                '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">' +
-                    '<div class="ts-card" style="border-color:var(--ts-orange);"><h3 style="margin:0 0 8px;">👤 Cetak PDF Riwayat SPP Per Anak</h3><p class="ts-text-muted">Memuat semua bulan lunas maupun belum bayar sejak siswa masuk.</p><div class="ts-form-group"><label class="ts-label">Pilih Siswa</label><select id="doc-pdf-spp-st" class="ts-select">' + stOpts + '</select></div><button type="button" class="ts-btn ts-btn-primary" onclick="window.tsPdf.printLaporanSppPerAnak(document.getElementById(\'doc-pdf-spp-st\').value)">🖨️ Cetak PDF Anak Ini</button></div>' +
-                    (isMgrDoc
-                        ? '<div class="ts-card"><h3 style="margin:0 0 8px;">📊 Cetak PDF Rekap SPP Bulanan</h3><p class="ts-text-muted">Rekap keseluruhan siswa aktif &amp; total pemasukan SPP pada bulan terpilih (Khusus Manager).</p><div class="ts-form-group"><label class="ts-label">Pilih Bulan</label><input type="month" id="doc-pdf-spp-m" class="ts-input" value="' + mkSpp + '"></div><button type="button" class="ts-btn ts-btn-brown" onclick="window.tsPdf.printLaporanSpp(document.getElementById(\'doc-pdf-spp-m\').value)">🖨️ Cetak Rekap Bulanan</button></div>'
-                        : '') +
-                '</div>';
         }
 
         container.innerHTML = tabsHtml + bodyHtml;
@@ -1595,7 +1442,11 @@
                         '</div>' +
                         '<div class="ts-form-group">' +
                             '<label class="ts-label">Tagihan SPP Belum Lunas (Gunakan: [Ortu], [Siswa], [Bimbel], [Program], [Periode], [TotalTagihan])</label>' +
-                            '<textarea id="cfg-wa-spp" class="ts-textarea" rows="5" required>' + esc(tpls.sppReminder) + '</textarea>' +
+                            '<textarea id="cfg-wa-spp" class="ts-textarea" rows="4" required>' + esc(tpls.sppReminder) + '</textarea>' +
+                        '</div>' +
+                        '<div class="ts-form-group">' +
+                            '<label class="ts-label">Pengiriman Rapor (Gunakan: [Ortu], [Siswa], [Bimbel], [Periode], [Kehadiran], [Perkembangan])</label>' +
+                            '<textarea id="cfg-wa-rapor" class="ts-textarea" rows="4" required>' + esc(tpls.rapor || "Halo [Ortu],\nBerikut lampiran *PDF Rapor* ananda *[Siswa]* periode *[Periode]*.\n\nKehadiran: [Kehadiran]\nPerkembangan: *[Perkembangan]*\n\nTerima kasih!") + '</textarea>' +
                         '</div>' +
                         '<div style="display:flex; justify-content:flex-end; margin-top:12px;">' +
                             '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Template WA</button>' +

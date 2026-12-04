@@ -15,38 +15,50 @@
 
     var MENU_CONFIG = {
         manager: [
-            { id: "dashboard",    label: "Dashboard",         icon: "🏠", bottom: true },
-            { id: "siswa-mutasi", label: "Akademik & Jadwal", icon: "👥", bottom: true },
-            { id: "spp-keuangan", label: "Keuangan & SPP",    icon: "💳", bottom: true },
-            { id: "dokumen-eval", label: "Dokumen & Rapor",   icon: "📂", bottom: true },
-            { id: "admin-ops",    label: "Tim & Evaluasi",    icon: "📋", bottom: false },
-            { id: "pengaturan",   label: "Pengaturan",        icon: "⚙️", bottom: false },
-            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: false },
-            { id: "my-files",     label: "My Files",          icon: "🗂️", bottom: false }
+            { id: "dashboard",     label: "Dashboard",            icon: "🏠", bottom: true },
+            { id: "sesiku",        label: "Sesiku",               icon: "📚", bottom: false },
+            { id: "siswa-mutasi",  label: "Akademik & Jadwal",    icon: "👥", bottom: true },
+            { id: "spp-keuangan",  label: "Keuangan & SPP",       icon: "💳", bottom: true },
+            { id: "brosur-sop",    label: "Brosur & SOP",         icon: "📂", bottom: true },
+            { id: "rapor-siswa",   label: "Rapor",                icon: "📄", bottom: true },
+            { id: "admin-ops",     label: "Tim & Evaluasi",       icon: "📋", bottom: false },
+            { id: "my-files",      label: "My Files",             icon: "🗂️", bottom: false },
+            { id: "bank-soal",     label: "Bank Soal",            icon: "📝", bottom: false },
+            { id: "pre-post-test", label: "Pre-Test & Post-Test", icon: "🎯", bottom: false },
+            { id: "pengaturan",    label: "Pengaturan",           icon: "⚙️", bottom: false }
         ],
         admin: [
-            { id: "dashboard",    label: "Dashboard",         icon: "🏠", bottom: true },
-            { id: "siswa-mutasi", label: "Akademik & Jadwal", icon: "👥", bottom: true },
-            { id: "spp-keuangan", label: "Keuangan & SPP",    icon: "💳", bottom: true },
-            { id: "dokumen-eval", label: "Dokumen & Rapor",   icon: "📂", bottom: true },
-            { id: "pengaturan",   label: "Pengaturan",        icon: "⚙️", bottom: false },
-            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: true },
-            { id: "my-files",     label: "My Files",          icon: "🗂️", bottom: false }
+            { id: "dashboard",     label: "Dashboard",            icon: "🏠", bottom: true },
+            { id: "sesiku",        label: "Sesiku",               icon: "📚", bottom: true },
+            { id: "siswa-mutasi",  label: "Akademik & Jadwal",    icon: "👥", bottom: true },
+            { id: "spp-keuangan",  label: "Keuangan & SPP",       icon: "💳", bottom: true },
+            { id: "brosur-sop",    label: "Brosur & SOP",         icon: "📂", bottom: true },
+            { id: "rapor-siswa",   label: "Rapor",                icon: "📄", bottom: true },
+            { id: "my-files",      label: "My Files",             icon: "🗂️", bottom: false },
+            { id: "bank-soal",     label: "Bank Soal",            icon: "📝", bottom: false },
+            { id: "pre-post-test", label: "Pre-Test & Post-Test", icon: "🎯", bottom: false },
+            { id: "pengaturan",    label: "Pengaturan",           icon: "⚙️", bottom: false }
         ],
         fulltimer: [
-            { id: "dashboard",    label: "Dashboard",         icon: "🏠", bottom: true },
-            { id: "siswa-mutasi", label: "Akademik & Jadwal", icon: "👥", bottom: true },
-            { id: "spp-keuangan", label: "Keuangan & SPP",    icon: "💳", bottom: true },
-            { id: "dokumen-eval", label: "Dokumen & Rapor",   icon: "📂", bottom: true },
-            { id: "pengaturan",   label: "Pengaturan",        icon: "⚙️", bottom: false },
-            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: true },
-            { id: "my-files",     label: "My Files",          icon: "🗂️", bottom: false }
+            { id: "dashboard",     label: "Dashboard",            icon: "🏠", bottom: true },
+            { id: "sesiku",        label: "Sesiku",               icon: "📚", bottom: true },
+            { id: "siswa-mutasi",  label: "Akademik & Jadwal",    icon: "👥", bottom: true },
+            { id: "spp-keuangan",  label: "Keuangan & SPP",       icon: "💳", bottom: true },
+            { id: "brosur-sop",    label: "Brosur & SOP",         icon: "📂", bottom: true },
+            { id: "rapor-siswa",   label: "Rapor",                icon: "📄", bottom: true },
+            { id: "my-files",      label: "My Files",             icon: "🗂️", bottom: false },
+            { id: "bank-soal",     label: "Bank Soal",            icon: "📝", bottom: false },
+            { id: "pre-post-test", label: "Pre-Test & Post-Test", icon: "🎯", bottom: false },
+            { id: "pengaturan",    label: "Pengaturan",           icon: "⚙️", bottom: false }
         ],
         tutor: [
-            { id: "dashboard",    label: "Dashboard",         icon: "🏠", bottom: true },
-            { id: "dokumen-eval", label: "Dokumen & Rapor",   icon: "📂", bottom: true },
-            { id: "sesiku",       label: "Sesiku",            icon: "📚", bottom: true },
-            { id: "my-files",     label: "My Files",          icon: "🗂️", bottom: false }
+            { id: "dashboard",     label: "Dashboard",            icon: "🏠", bottom: true },
+            { id: "sesiku",        label: "Sesiku",               icon: "📚", bottom: true },
+            { id: "brosur-sop",    label: "Brosur & SOP",         icon: "📂", bottom: true },
+            { id: "rapor-siswa",   label: "Rapor",                icon: "📄", bottom: true },
+            { id: "my-files",      label: "My Files",             icon: "🗂️", bottom: false },
+            { id: "bank-soal",     label: "Bank Soal",            icon: "📝", bottom: false },
+            { id: "pre-post-test", label: "Pre-Test & Post-Test", icon: "🎯", bottom: false }
         ]
     };
 
@@ -270,7 +282,31 @@
             }
 
             var allStudents = window.tsDB.get("students") || [];
+            var todayD = new Date();
+            var todayDay = todayD.getDate();
+            var todayMonthKey = todayD.getFullYear() + "-" + String(todayD.getMonth() + 1).padStart(2, "0");
             
+            // 0.5. Peringatan Cuti Akan Berakhir (Minggu ke-2 bulan terakhir cuti, Khusus Manager & Admin)
+            if (user && (user.role === "manager" || user.role === "admin")) {
+                allStudents.forEach(function(s) {
+                    if (s.status === "Cuti" && s.cutiEnd) {
+                        // Jika bulan saat ini = bulan akhir cuti (cutiEnd), dan sekarang berada di minggu ke-2 (tgl 8 s.d 14)
+                        if (s.cutiEnd === todayMonthKey && todayDay >= 8 && todayDay <= 14) {
+                            var nextMonthD = new Date(todayD.getFullYear(), todayD.getMonth() + 1, 1);
+                            var nextMonthStr = window.tsApp.formatTanggalIndo(nextMonthD.toISOString()).split(" ")[1] + " " + nextMonthD.getFullYear();
+                            alerts.push({
+                                type: "info",
+                                icon: "🏖️",
+                                title: "Cuti Akan Berakhir: " + s.nama,
+                                desc: "Masa cuti ananda akan berakhir bulan ini. Dijadwalkan aktif kembali bulan " + nextMonthStr + ". Hubungi orang tua untuk konfirmasi.",
+                                actionTab: "siswa-mutasi",
+                                customBtn: '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsApp.openWhatsApp(\'' + esc(s.ortuWa) + '\', \'Halo ' + esc(s.ortuNama) + ', kami dari Trika Sentia mengingatkan bahwa masa cuti ananda ' + esc(s.nama) + ' akan berakhir bulan ini. Apakah ananda akan aktif kembali mulai bulan depan?\')">💬 WA Ortu</button>'
+                            });
+                        }
+                    }
+                });
+            }
+
             // 1A. Siswa Alpha >= batas (default 5x) - dengan pengecekan sudah resolve atau belum
             var alphaRes = window.tsDB.get("alphaResolutions") || {};
             allStudents.forEach(function(s) {
@@ -1256,11 +1292,13 @@
                     "absensi-tutor": window.renderTabAbsensiTutor,
                     "admin-ops": window.renderTabAdminOps,
                     "spp-keuangan": window.renderTabSppKeuangan,
-                    "rapor-pdf": window.renderTabRaporPdf,
-                    "dokumen-eval": window.renderTabDokumenEval,
+                    "rapor-siswa": window.renderTabRaporPdf,
+                    "brosur-sop": window.renderTabBrosurSop,
                     "pengaturan": window.renderTabPengaturanManager,
                     "sesiku": window.renderTabSesiku,
-                    "my-files": window.renderTabMyFiles
+                    "my-files": window.renderTabMyFiles,
+                    "bank-soal": window.renderTabBankSoal,
+                    "pre-post-test": window.renderTabPrePostTest
                 };
                 var renderFn = dispatchMap[tabId];
                 if (typeof renderFn === "function") renderFn(container);
@@ -1304,7 +1342,10 @@
     document.addEventListener("DOMContentLoaded", function() {
         window.tsDB.init();
         if (window.tsApp.checkResetVerificationHash()) return;
-        if (window.tsAuth.isLoggedIn() && window.location.hash === "#portal") {
+        
+        var isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+        // Langsung arahkan ke portal tim jika buka dari PWA/Aplikasi dan sudah login sebelumnya
+        if (window.tsAuth.isLoggedIn() && (window.location.hash === "#portal" || isStandalone)) {
             window.tsApp.switchView("portal");
         } else {
             window.tsApp.switchView("public");
@@ -1319,38 +1360,49 @@
     // PWA & INSTALLATION HANDLER (SERVICE WORKER)
     // =====================================================================
     var deferredPrompt;
+    
+    // Fungsi baru untuk dipanggil dari tombol Navbar
+    window.tsApp.triggerPwaInstall = function() {
+        var isIos = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
+        if (isIos) {
+            window.tsApp.dialog("alert", "📲 Instal Aplikasi di iPhone/iPad", "Untuk menginstal aplikasi Trika Sentia di iOS:\n\n1. Ketuk ikon <b>Share (Bagikan)</b> di menu bawah browser Safari.\n2. Gulir ke bawah dan pilih <b>Add to Home Screen (Tambah ke Layar Utama)</b>.\n3. Ketuk <b>Add (Tambah)</b> di sudut kanan atas.", "");
+        } else if (deferredPrompt) {
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.then(function(choiceResult) {
+                if (choiceResult.outcome === 'accepted') {
+                    var btn = document.getElementById("btn-install-pwa-nav");
+                    if (btn) btn.style.display = 'none';
+                }
+                deferredPrompt = null;
+            });
+        } else {
+            window.tsApp.dialog("alert", "📲 Instal Aplikasi Android/Chrome", "Untuk menginstal aplikasi ini, silakan ketuk menu titik tiga di pojok kanan atas browser, lalu pilih <b>Tambahkan ke Layar Utama / Install App</b>.", "");
+        }
+    };
+
+    function checkAndShowNavbarInstallButton() {
+        var isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+        var btn = document.getElementById("btn-install-pwa-nav");
+        if (btn) {
+            // Jika sudah diinstal/dibuka dari app, sembunyikan. Jika di browser biasa, munculkan.
+            btn.style.display = isStandalone ? "none" : "inline-flex";
+        }
+    }
+
     window.addEventListener('beforeinstallprompt', function(e) {
         e.preventDefault();
         deferredPrompt = e;
-        showInstallPromotion();
+        checkAndShowNavbarInstallButton();
     });
 
-    function showInstallPromotion() {
-        if (document.getElementById("ts-pwa-install-btn")) return;
-        var btn = document.createElement("button");
-        btn.id = "ts-pwa-install-btn";
-        btn.className = "ts-btn ts-btn-primary";
-        btn.style.cssText = "position:fixed; bottom:24px; left:24px; z-index:9999; box-shadow:0 8px 24px rgba(0,0,0,0.3); border-radius:99px; font-size:14px; padding:12px 24px;";
-        btn.innerHTML = "📲 Instal App Trika Sentia";
-        btn.onclick = function() {
-            if (deferredPrompt) {
-                deferredPrompt.prompt();
-                deferredPrompt.userChoice.then(function(choiceResult) {
-                    if (choiceResult.outcome === 'accepted') {
-                        btn.style.display = 'none';
-                    }
-                    deferredPrompt = null;
-                });
-            }
-        };
-        document.body.appendChild(btn);
-    }
-
     window.addEventListener('appinstalled', function() {
-        var btn = document.getElementById("ts-pwa-install-btn");
+        var btn = document.getElementById("btn-install-pwa-nav");
         if (btn) btn.style.display = 'none';
         if (window.tsApp && window.tsApp.toast) window.tsApp.toast("Aplikasi berhasil diinstal!", "success");
     });
+
+    // Panggil saat pertama kali load untuk device iOS yang tidak memicu beforeinstallprompt
+    setTimeout(checkAndShowNavbarInstallButton, 1500);
 
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', function() {

@@ -322,10 +322,8 @@
 
         openRaporForMonth: function(monthKey) {
             if (monthKey) _raporMonth = monthKey;
-            if (window.tsManager && typeof window.tsManager.setDocSubTab === "function") {
-                window.tsManager.setDocSubTab("rapor");
-            }
-            window.tsApp.openPortalTab("dokumen-eval");
+            window.tsPdf.setSubTab("cetak");
+            window.tsApp.openPortalTab("rapor-siswa");
         },
 
         setAutoRaporFilter: function(monthVal, progVal, sesiVal, searchVal) {
@@ -655,8 +653,8 @@
                         '<div style="font-size:11.5px; color:var(--ts-text);">' + notePreview + '</div>' +
                     '</td>' +
                     '<td><div style="display:flex; gap:5px; flex-wrap:wrap;">' +
-                        '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsPdf.printRapor(\'' + esc(r.studentId) + '\', \'' + esc(mk) + '\')">🖨️ PDF / Catatan</button>' +
-                        '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsPdf.sendRaporWa(\'' + esc(r.studentId) + '\', \'' + esc(mk) + '\')">💬 WA</button>' +
+                        '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsPdf.printRapor(\'' + esc(r.studentId) + '\', \'' + esc(mk) + '\')">🖨️ Cetak Rapor</button>' +
+                        '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsPdf.sendRaporWa(\'' + esc(r.studentId) + '\', \'' + esc(mk) + '\')">💬 Kirim ke Orang Tua</button>' +
                     '</div></td>' +
                 '</tr>';
             }).join("");
@@ -865,27 +863,43 @@
         },
 
         sendRaporWa: function(studentId, monthKeyOpt) {
-            var mk = monthKeyOpt || ensureRaporMonth();
-            var r = buildLiveRapor(studentId, mk);
-            if (!r) return;
+            var self = this;
+            window.tsApp.dialog("confirm", "Kirim Rapor ke WhatsApp", "Sistem akan menampilkan PDF Rapor terlebih dahulu agar Anda bisa menyimpannya.\n\nSetelah WhatsApp terbuka, silakan *Lampirkan (Attach)* file PDF rapor tersebut secara manual ke dalam chat WhatsApp.\n\nLanjutkan?", "", function(ok) {
+                if (!ok) return;
+                
+                var mk = monthKeyOpt || ensureRaporMonth();
+                var r = buildLiveRapor(studentId, mk);
+                if (!r) return;
 
-            var kh = r.kehadiran;
-            var materiLines = r.mapelSummary.length > 0
-                ? r.mapelSummary.map(function(m) { return "  - *" + m.mapel + ":* " + m.materiList.join(", "); }).join("\n")
-                : "  - (Belum ada agenda presensi tercatat pada periode ini)";
+                // Catat sebagai terkirim
+                var sentStatus = window.tsDB.get("raporSentStatus") || {};
+                if (!sentStatus[mk]) sentStatus[mk] = {};
+                sentStatus[mk][studentId] = true;
+                window.tsDB.set("raporSentStatus", sentStatus);
+                rerender();
 
-            var msg =
-                "Halo " + r.ortuNama + ",\n" +
-                "Berikut ringkasan *Rapor Perkembangan & Agenda Belajar* ananda *" + r.studentName + "* (" + r.periode + "):\n\n" +
-                "• Program: *" + r.programName + "* (" + r.jenisKelas + ")\n" +
-                "• Kehadiran: *" + kh.H + " dari " + kh.total + " pertemuan* (H=" + kh.H + ", S=" + kh.S + ", I=" + kh.I + ", A=" + kh.A + " • " + kh.persenHadir + "%)\n" +
-                "• Perkembangan Belajar: *" + r.perkembangan + "*\n\n" +
-                "📚 *Materi yang Dipelajari:*\n" + materiLines + "\n\n" +
-                "📝 *Catatan Khusus Tutor:*\n" +
-                (r.catatanKhususTutor || "Ananda mengikuti kegiatan belajar dengan baik pada periode ini.") + "\n\n" +
-                "Terima kasih atas kerja sama dan kepercayaan Bapak/Ibu bersama *Trika Sentia Learning Centre*.";
+                var kh = r.kehadiran;
+                var kehadiranStr = kh.H + " dari " + kh.total + " pertemuan (" + kh.persenHadir + "%)";
+                
+                var cfg = window.tsDB.get("config") || {};
+                var bimbelName = cfg.brandName || "Trika Sentia Learning Centre";
+                var tpls = cfg.waTemplates || {};
+                var defaultRaporTpl = "Halo [Ortu],\nBerikut kami lampirkan *PDF Rapor Perkembangan & Agenda Belajar* ananda *[Siswa]* untuk periode *[Periode]*.\n\nKehadiran: [Kehadiran]\nPerkembangan: *[Perkembangan]*\n\nTerima kasih atas kerja sama dan kepercayaan Bapak/Ibu bersama *[Bimbel]*.";
+                
+                var msg = (tpls.rapor || defaultRaporTpl)
+                    .replace(/\[Ortu\]/g, r.ortuNama)
+                    .replace(/\[Bimbel\]/g, bimbelName)
+                    .replace(/\[Periode\]/g, r.periode)
+                    .replace(/\[Siswa\]/g, r.studentName)
+                    .replace(/\[Kehadiran\]/g, kehadiranStr)
+                    .replace(/\[Perkembangan\]/g, r.perkembangan);
 
-            window.tsApp.openWhatsApp(r.ortuWa, msg);
+                // Buka preview PDF dulu (biar user bisa download), lalu delay sedikit buka WA-nya
+                self.printRapor(studentId, mk);
+                setTimeout(function() {
+                    window.tsApp.openWhatsApp(r.ortuWa, msg);
+                }, 1500);
+            });
         },
 
         // === 2. EDIT & CETAK BROSUR (UMUM & PER PROGRAM) ===
@@ -1532,55 +1546,69 @@
     window.renderTabRaporPdf = function(container) {
         if (!container) return;
         var user = window.tsAuth.getUser();
-        var canSppPdf = window.tsAuth.canPrintSppReport();
         var esc = window.tsApp.escapeHtml;
 
-        if (!_selectedMonthJadwal) _selectedMonthJadwal = window.tsApp.getMonthKey();
-        if (!_selectedMonthSpp) _selectedMonthSpp = window.tsApp.getMonthKey();
-        if (!canSppPdf && _subTab === "spp") _subTab = "rapor";
+        if (_subTab !== "cetak" && _subTab !== "history") _subTab = "cetak";
 
         var tabsHtml =
             '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "rapor" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'rapor\')">📄 Rapor Otomatis Siswa</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "brosur" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'brosur\')">📚 Brosur Program (PDF)</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "jadwal" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'jadwal\')">📅 PDF Jadwal &amp; Absensi Bulanan</button>' +
-                (canSppPdf ? '<button type="button" class="portal-subtab-btn' + (_subTab === "spp" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'spp\')">💳 PDF Laporan SPP</button>' : '') +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "cetak" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'cetak\')">📄 Cetak Rapor</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "history" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'history\')">🕒 History Pengiriman Rapor</button>' +
             '</div>';
 
         var bodyHtml = "";
 
-        if (_subTab === "rapor") {
-            bodyHtml = window.tsPdf.renderAutoRaporPanelHtml(user);
-        } else if (_subTab === "brosur") {
-            var progs = window.tsDB.get("programs") || [];
-            var cards = '<div class="portal-class-card" style="border-color:var(--ts-orange); background:var(--ts-cream);"><span class="ts-badge ts-badge-orange" style="align-self:flex-start;">Pamflet Lengkap</span><h4 style="margin:0;">📚 Brosur Umum Semua Program</h4><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsPdf.printBrosur(\'ALL\')">🖨️ Generate PDF Umum</button></div>' +
-                progs.map(function(p) {
-                    return '<div class="portal-class-card"><span class="ts-badge ts-badge-brown" style="align-self:flex-start;">Brosur Program</span><h4 style="margin:0;">📄 ' + esc(p.nama) + '</h4><div class="ts-text-muted">' + esc(p.jenjang) + ' • ' + p.jumlahPertemuan + 'x/bln • ' + p.durasiMenit + ' mnt</div><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsPdf.printBrosur(\'' + esc(p.id) + '\')">🖨️ Generate PDF</button></div>';
-                }).join("");
-            bodyHtml = '<div class="portal-cards-grid">' + cards + '</div>';
-        } else if (_subTab === "jadwal") {
-            bodyHtml =
-                '<div class="ts-card" style="max-width:580px;"><h3 style="margin:0 0 8px;">📅 Paket PDF Awal Bulan (Jadwal Per Hari + Absensi)</h3><div class="ts-form-group"><label class="ts-label">Pilih Bulan</label><input type="month" id="pdf-jadwal-month" class="ts-input" value="' + esc(_selectedMonthJadwal) + '"></div><button type="button" class="ts-btn ts-btn-primary" onclick="window.tsPdf.printJadwalBulanan(document.getElementById(\'pdf-jadwal-month\').value)">🖨️ Generate PDF Jadwal &amp; Absensi</button></div>';
-        } else if (_subTab === "spp" && canSppPdf) {
-            var students = window.tsDB.get("students") || [];
-            var stOpts = students.map(function(s) {
-                return '<option value="' + esc(s.id) + '">' + esc(s.nama) + ' (' + esc(s.status) + ')</option>';
+        if (_subTab === "cetak") {
+            var sigBanner = '<div class="ts-card" style="margin-bottom:16px; padding:12px 16px; background:#FFFBF6; border:1.5px dashed var(--ts-orange); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">' +
+                '<div><strong style="color:var(--ts-brown); font-size:14px;">✍️ Tanda Tangan Digital Rapor</strong><div style="font-size:12px; color:var(--ts-muted);">Upload foto tanda tangan Anda agar otomatis tercetak di PDF Rapor siswa.</div></div>' +
+                '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager && window.tsManager.openUploadSignatureModal()">📤 Upload Tanda Tangan</button>' +
+                '</div>';
+            bodyHtml = sigBanner + window.tsPdf.renderAutoRaporPanelHtml(user);
+        } else if (_subTab === "history") {
+            var mk = ensureRaporMonth();
+            var allSch = window.tsDB.get("schedules") || [];
+            
+            // Dapatkan list kelas yang diajar oleh akun (atau semua kelas untuk admin/manager)
+            var mySch = allSch.filter(function(s) {
+                return user.role === "manager" || user.role === "admin" || window.tsDB.getSlotTutors(s).indexOf(user.username) !== -1;
+            }).sort(function(a, b) {
+                var d = window.tsDB.DAYS_ORDER.indexOf(a.hari) - window.tsDB.DAYS_ORDER.indexOf(b.hari);
+                return d !== 0 ? d : (window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai));
+            });
+
+            var sentStatus = window.tsDB.get("raporSentStatus") || {};
+            var sentThisMonth = sentStatus[mk] || {};
+            
+            var historyCards = mySch.map(function(s) {
+                var stds = window.tsDB.getSessionStudents(s);
+                var total = stds.length;
+                var sentCnt = 0;
+                stds.forEach(function(st) {
+                    if (sentThisMonth[st.id]) sentCnt++;
+                });
+                
+                var isAllSent = (total > 0 && sentCnt === total);
+                var bgClass = isAllSent ? "background:var(--ts-teal-soft); border-color:var(--ts-teal);" : "background:var(--ts-coral-soft); border-color:var(--ts-coral);";
+                var textClass = isAllSent ? "color:#0E5A45;" : "color:#B83227;";
+                
+                return '<button type="button" class="portal-class-card" style="text-align:left; ' + bgClass + '" onclick="window.tsPdf.setAutoRaporFilter(null, null, \'' + esc(s.id) + '\', null); window.tsPdf.setSubTab(\'cetak\')">' +
+                    '<div style="font-size:15px; font-weight:800; ' + textClass + '">' + esc(window.tsDB.getScheduleLabel(s)) + '</div>' +
+                    '<div style="font-size:12px; margin-top:4px; ' + textClass + '">🗓️ ' + esc(s.hari) + ' ' + esc(s.jamMulai) + ' • 🏠 ' + esc(s.ruangan) + '</div>' +
+                    '<div style="margin-top:8px; font-weight:bold; font-size:13px; ' + textClass + '">' +
+                        (isAllSent ? '✅ Semua Terkirim (' + sentCnt + '/' + total + ')' : '⚠️ Belum Semua Terkirim (' + sentCnt + '/' + total + ')') +
+                    '</div>' +
+                '</button>';
             }).join("");
 
-            bodyHtml =
-                '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">' +
-                    '<div class="ts-card" style="border-color:var(--ts-orange);">' +
-                        '<h3 style="margin:0 0 8px;">👤 Cetak PDF Riwayat SPP Per Anak</h3>' +
-                        '<p class="ts-text-muted">Mencetak seluruh riwayat SPP anak (lunas maupun belum bayar sejak bulan masuk), lengkap dengan diskon dan penerima.</p>' +
-                        '<div class="ts-form-group"><label class="ts-label">Pilih Nama Siswa</label><select id="pdf-spp-student-id" class="ts-select">' + stOpts + '</select></div>' +
-                        '<button type="button" class="ts-btn ts-btn-primary" onclick="window.tsPdf.printLaporanSppPerAnak(document.getElementById(\'pdf-spp-student-id\').value)">🖨️ Cetak PDF SPP Anak Ini</button>' +
+            bodyHtml = 
+                '<div class="portal-toolbar">' +
+                    '<div class="portal-toolbar-filters">' +
+                        '<input type="month" class="ts-input" value="' + esc(mk) + '" onchange="window.tsPdf.setAutoRaporFilter(this.value, null, null, null); window.tsPdf.setSubTab(\'history\')">' +
                     '</div>' +
-                    '<div class="ts-card">' +
-                        '<h3 style="margin:0 0 8px;">📊 Cetak PDF Rekap SPP Bulanan</h3>' +
-                        '<p class="ts-text-muted">Rekapitulasi pembayaran SPP seluruh siswa aktif dalam satu periode bulan.</p>' +
-                        '<div class="ts-form-group"><label class="ts-label">Pilih Bulan SPP</label><input type="month" id="pdf-spp-month" class="ts-input" value="' + esc(_selectedMonthSpp) + '"></div>' +
-                        '<button type="button" class="ts-btn ts-btn-brown" onclick="window.tsPdf.printLaporanSpp(document.getElementById(\'pdf-spp-month\').value)">🖨️ Generate PDF Rekap Bulanan</button>' +
-                    '</div>' +
+                    '<div><strong style="color:var(--ts-brown);">Status Pengiriman Rapor per Kelas</strong></div>' +
+                '</div>' +
+                '<div class="portal-cards-grid">' + 
+                    (historyCards || '<div class="portal-empty-box">Belum ada kelas yang Anda ajar.</div>') + 
                 '</div>';
         }
 
