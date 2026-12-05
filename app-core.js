@@ -208,8 +208,8 @@
         // Mesin Pengirim File Universal ke Google Drive (Via Google Apps Script)
         uploadToGDrive: async function(base64Data, mimeType, fileName, category) {
             var cfg = window.tsDB.get("config") || {};
-            var scriptUrl = (cfg.gdrive && cfg.gdrive.scriptUrl) ? cfg.gdrive.scriptUrl : "https://script.google.com/macros/s/AKfycbzeFA6XDKCaftfR7bEIQhJT2Lv0lxJwYkyGMAntgE-wRAvdK5rXN8b8TfC4PA0pE-rN/exec";
-            var folderId = (cfg.gdrive && cfg.gdrive.folderId) ? cfg.gdrive.folderId : "1qTWZHXIjjmKZtpt4cv1cRT_8g-kSQvQ9";
+            var scriptUrl = (cfg.gdrive && cfg.gdrive.scriptUrl) ? cfg.gdrive.scriptUrl : "https://script.google.com/macros/s/AKfycbw1jQAg2ZfuEjTh5OEH0LLZ4nNF9PhzWaJ0yV2C_tZs0-FlN4P2NPCKVrDF7ksJFBkj/exec";
+            var folderId = (cfg.gdrive && cfg.gdrive.folderId) ? cfg.gdrive.folderId : "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi";
             if (!scriptUrl) throw new Error("URL Google Apps Script belum dikonfigurasi.");
 
             var payload = { base64: base64Data, mimeType: mimeType, fileName: fileName, category: category, folderId: folderId };

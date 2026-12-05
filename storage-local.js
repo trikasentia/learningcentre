@@ -121,7 +121,7 @@
                     enabled: true,
                     folderId: "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
                     folderUrl: "https://drive.google.com/drive/folders/1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
-                    scriptUrl: "https://script.google.com/macros/s/AKfycbzeFA6XDKCaftfR7bEIQhJT2Lv0lxJwYkyGMAntgE-wRAvdK5rXN8b8TfC4PA0pE-rN/exec"
+                    scriptUrl: "https://script.google.com/macros/s/AKfycbw1jQAg2ZfuEjTh5OEH0LLZ4nNF9PhzWaJ0yV2C_tZs0-FlN4P2NPCKVrDF7ksJFBkj/exec"
                 },
                 cloudinary: {
                     enabled: true,
@@ -296,7 +296,7 @@
             enabled: true,
             folderId: "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
             folderUrl: "https://drive.google.com/drive/folders/1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
-            scriptUrl: "https://script.google.com/macros/s/AKfycbzeFA6XDKCaftfR7bEIQhJT2Lv0lxJwYkyGMAntgE-wRAvdK5rXN8b8TfC4PA0pE-rN/exec"
+            scriptUrl: "https://script.google.com/macros/s/AKfycbw1jQAg2ZfuEjTh5OEH0LLZ4nNF9PhzWaJ0yV2C_tZs0-FlN4P2NPCKVrDF7ksJFBkj/exec"
         };
         changed = true;
         if (!db.config.cloudinary) {

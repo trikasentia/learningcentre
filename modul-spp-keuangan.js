@@ -585,8 +585,13 @@
                             '</select>' +
                         '</div>' +
                         '<div id="f-mp-proof-wrap" class="ts-form-group full-span" style="display:none;">' +
-                            '<label class="ts-label">📤 Upload 1 File Bukti Transfer untuk Semua Bulan Terpilih *</label>' +
-                            '<input type="file" accept="image/*,application/pdf" class="ts-input" onchange="window.tsSpp.handleMultiMonthProof(this)">' +
+                            '<label class="ts-label">📤 Lampirkan Bukti Transfer (Pilih Kamera atau File) *</label>' +
+                            '<div style="display:flex; gap:8px; margin-bottom:8px;">' +
+                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="document.getElementById(\'f-mp-proof-cam\').click()">📸 Buka Kamera</button>' +
+                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="document.getElementById(\'f-mp-proof-file\').click()">📤 Upload File</button>' +
+                            '</div>' +
+                            '<input type="file" id="f-mp-proof-cam" accept="image/*" capture="environment" style="display:none;" onchange="window.tsSpp.handleMultiMonthProof(this)">' +
+                            '<input type="file" id="f-mp-proof-file" accept="image/*,application/pdf" style="display:none;" onchange="window.tsSpp.handleMultiMonthProof(this)">' +
                             '<div id="f-mp-proof-status" style="margin-top:5px; font-size:12px; font-weight:700; color:var(--ts-muted);">Belum ada file bukti transfer.</div>' +
                         '</div>' +
                         '<div class="ts-form-group full-span"><label class="ts-label">Catatan (Opsional)</label><input type="text" id="f-mp-note" class="ts-input" placeholder="Misal: Bayar rapel 2 bulan sekaligus"></div>' +
@@ -723,8 +728,13 @@
                             '</select>' +
                         '</div>' +
                         '<div id="f-spp-proof-wrap" class="ts-form-group full-span" style="display:' + (methodVal === "Transfer" ? "block" : "none") + ';">' +
-                            '<label class="ts-label">📤 Upload Bukti Transfer (Foto / PDF dari HP atau Laptop)</label>' +
-                            '<input type="file" accept="image/*,application/pdf" class="ts-input" onchange="window.tsSpp.handleModalProofChange(this)">' +
+                            '<label class="ts-label">📤 Lampirkan Bukti Transfer (Pilih Kamera atau File)</label>' +
+                            '<div style="display:flex; gap:8px; margin-bottom:8px;">' +
+                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="document.getElementById(\'f-spp-proof-cam\').click()">📸 Buka Kamera</button>' +
+                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="document.getElementById(\'f-spp-proof-file\').click()">📤 Upload File</button>' +
+                            '</div>' +
+                            '<input type="file" id="f-spp-proof-cam" accept="image/*" capture="environment" style="display:none;" onchange="window.tsSpp.handleModalProofChange(this)">' +
+                            '<input type="file" id="f-spp-proof-file" accept="image/*,application/pdf" style="display:none;" onchange="window.tsSpp.handleModalProofChange(this)">' +
                             '<div id="f-spp-proof-status" style="margin-top:6px; font-size:12px; color:var(--ts-teal); font-weight:700;">' +
                                 (_modalDraftProof.dataUrl ? '✅ Bukti tersimpan: ' + esc(_modalDraftProof.name || "bukti_transfer") : 'Belum ada file bukti transfer.') +
                             '</div>' +
@@ -2053,14 +2063,18 @@
 
             var proofCtrlHtml = "";
             if (fin.method === "Transfer") {
-                var inputId = "spp-proof-up-" + idx;
+                var inputIdFile = "spp-proof-up-file-" + idx;
+                var inputIdCam = "spp-proof-up-cam-" + idx;
                 proofCtrlHtml =
                     '<div style="display:flex; align-items:center; gap:4px; margin-top:5px; flex-wrap:wrap;">' +
-                        '<input type="file" id="' + inputId + '" accept="image/*,application/pdf" style="display:none;" onchange="window.tsSpp.uploadInlineProof(\'' + esc(s.id) + '\', this)">' +
+                        '<input type="file" id="' + inputIdFile + '" accept="image/*,application/pdf" style="display:none;" onchange="window.tsSpp.uploadInlineProof(\'' + esc(s.id) + '\', this)">' +
+                        '<input type="file" id="' + inputIdCam + '" accept="image/*" capture="environment" style="display:none;" onchange="window.tsSpp.uploadInlineProof(\'' + esc(s.id) + '\', this)">' +
                         (fin.proofFile
-                            ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSpp.viewPaymentProof(\'' + esc(s.id) + '\')" title="Lihat Bukti Transfer">🖼️ Bukti</button>' +
-                              '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'' + inputId + '\').click()" title="Ganti File Bukti">🔄</button>'
-                            : '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'' + inputId + '\').click()" title="Pilih foto atau PDF bukti transfer dari HP/Laptop">📤 Upload Bukti</button>') +
+                            ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSpp.viewPaymentProof(\'' + esc(s.id) + '\')" title="Lihat Bukti">🖼️ Bukti</button>' +
+                              '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'' + inputIdCam + '\').click()" title="Foto Ulang">📸</button>' +
+                              '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'' + inputIdFile + '\').click()" title="Ganti File">🔄</button>'
+                            : '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'' + inputIdCam + '\').click()" title="Foto Langsung">📸 Kamera</button>' +
+                              '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'' + inputIdFile + '\').click()" title="Upload File/PDF">📤 File</button>') +
                     '</div>';
             }
 
