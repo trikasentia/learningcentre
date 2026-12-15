@@ -33,7 +33,7 @@
         var modDlg = document.getElementById("modal-ts-dialog");
         if (modDlg && modDlg.style.display === "flex") return true;
         var activeEl = document.activeElement;
-        if (activeEl && /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName)) return true;
+        if (activeEl && (activeEl.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName))) return true;
         return false;
     }
 
@@ -131,7 +131,7 @@
                 // Jika ada struktur baru (program baru / sinkron tutor), dorong pembaruan ke Cloud
                 if (migrated) {
                     _lastLocalWriteTs = Date.now();
-                    ["config", "programs", "tutors", "users", "scheduleSwaps"].forEach(function(mk) {
+                    ["config", "programs", "tutors", "users", "scheduleSwaps", "rbPages", "rbContents", "rbTPs", "trikaStarsConfig", "trikaStarsLogs", "trikaStarsRedemptions", "notifications"].forEach(function(mk) {
                         _fbDb.ref(mk).set(cleanForFirebase(window.tsDB.get(mk))).catch(function() {});
                     });
                 }

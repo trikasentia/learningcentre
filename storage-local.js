@@ -67,6 +67,507 @@
         ];
     }
 
+    function buildDefaultRbPages() {
+        var out = [];
+        var usedSlugs = {};
+        var seq = 1;
+
+        function pushNode(title, level, kelas, mapel, slugSeed) {
+            var base = String(slugSeed || title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "page";
+            var slug = base;
+            var n = 2;
+            while (usedSlugs[slug]) { slug = base + "-" + (n++); }
+            usedSlugs[slug] = true;
+            out.push({
+                id: "rbp_" + (seq++),
+                slug: slug,
+                title: title,
+                level: level,
+                hidden: false,
+                kelas: kelas || "Umum",
+                mapel: mapel || "Umum"
+            });
+        }
+
+        function pushBabs(prefixSlug, kelas, mapel, babList, startLevel) {
+            (babList || []).forEach(function(bTitle, i) {
+                pushNode(bTitle, startLevel, kelas, mapel, prefixSlug + "-b" + (i + 1) + "-" + bTitle.slice(0, 24));
+            });
+        }
+
+        // 1. BERANDA BELAJAR
+        pushNode("Beranda Belajar", 0, "Umum", "Umum", "beranda-belajar");
+
+        // 2. CALISTUNG
+        pushNode("Calistung", 0, "SD Kelas 1", "B. Indonesia", "calistung");
+        pushBabs("calistung", "SD Kelas 1", "B. Indonesia", [
+            "Bab 1: Pengenalan Huruf & Suku Kata",
+            "Bab 2: Membaca Kata & Kalimat Sederhana",
+            "Bab 3: Menulis Rapi & Dikte Dasar",
+            "Bab 4: Mengenal Angka, Penjumlahan & Pengurangan"
+        ], 1);
+
+        // 3. BIMBEL SD (KELAS 3 SD - KELAS 6 SD)
+        pushNode("Bimbel SD", 0, "SD Kelas 3", "Umum", "bimbel-sd");
+        var sdData = [
+            {
+                label: "Kelas 3 SD", kelas: "SD Kelas 3", code: "sd3",
+                subjects: [
+                    { title: "IPAS", mapel: "IPAS (SD)", babs: [
+                        "Bab 1: Mari Kenali Hewan di Sekitar Kita",
+                        "Bab 2: Ayo, Mengenal Siklus pada Makhluk Hidup",
+                        "Bab 3: Hidup Bersama Alam",
+                        "Bab 4: Berkenalan dengan Energi",
+                        "Bab 5: Aku dan Lingkungan Sekitarku",
+                        "Bab 6: Aku Bagian dari Masyarakat",
+                        "Bab 7: Cerita dari Kampung Halaman",
+                        "Bab 8: Bentang Alam Indonesia"
+                    ]},
+                    { title: "Bahasa Indonesia", mapel: "B. Indonesia", babs: [
+                        "Bab 1: Ayo, Main!",
+                        "Bab 2: Kawan Seiring",
+                        "Bab 3: Pengobar Semangat",
+                        "Bab 4: Senyum di Sekitarku",
+                        "Bab 5: Bola-Bola Cokelat",
+                        "Bab 6: Tersesat",
+                        "Bab 7: Aku dan Si Merah",
+                        "Bab 8: Sahabat dari Seberang"
+                    ]},
+                    { title: "MTK", mapel: "MTK", babs: [
+                        "Bab 1: Bilangan Cacah sampai 1.000",
+                        "Bab 2: Kalimat Matematika",
+                        "Bab 3: Pengukuran Panjang dan Berat",
+                        "Bab 4: Unsur-Unsur Bangun Datar",
+                        "Bab 5: Penyajian Data dalam Tabel"
+                    ]},
+                    { title: "Bahasa Inggris", mapel: "B. Inggris", babs: [
+                        "Unit 1: Food and Drink (I Like Mi Aceh)",
+                        "Unit 2: Likes and Dislikes",
+                        "Unit 3: Meals of the Day (Breakfast, Lunch, Dinner)",
+                        "Unit 4: Hobbies and Activities",
+                        "Unit 5: Days of the Week",
+                        "Unit 6: Rooms at School",
+                        "Unit 7: Prepositions of Place",
+                        "Unit 8: Activities at School"
+                    ]},
+                    { title: "Science", mapel: "Science", babs: [
+                        "Chapter 1: Living Things & Life Processes",
+                        "Chapter 2: Plants & Their Parts",
+                        "Chapter 3: Materials & Mixtures",
+                        "Chapter 4: Forces & Magnets",
+                        "Chapter 5: Light & Shadows",
+                        "Chapter 6: Earth & Space"
+                    ]},
+                    { title: "Math", mapel: "Math", babs: [
+                        "Chapter 1: Numbers up to 1,000 & Place Value",
+                        "Chapter 2: Addition & Subtraction",
+                        "Chapter 3: Multiplication & Division",
+                        "Chapter 4: Introduction to Fractions",
+                        "Chapter 5: Length, Mass & Time",
+                        "Chapter 6: 2D/3D Shapes & Data Tables"
+                    ]}
+                ]
+            },
+            {
+                label: "Kelas 4 SD", kelas: "SD Kelas 4", code: "sd4",
+                subjects: [
+                    { title: "IPAS", mapel: "IPAS (SD)", babs: [
+                        "Bab 1: Tumbuhan, Sumber Kehidupan di Bumi",
+                        "Bab 2: Wujud Zat dan Perubahannya",
+                        "Bab 3: Gaya di Sekitar Kita",
+                        "Bab 4: Mengubah Bentuk Energi",
+                        "Bab 5: Cerita tentang Daerahku",
+                        "Bab 6: Indonesiaku Kaya Budaya",
+                        "Bab 7: Bagaimana Mendapatkan Semua Keperluan Kita?",
+                        "Bab 8: Membangun Masyarakat yang Beradab"
+                    ]},
+                    { title: "Bahasa Indonesia", mapel: "B. Indonesia", babs: [
+                        "Bab 1: Sudah Besar",
+                        "Bab 2: Di Bawah Atap",
+                        "Bab 3: Lihat Sekitar",
+                        "Bab 4: Meliuk dan Menerjang",
+                        "Bab 5: Bertukar atau Membayar",
+                        "Bab 6: Satu Titik",
+                        "Bab 7: Asal-Usul",
+                        "Bab 8: Sehatlah Ragaku"
+                    ]},
+                    { title: "MTK", mapel: "MTK", babs: [
+                        "Bab 1: Bilangan Cacah sampai 10.000",
+                        "Bab 2: Pecahan",
+                        "Bab 3: Pola Gambar dan Pola Bilangan",
+                        "Bab 4: Pengukuran Luas dan Volume",
+                        "Bab 5: Bangun Datar",
+                        "Bab 6: Piktogram dan Diagram Batang"
+                    ]},
+                    { title: "Bahasa Inggris", mapel: "B. Inggris", babs: [
+                        "Unit 1: What Are You Doing? (Present Continuous)",
+                        "Unit 2: Numbers 50–100",
+                        "Unit 3: Rooms in My House",
+                        "Unit 4: Daily Activities at Home",
+                        "Unit 5: Things in the Room & Prepositions",
+                        "Unit 6: Abilities (Can / Cannot)",
+                        "Unit 7: Telling Time (Be On Time!)",
+                        "Unit 8: Daily Routines & Frequency",
+                        "Unit 9: Vehicles & Transportation"
+                    ]},
+                    { title: "Science", mapel: "Science", babs: [
+                        "Chapter 1: Human Body & Skeletons",
+                        "Chapter 2: Habitats & Food Chains",
+                        "Chapter 3: States of Matter (Solids, Liquids & Gases)",
+                        "Chapter 4: Energy & Sound",
+                        "Chapter 5: Electricity & Simple Circuits",
+                        "Chapter 6: Earth, Volcanoes & Earthquakes"
+                    ]},
+                    { title: "Math", mapel: "Math", babs: [
+                        "Chapter 1: Numbers up to 10,000 & Negative Numbers",
+                        "Chapter 2: Factors, Multiples & Operations",
+                        "Chapter 3: Fractions & Decimals",
+                        "Chapter 4: Perimeter & Area",
+                        "Chapter 5: Angles, Symmetry & 2D/3D Shapes",
+                        "Chapter 6: Time, Coordinates & Data Handling"
+                    ]}
+                ]
+            },
+            {
+                label: "Kelas 5 SD", kelas: "SD Kelas 5", code: "sd5",
+                subjects: [
+                    { title: "IPAS", mapel: "IPAS (SD)", babs: [
+                        "Bab 1: Melihat karena Cahaya, Mendengar karena Bunyi",
+                        "Bab 2: Harmoni dalam Ekosistem",
+                        "Bab 3: Magnet, Listrik, dan Teknologi untuk Kehidupan",
+                        "Bab 4: Berkenalan dengan Bumi Kita",
+                        "Bab 5: Bagaimana Kita Hidup dan Bertumbuh",
+                        "Bab 6: Indonesiaku Kaya Raya",
+                        "Bab 7: Daerahku Kebanggaanku",
+                        "Bab 8: Bumiku Sayang, Bumiku Malang"
+                    ]},
+                    { title: "Bahasa Indonesia", mapel: "B. Indonesia", babs: [
+                        "Bab 1: Aku yang Unik",
+                        "Bab 2: Buku Jendela Dunia",
+                        "Bab 3: Ekspresi Diri Melalui Hobi",
+                        "Bab 4: Belajar Berwirausaha",
+                        "Bab 5: Menjadi Warga Dunia",
+                        "Bab 6: Cinta Indonesia",
+                        "Bab 7: Sayangi Bumi",
+                        "Bab 8: Bergerak Bersama"
+                    ]},
+                    { title: "MTK", mapel: "MTK", babs: [
+                        "Bab 1: Bilangan Cacah sampai 100.000",
+                        "Bab 2: KPK dan FPB",
+                        "Bab 3: Bilangan Pecahan",
+                        "Bab 4: Keliling Bangun Datar",
+                        "Bab 5: Luas Daerah Bangun Datar",
+                        "Bab 6: Sudut",
+                        "Bab 7: Ciri-Ciri Bangun Datar",
+                        "Bab 8: Data & Bilangan sampai 1.000.000"
+                    ]},
+                    { title: "Bahasa Inggris", mapel: "B. Inggris", babs: [
+                        "Unit 1: Taste of Food & Drinks",
+                        "Unit 2: Quantifiers (A Cone, A Bottle, A Bowl)",
+                        "Unit 3: Asking & Telling Prices",
+                        "Unit 4: Health Problems",
+                        "Unit 5: Clothes & Describing People",
+                        "Unit 6: Parts of the Body",
+                        "Unit 7: Comparative Adjectives",
+                        "Unit 8: Superlative Adjectives",
+                        "Unit 9: Dates, Months & Celebrations"
+                    ]},
+                    { title: "Science", mapel: "Science", babs: [
+                        "Chapter 1: Flowering Plants & Life Cycles",
+                        "Chapter 2: Human Digestive System & Adaptation",
+                        "Chapter 3: Solutions, Dissolving & Water Cycle",
+                        "Chapter 4: Forces, Gravity & Friction",
+                        "Chapter 5: Sound & Vibration",
+                        "Chapter 6: Earth's Orbit & The Solar System"
+                    ]},
+                    { title: "Math", mapel: "Math", babs: [
+                        "Chapter 1: Place Value, Powers of 10 & Operations",
+                        "Chapter 2: LCM, HCF & Prime Numbers",
+                        "Chapter 3: Fractions, Decimals & Percentages",
+                        "Chapter 4: Perimeter, Area & Volume",
+                        "Chapter 5: Angles, Triangles & Coordinates",
+                        "Chapter 6: Ratio, Proportion & Statistics"
+                    ]}
+                ]
+            },
+            {
+                label: "Kelas 6 SD", kelas: "SD Kelas 6", code: "sd6",
+                subjects: [
+                    { title: "IPAS", mapel: "IPAS (SD)", babs: [
+                        "Bab 1: Bagaimana Tubuh Kita Bergerak?",
+                        "Bab 2: Cerita tentang Indonesia Kita",
+                        "Bab 3: Pelesir Keliling Dunia",
+                        "Bab 4: Indonesia dan Masyarakat Dunia",
+                        "Bab 5: Menjelajahi Bumi dan Antariksa",
+                        "Bab 6: Energi di Bumi dan Penghematannya",
+                        "Bab 7: Bumi Kita Terancam Bahaya",
+                        "Bab 8: Proyek Akhir IPAS"
+                    ]},
+                    { title: "Bahasa Indonesia", mapel: "B. Indonesia", babs: [
+                        "Bab 1: Bangga Menjadi Anak Indonesia",
+                        "Bab 2: Musisi Indonesia di Pentas Dunia",
+                        "Bab 3: Taman Nasional dan Situs Warisan Dunia",
+                        "Bab 4: Jeda untuk Iklim",
+                        "Bab 5: Anak-Anak yang Mengubah Dunia",
+                        "Bab 6: Liburan Perpisahan Kelas",
+                        "Bab 7: Aku Bisa Berempati",
+                        "Bab 8: Aman di Dunia Maya"
+                    ]},
+                    { title: "MTK", mapel: "MTK", babs: [
+                        "Bab 1: Pecahan dan Desimal",
+                        "Bab 2: Rasio",
+                        "Bab 3: Kubus dan Balok",
+                        "Bab 4: Peluang"
+                    ]},
+                    { title: "Bahasa Inggris", mapel: "B. Inggris", babs: [
+                        "Unit 1: Simple Past Tense (Regular & Irregular)",
+                        "Unit 2: Past Activities & Holidays",
+                        "Unit 3: Was / Were & Feelings",
+                        "Unit 4: Telling Past Experiences",
+                        "Unit 5: Simple Future Tense (Will)",
+                        "Unit 6: Future Plans & Dreams"
+                    ]},
+                    { title: "Science", mapel: "Science", babs: [
+                        "Chapter 1: Human Circulatory & Respiratory Systems",
+                        "Chapter 2: Microorganisms, Food Webs & Disease",
+                        "Chapter 3: Reversible & Irreversible Changes",
+                        "Chapter 4: Light, Reflection & Refraction",
+                        "Chapter 5: Electrical Circuits & Conductors",
+                        "Chapter 6: Rocks, Soil & The Solar System"
+                    ]},
+                    { title: "Math", mapel: "Math", babs: [
+                        "Chapter 1: Integers & Order of Operations",
+                        "Chapter 2: Fractions, Decimals & Percentages",
+                        "Chapter 3: Ratio & Proportion",
+                        "Chapter 4: Geometry, Circles & 3D Solids",
+                        "Chapter 5: Algebra Basics & Coordinates",
+                        "Chapter 6: Probability & Data Statistics"
+                    ]}
+                ]
+            }
+        ];
+
+        sdData.forEach(function(kObj) {
+            pushNode(kObj.label, 1, kObj.kelas, "Umum", kObj.code);
+            kObj.subjects.forEach(function(sub) {
+                var subSlug = kObj.code + "-" + sub.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+                pushNode(sub.title, 2, kObj.kelas, sub.mapel, subSlug);
+                pushBabs(subSlug, kObj.kelas, sub.mapel, sub.babs, 3);
+            });
+        });
+
+        // 4. MIPA SMP (KELAS 7 - KELAS 9)
+        pushNode("MIPA SMP", 0, "SMP Kelas 7", "Umum", "mipa-smp");
+        var smpData = [
+            {
+                label: "Kelas 7", kelas: "SMP Kelas 7", code: "smp7",
+                subjects: [
+                    { title: "MTK", mapel: "MTK", babs: [
+                        "Bab 1: Bilangan Bulat",
+                        "Bab 2: Bilangan Rasional",
+                        "Bab 3: Rasio",
+                        "Bab 4: Bentuk Aljabar",
+                        "Bab 5: Kesebangunan",
+                        "Bab 6: Data dan Diagram"
+                    ]},
+                    { title: "IPA", mapel: "IPA (SMP)", babs: [
+                        "Bab 1: Hakikat Ilmu Sains dan Metode Ilmiah",
+                        "Bab 2: Zat dan Perubahannya",
+                        "Bab 3: Suhu, Kalor, dan Pemuaian",
+                        "Bab 4: Gerak dan Gaya",
+                        "Bab 5: Klasifikasi Makhluk Hidup",
+                        "Bab 6: Ekologi dan Keanekaragaman Hayati",
+                        "Bab 7: Bumi dan Tata Surya"
+                    ]},
+                    { title: "Bahasa Inggris", mapel: "B. Inggris", babs: [
+                        "Chapter 1: About Me (Introduction & Hobbies)",
+                        "Chapter 2: Culinary and Me",
+                        "Chapter 3: Home Sweet Home",
+                        "Chapter 4: My School Activities",
+                        "Chapter 5: This Is My School"
+                    ]},
+                    { title: "Math", mapel: "Math", babs: [
+                        "Chapter 1: Integers, Powers & Roots",
+                        "Chapter 2: Expressions, Formulae & Equations",
+                        "Chapter 3: Fractions, Decimals & Percentages",
+                        "Chapter 4: Ratio, Proportion & Rates",
+                        "Chapter 5: Lines, Angles & 2D/3D Geometry",
+                        "Chapter 6: Sequences, Functions & Statistics"
+                    ]},
+                    { title: "Science", mapel: "Science", babs: [
+                        "Chapter 1: Cells & Microorganisms",
+                        "Chapter 2: States of Matter & Particle Theory",
+                        "Chapter 3: Forces, Energy & Gravity",
+                        "Chapter 4: Grouping & Identifying Organisms",
+                        "Chapter 5: Materials, Acids & Alkalis",
+                        "Chapter 6: Earth Physics, Sound & Space"
+                    ]}
+                ]
+            },
+            {
+                label: "Kelas 8", kelas: "SMP Kelas 8", code: "smp8",
+                subjects: [
+                    { title: "MTK", mapel: "MTK", babs: [
+                        "Bab 1: Bilangan Berpangkat",
+                        "Bab 2: Teorema Pythagoras",
+                        "Bab 3: Persamaan dan Pertidaksamaan Linier Satu Variabel",
+                        "Bab 4: Relasi dan Fungsi",
+                        "Bab 5: Persamaan Garis Lurus",
+                        "Bab 6: Statistika"
+                    ]},
+                    { title: "IPA", mapel: "IPA (SMP)", babs: [
+                        "Bab 1: Pengenalan Sel",
+                        "Bab 2: Struktur dan Fungsi Tubuh Makhluk Hidup",
+                        "Bab 3: Usaha, Energi, dan Pesawat Sederhana",
+                        "Bab 4: Getaran, Gelombang, dan Cahaya",
+                        "Bab 5: Unsur, Senyawa, dan Campuran",
+                        "Bab 6: Struktur Bumi dan Perkembangannya"
+                    ]},
+                    { title: "Bahasa Inggris", mapel: "B. Inggris", babs: [
+                        "Chapter 1: Celebrating Independence Day (Recount)",
+                        "Chapter 2: Kindness Begins with Me (Narrative)",
+                        "Chapter 3: Love Our World (Environment)",
+                        "Chapter 4: No Littering (Past Continuous)",
+                        "Chapter 5: Embrace Yourself (Opinions & Comparisons)"
+                    ]},
+                    { title: "Math", mapel: "Math", babs: [
+                        "Chapter 1: Indices & Standard Form",
+                        "Chapter 2: Algebra, Equations & Inequalities",
+                        "Chapter 3: Pythagoras Theorem & Geometry",
+                        "Chapter 4: Linear Functions & Graphs",
+                        "Chapter 5: Area, Volume & Transformations",
+                        "Chapter 6: Statistics & Probability"
+                    ]},
+                    { title: "Science", mapel: "Science", babs: [
+                        "Chapter 1: Respiration & Human Health",
+                        "Chapter 2: Properties of Materials & Chemical Reactions",
+                        "Chapter 3: Forces, Pressure & Energy",
+                        "Chapter 4: Light, Waves & Sound",
+                        "Chapter 5: Ecosystems & Earth Cycles",
+                        "Chapter 6: Electricity & Magnetism"
+                    ]}
+                ]
+            },
+            {
+                label: "Kelas 9", kelas: "SMP Kelas 9", code: "smp9",
+                subjects: [
+                    { title: "MTK", mapel: "MTK", babs: [
+                        "Bab 1: Sistem Persamaan Linear Dua Variabel (SPLDV)",
+                        "Bab 2: Bangun Ruang",
+                        "Bab 3: Transformasi Geometri",
+                        "Bab 4: Peluang dan Pemilihan Sampel"
+                    ]},
+                    { title: "IPA", mapel: "IPA (SMP)", babs: [
+                        "Bab 1: Pertumbuhan dan Perkembangan",
+                        "Bab 2: Sistem Koordinasi, Reproduksi, dan Homeostasis",
+                        "Bab 3: Tekanan",
+                        "Bab 4: Listrik, Magnet, dan Energi Alternatif",
+                        "Bab 5: Reaksi-Reaksi Kimia dan Dinamikanya",
+                        "Bab 6: Pewarisan Sifat dan Bioteknologi",
+                        "Bab 7: Isu-Isu Lingkungan"
+                    ]},
+                    { title: "Bahasa Inggris", mapel: "B. Inggris", babs: [
+                        "Chapter 1: Exploring Fauna of Indonesia (Report)",
+                        "Chapter 2: Taking Trips (Recount)",
+                        "Chapter 3: Journey to Fantasy Worlds (Narrative)",
+                        "Chapter 4: Upcycling Used Materials (Procedure)",
+                        "Chapter 5: Digital Life"
+                    ]},
+                    { title: "Math", mapel: "Math", babs: [
+                        "Chapter 1: Simultaneous & Quadratic Equations",
+                        "Chapter 2: Surface Area & Volume of 3D Solids",
+                        "Chapter 3: Congruence, Similarity & Transformations",
+                        "Chapter 4: Trigonometry Basics",
+                        "Chapter 5: Sequences, Graphs & Functions",
+                        "Chapter 6: Probability & Data Analysis"
+                    ]},
+                    { title: "Science", mapel: "Science", babs: [
+                        "Chapter 1: Photosynthesis, Carbon Cycle & Genetics",
+                        "Chapter 2: Atomic Structure, Bonding & Reactions",
+                        "Chapter 3: Density, Pressure & Thermal Energy",
+                        "Chapter 4: Electricity, Resistance & Circuits",
+                        "Chapter 5: Sound Waves & Interference",
+                        "Chapter 6: Tectonics & Space Exploration"
+                    ]}
+                ]
+            }
+        ];
+
+        smpData.forEach(function(kObj) {
+            pushNode(kObj.label, 1, kObj.kelas, "Umum", kObj.code);
+            kObj.subjects.forEach(function(sub) {
+                var subSlug = kObj.code + "-" + sub.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+                pushNode(sub.title, 2, kObj.kelas, sub.mapel, subSlug);
+                pushBabs(subSlug, kObj.kelas, sub.mapel, sub.babs, 3);
+            });
+        });
+
+        // 5. ENGLISH CLASS
+        pushNode("English Class", 0, "Umum", "B. Inggris", "english-class");
+        pushBabs("english-class", "Umum", "B. Inggris", [
+            "Bab 1: Vocabulary & Daily Expressions",
+            "Bab 2: Basic Grammar & Tenses",
+            "Bab 3: Reading Comprehension",
+            "Bab 4: Speaking & Conversation Practice",
+            "Bab 5: Writing Sentences & Paragraphs"
+        ], 1);
+
+        // 6. FOKUS TKA (SD & SMP)
+        pushNode("Fokus TKA", 0, "Umum", "Umum", "fokus-tka");
+        pushNode("SD", 1, "SD Kelas 6", "Umum", "fokus-tka-sd");
+        pushBabs("tka-sd", "SD Kelas 6", "MTK", [
+            "Bab 1: Literasi Membaca & Pemahaman Teks",
+            "Bab 2: Numerasi Bilangan & Operasi Hitung",
+            "Bab 3: Geometri, Pengukuran & Data",
+            "Bab 4: Penalaran Sains & Pemecahan Masalah",
+            "Bab 5: Tryout & Pembahasan TKA SD"
+        ], 2);
+
+        pushNode("SMP", 1, "SMP Kelas 9", "Umum", "fokus-tka-smp");
+        pushBabs("tka-smp", "SMP Kelas 9", "MTK", [
+            "Bab 1: Literasi & Analisis Teks Kompleks",
+            "Bab 2: Numerasi Aljabar & Fungsi",
+            "Bab 3: Geometri, Pythagoras & Statistika",
+            "Bab 4: Penalaran IPA Terpadu (Fisika, Kimia, Biologi)",
+            "Bab 5: Tryout & Pembahasan TKA SMP"
+        ], 2);
+
+        return out;
+    }
+
+    function buildDefaultTrikaStarsConfig() {
+        return {
+            rewards: [
+                { id: "rew_150",  stars: 150,  title: "Voucher Jajan / Minuman Rp15.000",     nominal: 15000,  icon: "🧋" },
+                { id: "rew_300",  stars: 300,  title: "Voucher Makanan / Pulsa Rp30.000",     nominal: 30000,  icon: "🍱" },
+                { id: "rew_500",  stars: 500,  title: "Voucher Belanja / E-Wallet Rp50.000",  nominal: 50000,  icon: "💳" },
+                { id: "rew_800",  stars: 800,  title: "Voucher Belanja / Perlengkapan Rp80.000", nominal: 80000, icon: "🛍️" },
+                { id: "rew_1200", stars: 1200, title: "Special Reward Rp120.000",             nominal: 120000, icon: "🎁" },
+                { id: "rew_1500", stars: 1500, title: "Special Gift Rp150.000",               nominal: 150000, icon: "🏆" }
+            ],
+            activities: [
+                // A. Kehadiran & Kedisiplinan
+                { id: "act_on_time",   kategori: "A. Kehadiran & Kedisiplinan",  label: "Hadir tepat waktu",                             points: 2,  maxPerMonth: 0,  note: "Setiap hari kerja terjadwal" },
+                { id: "act_early_10",  kategori: "A. Kehadiran & Kedisiplinan",  label: "Hadir 10 menit lebih awal",                     points: 1,  maxPerMonth: 10, note: "Bonus tambahan, maks 10x/bulan" },
+                { id: "act_no_late_w", kategori: "A. Kehadiran & Kedisiplinan",  label: "Tidak pernah terlambat selama 1 minggu",        points: 3,  maxPerMonth: 5,  note: "Setiap minggu memenuhi syarat" },
+                { id: "act_full_m",    kategori: "A. Kehadiran & Kedisiplinan",  label: "Kehadiran penuh selama 1 bulan sesuai jadwal",  points: 10, maxPerMonth: 1,  note: "Bonus bulanan" },
+                { id: "act_presensi",  kategori: "A. Kehadiran & Kedisiplinan",  label: "Mengisi presensi mengajar",                     points: 1,  maxPerMonth: 0,  note: "Setiap hari mengajar" },
+                // B. Kebersihan & Tanggung Jawab
+                { id: "act_clean",     kategori: "B. Kebersihan & Tanggung Jawab", label: "Membantu membersihkan area bersama tanpa diminta", points: 3, maxPerMonth: 4, note: "Maks 4x/bulan (di luar tugas rutin)" },
+                // C. Kualitas Pembelajaran
+                { id: "act_report",    kategori: "C. Kualitas Pembelajaran",     label: "Memberikan laporan perkembangan siswa",         points: 3,  maxPerMonth: 4,  note: "Maks 4 laporan/bulan" },
+                // D. Kerja Sama & Pengembangan Diri
+                { id: "act_sub_cls",   kategori: "D. Kerja Sama & Pengembangan Diri", label: "Menggantikan kelas dengan persetujuan & koordinasi", points: 3, maxPerMonth: 0, note: "Per kelas yang digantikan" },
+                { id: "act_training",  kategori: "D. Kerja Sama & Pengembangan Diri", label: "Mengikuti pelatihan pengembangan diri",    points: 5,  maxPerMonth: 2,  note: "Maks 2 kegiatan/bulan" },
+                // E. Pengurangan (-)
+                { id: "pen_late",      kategori: "E. Pengurangan Stars",         label: "Terlambat",                                     points: -3, maxPerMonth: 0,  note: "Per kejadian (kecuali darurat)" },
+                { id: "pen_late_abs",  kategori: "E. Pengurangan Stars",         label: "Terlambat mengisi presensi mengajar murid",     points: -1, maxPerMonth: 0,  note: "Per kejadian" },
+                { id: "pen_admin",     kategori: "E. Pengurangan Stars",         label: "Tidak menyelesaikan tugas administrasi tanpa alasan", points: -3, maxPerMonth: 0, note: "Per tugas" },
+                { id: "pen_clean_cmp", kategori: "E. Pengurangan Stars",         label: "Komplain valid terkait kebersihan kelas",       points: -3, maxPerMonth: 0,  note: "Setelah verifikasi & klarifikasi" }
+            ]
+        };
+    }
+
     function buildSeedData() {
         var today = new Date();
         var yyyy = today.getFullYear();
@@ -207,6 +708,13 @@
             bankSoal: {},
             bankPrePost: {},
             prePostResults: [],
+            rbPages: buildDefaultRbPages(),
+            rbContents: {},
+            rbTPs: {},
+            trikaStarsConfig: buildDefaultTrikaStarsConfig(),
+            trikaStarsLogs: [],
+            trikaStarsRedemptions: [],
+            notifications: [],
             documents: [
                 { id: "doc_001", kategori: "SOP", judul: "SOP Penerimaan Siswa & Waiting List Trika Sentia", link: "https://drive.google.com/", catatan: "Panduan standar admin saat kuota kelas sudah penuh.", updatedAt: yyyy + "-" + mm + "-01" },
                 { id: "doc_002", kategori: "Modul", judul: "Modul Calistung Jilid 1 (Pengenalan Huruf & Suku Kata)", link: "https://drive.google.com/", catatan: "Digunakan untuk pertemuan 1 sampai 12.", updatedAt: yyyy + "-" + mm + "-01" }
@@ -437,6 +945,20 @@
         if (!db.bankSoal || typeof db.bankSoal !== "object") { db.bankSoal = {}; changed = true; }
         if (!db.bankPrePost || typeof db.bankPrePost !== "object") { db.bankPrePost = {}; changed = true; }
         if (!Array.isArray(db.prePostResults)) { db.prePostResults = []; changed = true; }
+        var isOldDefaultRbPages = Array.isArray(db.rbPages) && db.rbPages.length === 10 && db.rbPages.some(function(p) { return p && p.id === "rbp_sd_b1_s1"; });
+        if (!Array.isArray(db.rbPages) || db.rbPages.length === 0 || isOldDefaultRbPages) {
+            db.rbPages = buildDefaultRbPages();
+            changed = true;
+        }
+        if (!db.rbContents || typeof db.rbContents !== "object") { db.rbContents = {}; changed = true; }
+        if (!db.rbTPs || typeof db.rbTPs !== "object") { db.rbTPs = {}; changed = true; }
+        if (!db.trikaStarsConfig || typeof db.trikaStarsConfig !== "object" || !Array.isArray(db.trikaStarsConfig.rewards)) {
+            db.trikaStarsConfig = buildDefaultTrikaStarsConfig();
+            changed = true;
+        }
+        if (!Array.isArray(db.trikaStarsLogs)) { db.trikaStarsLogs = []; changed = true; }
+        if (!Array.isArray(db.trikaStarsRedemptions)) { db.trikaStarsRedemptions = []; changed = true; }
+        if (!Array.isArray(db.notifications)) { db.notifications = []; changed = true; }
         if (!db.receiptCounters || typeof db.receiptCounters !== "object") { db.receiptCounters = {}; changed = true; }
         Object.keys(db.users || {}).forEach(function(k) {
             var u = db.users[k];
@@ -523,6 +1045,8 @@
             saveAll();
             return _cache;
         },
+        buildDefaultRbPages: buildDefaultRbPages,
+        buildDefaultTrikaStarsConfig: buildDefaultTrikaStarsConfig,
 
         timeToMinutes: timeToMinutes,
         minutesToTime: minutesToTime,

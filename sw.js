@@ -2,7 +2,7 @@
    TRIKA SENTIA — SERVICE WORKER (PWA & FIREBASE PUSH NOTIFICATIONS)
    ========================================================================= */
 
-var CACHE_NAME = "trika-sentia-v2";
+var CACHE_NAME = "trika-sentia-v5";
 var CORE_ASSETS = [
     "./",
     "./index.html",
@@ -10,6 +10,7 @@ var CORE_ASSETS = [
     "./style-public.css",
     "./style-portal.css",
     "./storage-local.js",
+    "./firebase-adapter.js",
     "./auth-network.js",
     "./app-core.js",
     "./public-site.js",
@@ -19,6 +20,17 @@ var CORE_ASSETS = [
     "./modul-spp-keuangan.js",
     "./modul-manager-eval.js",
     "./modul-pdf-rapor.js",
+    "./modul-import-engine.js",
+    "./modul-sesiku.js",
+    "./modul-my-files.js",
+    "./modul-simulasi-bisnis.js",
+    "./modul-bank-soal.js",
+    "./modul-printer-ljk.js",
+    "./modul-rb-blocks.js",
+    "./modul-ruang-belajar.js",
+    "./modul-trika-stars.js",
+    "./modul-notifikasi.js",
+    "./modul-menu-info.js",
     "./manifest.json",
     "./logo-trika.png",
     "./icon-192.png",
@@ -97,4 +109,17 @@ messaging.onBackgroundMessage(function(payload) {
 self.addEventListener('notificationclick', function(event) {
   event.notification.close();
   event.waitUntil(clients.openWindow('/')); // Akan membuka halaman utama
+});
+
+self.addEventListener("notificationclick", function(event) {
+    event.notification.close();
+    event.waitUntil(
+        clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(clientList) {
+            for (var i = 0; i < clientList.length; i++) {
+                var c = clientList[i];
+                if ("focus" in c) return c.focus();
+            }
+            if (clients.openWindow) return clients.openWindow("./");
+        })
+    );
 });

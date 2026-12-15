@@ -22,8 +22,9 @@
             { id: "brosur-sop",    label: "Dokumen",        icon: "📂", bottom: true },
             { id: "rapor-siswa",   label: "Rapor",          icon: "📄", bottom: true },
             { id: "admin-ops",     label: "Tim",            icon: "📋", bottom: false },
+            { id: "trika-stars",   label: "Trika Stars",    icon: "⭐", bottom: false },
             { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
-            { id: "bank-soal",     label: "Bank Soal",      icon: "📝", bottom: false },
+            { id: "bank-soal",     label: "Ruang Belajar",  icon: "📖", bottom: false },
             { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false },
             { id: "pengaturan",    label: "Pengaturan",     icon: "⚙️", bottom: false }
         ],
@@ -34,8 +35,9 @@
             { id: "spp-keuangan",  label: "Keuangan",       icon: "💳", bottom: true },
             { id: "brosur-sop",    label: "Dokumen",        icon: "📂", bottom: true },
             { id: "rapor-siswa",   label: "Rapor",          icon: "📄", bottom: true },
+            { id: "trika-stars",   label: "Trika Stars",    icon: "⭐", bottom: false },
             { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
-            { id: "bank-soal",     label: "Bank Soal",      icon: "📝", bottom: false },
+            { id: "bank-soal",     label: "Ruang Belajar",  icon: "📖", bottom: false },
             { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false },
             { id: "pengaturan",    label: "Pengaturan",     icon: "⚙️", bottom: false }
         ],
@@ -46,8 +48,9 @@
             { id: "spp-keuangan",  label: "Keuangan",       icon: "💳", bottom: true },
             { id: "brosur-sop",    label: "Dokumen",        icon: "📂", bottom: true },
             { id: "rapor-siswa",   label: "Rapor",          icon: "📄", bottom: true },
+            { id: "trika-stars",   label: "Trika Stars",    icon: "⭐", bottom: false },
             { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
-            { id: "bank-soal",     label: "Bank Soal",      icon: "📝", bottom: false },
+            { id: "bank-soal",     label: "Ruang Belajar",  icon: "📖", bottom: false },
             { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false },
             { id: "pengaturan",    label: "Pengaturan",     icon: "⚙️", bottom: false }
         ],
@@ -56,8 +59,9 @@
             { id: "sesiku",        label: "Sesiku",         icon: "📚", bottom: true },
             { id: "brosur-sop",    label: "Dokumen",        icon: "📂", bottom: true },
             { id: "rapor-siswa",   label: "Rapor",          icon: "📄", bottom: true },
+            { id: "trika-stars",   label: "Trika Stars",    icon: "⭐", bottom: false },
             { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
-            { id: "bank-soal",     label: "Bank Soal",      icon: "📝", bottom: false },
+            { id: "bank-soal",     label: "Ruang Belajar",  icon: "📖", bottom: false },
             { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false }
         ]
     };
@@ -1006,6 +1010,10 @@
                 this.renderPortalShell();
             } else {
                 _activeView = "public";
+                document.body.classList.remove("rb-fullscreen-workspace");
+                if (window.tsRuangBelajar && typeof window.tsRuangBelajar.cleanupWorkspace === "function") {
+                    window.tsRuangBelajar.cleanupWorkspace();
+                }
                 vPor.style.display = "none";
                 vPub.style.display = "block";
                 if (typeof window.renderPublicSite === "function") window.renderPublicSite();
@@ -1558,6 +1566,12 @@
             var container = document.getElementById("portal-main-content");
             if (!container) return;
 
+            var isRuangBelajar = (tabId === "bank-soal");
+            document.body.classList.toggle("rb-fullscreen-workspace", isRuangBelajar);
+            if (!isRuangBelajar && window.tsRuangBelajar && typeof window.tsRuangBelajar.cleanupWorkspace === "function") {
+                window.tsRuangBelajar.cleanupWorkspace();
+            }
+
             if (tabId === "dashboard") {
                 this.renderUnifiedDashboard(container);
             } else {
@@ -1571,7 +1585,8 @@
                     "pengaturan": window.renderTabPengaturanManager,
                     "sesiku": window.renderTabSesiku,
                     "my-files": window.renderTabMyFiles,
-                    "bank-soal": window.renderTabBankSoal,
+                    "trika-stars": window.renderTabTrikaStars,
+                    "bank-soal": window.renderTabRuangBelajar || window.renderTabBankSoal,
                     "pre-post-test": window.renderTabPrePostTest
                 };
                 var renderFn = dispatchMap[tabId];
