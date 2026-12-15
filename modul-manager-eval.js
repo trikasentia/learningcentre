@@ -261,7 +261,7 @@
                         '<div class="ts-form-group"><label class="ts-label">Nama Program *</label><input type="text" id="f-pr-nama" class="ts-input" value="' + esc(p ? p.nama : "") + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Jenjang *</label><input type="text" id="f-pr-jenjang" class="ts-input" value="' + esc(p ? p.jenjang : "") + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Jenis Kelas *</label><input type="text" id="f-pr-jenis" class="ts-input" value="' + esc(p ? p.jenisKelas : "Reguler") + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Warna</label><select id="f-pr-warna" class="ts-select"><option value="coral"' + (p && p.warnaTag === "coral" ? " selected" : "") + '>Coral</option><option value="orange"' + (!p || p.warnaTag === "orange" ? " selected" : "") + '>Oranye</option><option value="teal"' + (p && p.warnaTag === "teal" ? " selected" : "") + '>Hijau Sage</option><option value="brown"' + (p && p.warnaTag === "brown" ? " selected" : "") + '>Cokelat</option></select></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Warna</label><select id="f-pr-warna" class="ts-select"><option value="coral"' + (p && p.warnaTag === "coral" ? " selected" : "") + '>Coral</option><option value="orange"' + (!p || p.warnaTag === "orange" ? " selected" : "") + '>Oranye</option><option value="teal"' + (p && p.warnaTag === "teal" ? " selected" : "") + '>Hijau Sage</option><option value="brown"' + (p && p.warnaTag === "brown" ? " selected" : "") + '>Cokelat</option><option value="blue"' + (p && p.warnaTag === "blue" ? " selected" : "") + '>Biru (SMA)</option><option value="purple"' + (p && p.warnaTag === "purple" ? " selected" : "") + '>Ungu (TKA SD)</option><option value="indigo"' + (p && p.warnaTag === "indigo" ? " selected" : "") + '>Indigo (TKA SMP)</option></select></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Pertemuan / Bln *</label><input type="number" id="f-pr-pert" class="ts-input" min="1" value="' + (p ? p.jumlahPertemuan : 12) + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Durasi (Menit) *</label><input type="number" id="f-pr-dur" class="ts-input" min="30" value="' + (p ? p.durasiMenit : 90) + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Biaya / Sesi (Rp) *</label><input type="number" id="f-pr-bpert" class="ts-input" min="0" value="' + (p ? p.biayaPerPertemuan : 20000) + '" required></div>' +
@@ -414,8 +414,8 @@
                 '<form onsubmit="window.tsManager.saveAkunStaf(event, \'' + esc(existingUserKey || '') + '\')">' +
                     '<div class="portal-form-grid">' +
                         '<div class="ts-form-group"><label class="ts-label">Nama Lengkap *</label><input type="text" id="f-usr-nama" class="ts-input" value="' + esc(u ? u.nama : '') + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Peran (Role) *</label><select id="f-usr-role" class="ts-select"><option value="fulltimer"' + (u && u.role === "fulltimer" ? " selected" : "") + '>Full Timer (Tanpa Cetak SPP)</option><option value="admin"' + (u && u.role === "admin" ? " selected" : "") + '>Admin</option><option value="tutor"' + (u && u.role === "tutor" ? " selected" : "") + '>Tutor</option><option value="manager"' + (u && u.role === "manager" ? " selected" : "") + '>Manager</option></select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Username *</label><input type="text" id="f-usr-user" class="ts-input" value="' + esc(u ? u.username : '') + '" required ' + (u ? 'readonly style="background:#f5f0ea;"' : '') + '></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Peran (Role) *</label><select id="f-usr-role" class="ts-select"><option value="fulltimer"' + (u && u.role === "fulltimer" ? " selected" : "") + '>Full Timer</option><option value="admin"' + (u && u.role === "admin" ? " selected" : "") + '>Admin</option><option value="tutor"' + (u && u.role === "tutor" ? " selected" : "") + '>Tutor</option><option value="manager"' + (u && u.role === "manager" ? " selected" : "") + '>Manager</option></select></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Username Login *</label><input type="text" id="f-usr-user" class="ts-input" value="' + esc(u ? u.username : '') + '" required placeholder="huruf kecil tanpa spasi">' + (u ? '<div class="ts-text-muted" style="font-size:10.5px; margin-top:2px;">💡 Bisa diubah; jadwal &amp; riwayat otomatis ikut pindah.</div>' : '') + '</div>' +
                         '<div class="ts-form-group"><label class="ts-label">Password Login *</label><input type="text" id="f-usr-pass" class="ts-input" value="' + esc(u ? u.password : 'trika123') + '" required></div>' +
                     '</div>' +
                     '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 ' + (u ? 'Simpan Perubahan' : 'Buat Akun') + '</button></div>' +
@@ -425,34 +425,41 @@
 
         saveAkunStaf: function(e, existingUserKey) {
             e.preventDefault();
-            var users = window.tsDB.get("users") || {};
             var uKey = document.getElementById("f-usr-user").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
-            
-            if (!uKey || (!existingUserKey && users[uKey])) { 
-                window.tsApp.toast("Username kosong atau sudah dipakai akun lain.", "error"); return; 
+            if (!uKey) {
+                window.tsApp.toast("Username wajib diisi (huruf kecil, angka, atau garis bawah).", "error");
+                return;
             }
-            if (existingUserKey && existingUserKey !== uKey && users[uKey]) {
-                window.tsApp.toast("Username baru sudah dipakai akun lain.", "error"); return;
+
+            var isSelfRename = false;
+            var currentUserBefore = window.tsAuth.getUser();
+            if (existingUserKey && existingUserKey !== uKey) {
+                isSelfRename = Boolean(currentUserBefore && currentUserBefore.username === existingUserKey);
+                var ren = window.tsDB.renameUsername(existingUserKey, uKey);
+                if (!ren.ok) {
+                    window.tsApp.toast(ren.message, "error");
+                    return;
+                }
+                uKey = ren.username;
+            }
+
+            var users = window.tsDB.get("users") || {};
+            if (!existingUserKey && users[uKey]) {
+                window.tsApp.toast("Username sudah dipakai akun lain.", "error");
+                return;
             }
 
             var roleVal = document.getElementById("f-usr-role").value;
             var fullNama = document.getElementById("f-usr-nama").value.trim();
             var isFixedShift = (roleVal === "admin" || roleVal === "fulltimer");
-            
-            // Tangkap data lama pakai kunci yang LAMA (sebelum diganti)
-            var oldData = existingUserKey ? (users[existingUserKey] || {}) : {};
-
-            // Jika ganti username, hapus object database dengan kunci lama
-            if (existingUserKey && existingUserKey !== uKey) {
-                delete users[existingUserKey];
-            }
+            var oldData = users[uKey] || {};
 
             users[uKey] = Object.assign({}, oldData, {
                 username: uKey,
                 password: document.getElementById("f-usr-pass").value.trim(),
                 nama: fullNama,
                 role: roleVal,
-                canEmergency: false,
+                canEmergency: roleVal === "admin" ? Boolean(oldData.canEmergency) : false,
                 workDays: oldData.workDays && oldData.workDays.length > 0 ? oldData.workDays : (isFixedShift ? ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"] : []),
                 workStart: oldData.workStart || (isFixedShift ? "09:00" : ""),
                 checkoutTime: oldData.checkoutTime || (isFixedShift || roleVal === "manager" ? "18:00" : ""),
@@ -462,9 +469,7 @@
 
             if (roleVal !== "manager") {
                 var tutors = window.tsDB.get("tutors") || [];
-                var targetKey = existingUserKey || uKey;
-                var tIdx = tutors.findIndex(function(t) { return t.username === targetKey; });
-                
+                var tIdx = tutors.findIndex(function(t) { return t.username === uKey; });
                 if (tIdx === -1) {
                     tutors.push({
                         id: "tut_" + Date.now(),
@@ -475,7 +480,7 @@
                         phone: oldData.phone || "",
                         tglMulai: window.tsApp.getTodayISO(),
                         tglOff: "",
-                        status: "Aktif"
+                        status: users[uKey].active ? "Aktif" : "Off"
                     });
                 } else {
                     tutors[tIdx].username = uKey;
@@ -486,16 +491,9 @@
             }
 
             window.tsApp.closeModal("modal-ts-dynamic");
-            
-            // Jika yang diubah adalah akun yang sedang login, paksa logout agar sesi update
-            var currentUser = window.tsAuth.getUser();
-            if (currentUser && existingUserKey === currentUser.username && existingUserKey !== uKey) {
-                window.tsApp.toast("Username Anda berhasil diubah! Silakan login ulang.", "success");
-                setTimeout(function(){ window.tsApp.handleLogout(); }, 1500);
-            } else {
-                window.tsApp.toast("Data akun tim dan kata sandi berhasil disimpan!", "success");
-                rerenderSet();
-            }
+            window.tsApp.toast("Data akun tim (" + uKey + ") berhasil disimpan!", "success");
+            if (isSelfRename) window.tsApp.renderPortalShell();
+            else rerenderSet();
         },
 
         toggleUserActive: function(uKey) {
@@ -1311,8 +1309,8 @@
 
         var tabsHtml =
             '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_docSubTab === "dokumen" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'dokumen\')">📂 SOP &amp; Dokumen (' + docs.length + ')</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_docSubTab === "pdf-lain" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'pdf-lain\')">📚 Brosur &amp; PDF Jadwal</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_docSubTab === "dokumen" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'dokumen\')">📂 SOP (' + docs.length + ')</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_docSubTab === "pdf-lain" ? " active" : "") + '" onclick="window.tsManager.setDocSubTab(\'pdf-lain\')">📚 Brosur &amp; Jadwal</button>' +
             '</div>';
 
         var bodyHtml = "";
@@ -1379,16 +1377,16 @@
         var auditCount = (window.tsDB.get("auditLogs") || []).length;
         var tabsHtml =
             '<div class="portal-subtabs">' +
-                (canTab("program") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "program" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'program\')">⭐ Master Program</button>' : '') +
-                (canTab("konten") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "konten" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'konten\')">🌐 Konten Web (Testimoni &amp; FAQ)</button>' : '') +
-                (canTab("profil") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "profil" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'profil\')">🏫 Profil Bimbel</button>' : '') +
+                (canTab("program") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "program" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'program\')">⭐ Program</button>' : '') +
+                (canTab("konten") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "konten" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'konten\')">🌐 Konten Web</button>' : '') +
+                (canTab("profil") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "profil" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'profil\')">🏫 Profil</button>' : '') +
                 (canTab("wa-template") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "wa-template" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'wa-template\')">💬 Template WA</button>' : '') +
-                (canTab("wifi") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "wifi" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'wifi\')">📡 Keamanan GPS</button>' : '') +
-                (canTab("akun") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "akun" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'akun\')">🔑 Akun Tim &amp; Jam Pulang</button>' : '') +
-                (canTab("cloud") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "cloud" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'cloud\')">☁️ Integrasi Cloud</button>' : '') +
-                (canTab("simulasi") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "simulasi" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'simulasi\')">📊 Simulasi Bisnis</button>' : '') +
-                (canTab("audit") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "audit" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'audit\')">🕵️ Audit Log (' + auditCount + ')</button>' : '') +
-                (canTab("backup") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "backup" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'backup\')">💾 Backup &amp; Restore</button>' : '') +
+                (canTab("wifi") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "wifi" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'wifi\')">📍 GPS</button>' : '') +
+                (canTab("akun") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "akun" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'akun\')">🔑 Akun Tim</button>' : '') +
+                (canTab("cloud") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "cloud" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'cloud\')">☁️ Cloud</button>' : '') +
+                (canTab("simulasi") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "simulasi" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'simulasi\')">📊 Simulasi</button>' : '') +
+                (canTab("audit") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "audit" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'audit\')">🕵️ Audit (' + auditCount + ')</button>' : '') +
+                (canTab("backup") ? '<button type="button" class="portal-subtab-btn' + (_setSubTab === "backup" ? " active" : "") + '" onclick="window.tsManager.setSettingsSubTab(\'backup\')">💾 Backup</button>' : '') +
             '</div>';
 
         var bodyHtml = "";
@@ -1631,17 +1629,17 @@
             }
         }
 
-        // 2. Kunci & sembunyikan fitur Edit/Tambah/Hapus/Mutasi Data Siswa jika login sebagai Full Timer
+        // 2. Full Timer BOLEH Tambah Siswa Baru; tetap kunci Edit/Hapus Siswa Lama
         if (user.role === "fulltimer") {
             if (window.tsSiswaMutasi && !window.tsSiswaMutasi.__ftLocked) {
                 window.tsSiswaMutasi.__ftLocked = true;
-                ["openFormSiswa", "saveSiswa", "deleteSiswa", "openMutasiModal", "saveMutasi", "promoteWaitingList"].forEach(function(fnName) {
+                ["deleteSiswa", "openMutasiModal", "saveMutasi"].forEach(function(fnName) {
                     if (typeof window.tsSiswaMutasi[fnName] === "function") {
                         var origFn = window.tsSiswaMutasi[fnName];
                         window.tsSiswaMutasi[fnName] = function() {
                             var curUser = window.tsAuth.getUser();
                             if (curUser && curUser.role === "fulltimer") {
-                                window.tsApp.toast("🔒 Akun Full Timer hanya dapat melihat data siswa (tidak dapat mengedit).", "error");
+                                window.tsApp.toast("🔒 Menghapus atau memutasi data siswa khusus Manager & Admin.", "error");
                                 return;
                             }
                             return origFn.apply(this, arguments);
@@ -1650,7 +1648,7 @@
                 });
             }
             if (mainCont) {
-                mainCont.querySelectorAll('button[onclick*="tsSiswaMutasi.openFormSiswa"], button[onclick*="tsSiswaMutasi.deleteSiswa"], button[onclick*="tsSiswaMutasi.openMutasiModal"]').forEach(function(btn) {
+                mainCont.querySelectorAll('button[onclick*="tsSiswaMutasi.openFormSiswa(\'"], button[onclick*="tsSiswaMutasi.deleteSiswa"], button[onclick*="tsSiswaMutasi.openMutasiModal"]').forEach(function(btn) {
                     btn.style.display = "none";
                 });
             }

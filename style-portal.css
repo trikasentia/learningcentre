@@ -455,12 +455,65 @@
 
 .sched-cal-time-head {
     width: 72px;
-    flex-shrink: 0;
-    padding: 10px 6px;
+    flex: 0 0 72px;
+    padding: 9px 6px;
     text-align: center;
     font-size: 11.5px;
     font-weight: 800;
+    background: var(--ts-brown);
+    color: #ffffff;
+    border-right: 1.5px solid rgba(255, 255, 255, 0.22);
+    position: sticky;
+    left: 0;
+    z-index: 30;
+}
+
+.sched-cal-time-head.sub {
+    background: #7A4B27;
+    color: #FCE7CC;
+    padding: 6px 6px;
+    font-size: 10.5px;
+}
+
+.sched-cal-day-group-head {
+    padding: 8px 10px;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #ffffff;
+    background: var(--ts-brown);
     border-right: 1px solid rgba(255, 255, 255, 0.16);
+    white-space: nowrap;
+}
+
+.sched-cal-day-group-head.is-alt {
+    background: #4A2C16;
+}
+
+.sched-cal-day-group-head.has-day-sep {
+    border-right: 2.5px solid var(--ts-orange);
+}
+
+.sched-cal-subhead-row {
+    display: flex;
+    background: #8B5A2B;
+    color: #FFF9F2;
+    border-bottom: 2px solid var(--ts-brown-dark);
+}
+
+.sched-cal-room-subhead {
+    padding: 6px 6px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    border-right: 1px solid rgba(255, 255, 255, 0.16);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sched-cal-room-subhead.has-day-sep {
+    border-right: 2.5px solid var(--ts-orange);
 }
 
 .sched-cal-col-head {
@@ -484,9 +537,20 @@
 
 .sched-cal-time-axis {
     width: 72px;
-    flex-shrink: 0;
+    flex: 0 0 72px;
     background: #FFFBF6;
     border-right: 1.5px solid var(--ts-border);
+    position: sticky;
+    left: 0;
+    z-index: 25;
+}
+
+.sched-cal-col.is-day-alt {
+    background: #FFFBF5;
+}
+
+.sched-cal-col.has-day-sep {
+    border-right: 2.5px solid #D4A97E;
 }
 
 /* 1 baris = 15 menit (22px) -> 1 jam = 88px, 1,5 jam = 132px */
@@ -590,6 +654,9 @@
 .sched-event-block.col-orange { background: #FFF2E0; border-left-color: #F58A1F; color: #7A3B00; }
 .sched-event-block.col-teal   { background: #E6F7F1; border-left-color: #1D9A78; color: #0E5A45; }
 .sched-event-block.col-brown  { background: #F4E8DC; border-left-color: #5C371C; color: #3E2411; }
+.sched-event-block.col-blue   { background: #EEF2FF; border-left-color: #3B66F5; color: #1E3A8A; }
+.sched-event-block.col-purple { background: #F3E8FF; border-left-color: #9333EA; color: #581C87; }
+.sched-event-block.col-indigo { background: #E0E7FF; border-left-color: #4F46E5; color: #312E81; }
 
 .sched-ev-time {
     font-size: 10px;
@@ -1052,8 +1119,8 @@
    ========================================================================= */
 .portal-toolbar.jadwal-toolbar-1row {
     flex-wrap: nowrap;
-    gap: 10px;
-    padding: 12px 14px;
+    gap: 6px;
+    padding: 8px 10px;
     position: relative;
     z-index: 35;
     overflow: visible;
@@ -1062,8 +1129,8 @@
 .portal-toolbar.jadwal-toolbar-1row .portal-toolbar-filters {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-    flex: 1;
+    gap: 5px;
+    flex: 1 1 0;
     min-width: 0;
     flex-wrap: nowrap;
 }
@@ -1071,15 +1138,21 @@
 .portal-toolbar.jadwal-toolbar-1row .portal-toolbar-filters .ts-select {
     width: 100%;
     min-width: 0;
-    padding: 8px 10px;
-    font-size: 12.5px;
+    padding: 6px 6px;
+    font-size: 11.5px;
     text-overflow: ellipsis;
 }
 
 .portal-toolbar.jadwal-toolbar-1row .portal-toolbar-actions {
     flex-shrink: 0;
     flex-wrap: nowrap;
-    gap: 8px;
+    gap: 4px;
+}
+
+.portal-toolbar.jadwal-toolbar-1row .portal-toolbar-actions .ts-btn {
+    padding: 6px 9px;
+    font-size: 11px;
+    gap: 4px;
 }
 
 /* TOMBOL & MENU DROPDOWN TITIK TIGA (ANIMASI TURUN) */
@@ -1186,7 +1259,7 @@
     margin: 2px 6px;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1080px) {
     .portal-toolbar.jadwal-toolbar-1row {
         flex-wrap: wrap;
     }
@@ -1196,6 +1269,7 @@
     }
     .portal-toolbar.jadwal-toolbar-1row .portal-toolbar-actions {
         width: 100%;
+        flex-wrap: wrap;
         justify-content: flex-end;
     }
 }

@@ -435,6 +435,9 @@
 .pub-prog-banner.orange { background: linear-gradient(135deg, #F58A1F, #FBC02D); color: var(--ts-brown-dark); }
 .pub-prog-banner.teal   { background: linear-gradient(135deg, #1D9A78, #14775C); }
 .pub-prog-banner.brown  { background: linear-gradient(135deg, #5C371C, #8B5A2B); }
+.pub-prog-banner.blue   { background: linear-gradient(135deg, #3B66F5, #1D4ED8); }
+.pub-prog-banner.purple { background: linear-gradient(135deg, #9333EA, #6B21A8); }
+.pub-prog-banner.indigo { background: linear-gradient(135deg, #4F46E5, #3730A3); }
 
 .pub-prog-title {
     margin: 0;

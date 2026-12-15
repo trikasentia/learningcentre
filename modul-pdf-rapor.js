@@ -1258,7 +1258,7 @@
             openPrintPreviewModal("💳 PDF Riwayat SPP — " + esc(st.nama), sheetHtml, "SPP_" + String(st.nama).replace(/\s+/g, "_"));
         },
 
-        // === 4B. CETAK PDF REKAP SPP BULANAN (SEMUA SISWA) ===
+        // === 4B. CETAK PDF REKAP SPP BULANAN (SISWA BIMBEL REGULER) ===
         printLaporanSpp: function(monthKeyOpt) {
             if (!window.tsAuth.canPrintSppReport()) {
                 window.tsApp.toast("Akun Full Timer tidak memiliki izin mencetak laporan SPP.", "error");
@@ -1266,7 +1266,7 @@
             }
             var monthKey = monthKeyOpt || _selectedMonthSpp || window.tsApp.getMonthKey();
             var esc = window.tsApp.escapeHtml, rp = window.tsApp.formatRupiah;
-            var students = (window.tsDB.get("students") || []).filter(function(s) { return s.status === "Aktif"; });
+            var students = (window.tsDB.get("students") || []).filter(function(s) { return s.status === "Aktif" && !s.isBimbelKhusus; });
             var progsMap = {}; (window.tsDB.get("programs") || []).forEach(function(p) { progsMap[p.id] = p; });
             var monthData = (window.tsDB.get("sppRecords") || {})[monthKey] || {};
 
@@ -1553,7 +1553,7 @@
         var tabsHtml =
             '<div class="portal-subtabs">' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "cetak" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'cetak\')">📄 Cetak Rapor</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "history" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'history\')">🕒 History Pengiriman Rapor</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "history" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'history\')">🕒 Riwayat Kirim</button>' +
             '</div>';
 
         var bodyHtml = "";
@@ -1576,11 +1576,37 @@
                 return d !== 0 ? d : (window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai));
             });
 
+            // Gabungkan sesi multi-hari yang punya program, jenis kelas, dan daftar siswa yang sama menjadi 1 kartu
+            var groupedMap = {};
+            var groupedList = [];
+            mySch.forEach(function(s) {
+                var stds = window.tsDB.getSessionStudents(s);
+                var stdIdsSorted = stds.map(function(st) { return st.id; }).sort().join(",");
+                var gKey = stdIdsSorted
+                    ? (s.programId + "__" + (s.jenisKelas || "Reguler") + "__" + stdIdsSorted)
+                    : (s.programId + "__" + (s.jenisKelas || "Reguler") + "__EMPTY__" + (s.ruangan || "-"));
+
+                if (!groupedMap[gKey]) {
+                    groupedMap[gKey] = {
+                        repSlot: s,
+                        label: window.tsDB.getScheduleLabel(s),
+                        days: [],
+                        rooms: [],
+                        students: stds
+                    };
+                    groupedList.push(groupedMap[gKey]);
+                }
+                var grp = groupedMap[gKey];
+                var dayShort = s.hari ? s.hari.slice(0, 3) : "-";
+                if (grp.days.indexOf(dayShort) === -1) grp.days.push(dayShort);
+                if (s.ruangan && grp.rooms.indexOf(s.ruangan) === -1) grp.rooms.push(s.ruangan);
+            });
+
             var sentStatus = window.tsDB.get("raporSentStatus") || {};
             var sentThisMonth = sentStatus[mk] || {};
             
-            var historyCards = mySch.map(function(s) {
-                var stds = window.tsDB.getSessionStudents(s);
+            var historyCards = groupedList.map(function(grp) {
+                var stds = grp.students || [];
                 var total = stds.length;
                 var sentCnt = 0;
                 stds.forEach(function(st) {
@@ -1591,9 +1617,9 @@
                 var bgClass = isAllSent ? "background:var(--ts-teal-soft); border-color:var(--ts-teal);" : "background:var(--ts-coral-soft); border-color:var(--ts-coral);";
                 var textClass = isAllSent ? "color:#0E5A45;" : "color:#B83227;";
                 
-                return '<button type="button" class="portal-class-card" style="text-align:left; ' + bgClass + '" onclick="window.tsPdf.setAutoRaporFilter(null, null, \'' + esc(s.id) + '\', null); window.tsPdf.setSubTab(\'cetak\')">' +
-                    '<div style="font-size:15px; font-weight:800; ' + textClass + '">' + esc(window.tsDB.getScheduleLabel(s)) + '</div>' +
-                    '<div style="font-size:12px; margin-top:4px; ' + textClass + '">🗓️ ' + esc(s.hari) + ' ' + esc(s.jamMulai) + ' • 🏠 ' + esc(s.ruangan) + '</div>' +
+                return '<button type="button" class="portal-class-card" style="text-align:left; ' + bgClass + '" onclick="window.tsPdf.setAutoRaporFilter(null, \'ALL\', \'' + esc(grp.repSlot.id) + '\', null); window.tsPdf.setSubTab(\'cetak\')">' +
+                    '<div style="font-size:15px; font-weight:800; ' + textClass + '">' + esc(grp.label) + '</div>' +
+                    '<div style="font-size:12px; margin-top:4px; ' + textClass + '">🗓️ ' + esc(grp.days.join(", ")) + ' • 🏠 ' + esc(grp.rooms.join(", ")) + '</div>' +
                     '<div style="margin-top:8px; font-weight:bold; font-size:13px; ' + textClass + '">' +
                         (isAllSent ? '✅ Semua Terkirim (' + sentCnt + '/' + total + ')' : '⚠️ Belum Semua Terkirim (' + sentCnt + '/' + total + ')') +
                     '</div>' +
@@ -1605,7 +1631,7 @@
                     '<div class="portal-toolbar-filters">' +
                         '<input type="month" class="ts-input" value="' + esc(mk) + '" onchange="window.tsPdf.setAutoRaporFilter(this.value, null, null, null); window.tsPdf.setSubTab(\'history\')">' +
                     '</div>' +
-                    '<div><strong style="color:var(--ts-brown);">Status Pengiriman Rapor per Kelas</strong></div>' +
+                    '<div><strong style="color:var(--ts-brown);">Status Pengiriman Rapor per Kelas (' + groupedList.length + ' Kelas)</strong></div>' +
                 '</div>' +
                 '<div class="portal-cards-grid">' + 
                     (historyCards || '<div class="portal-empty-box">Belum ada kelas yang Anda ajar.</div>') + 

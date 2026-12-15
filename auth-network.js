@@ -80,13 +80,37 @@
     };
 
     window.tsNetwork = {
-        // === PELACAK GPS GEOFENCING (RADIUS 100 METER BIMBEL) ===
+        // === CEK STATUS IZIN LOKASI (UNTUK PROMPT PROAKTIF DI DASHBOARD) ===
+        getGpsPermissionState: async function() {
+            if (!navigator.geolocation) return "unsupported";
+            if (navigator.permissions && typeof navigator.permissions.query === "function") {
+                try {
+                    var st = await navigator.permissions.query({ name: "geolocation" });
+                    return st.state; // "granted", "prompt", atau "denied"
+                } catch (e) {}
+            }
+            return "prompt";
+        },
+
+        // === PELACAK GPS GEOFENCING (FALLBACK OTOMATIS UNTUK DALAM RUANGAN/KELAS) ===
         getCurrentPositionPromise: function() {
             return new Promise(function(resolve, reject) {
                 if (!navigator.geolocation) {
                     reject(new Error("Browser perangkat ini tidak mendukung GPS Geolocation."));
                     return;
                 }
+
+                var formatGpsError = function(err) {
+                    if (err && err.code === 1) {
+                        return new Error("Izin lokasi (GPS) ditolak oleh browser.\n\nCara mengaktifkan:\n• HP Android (Chrome): Ketuk ikon gembok/setelan di samping alamat web ➔ Izin ➔ Lokasi ➔ Izinkan.\n• iPhone (Safari): Pengaturan ➔ Privasi ➔ Layanan Lokasi ➔ Safari ➔ Saat Menggunakan Aplikasi.");
+                    }
+                    if (err && err.code === 2) {
+                        return new Error("Sinyal GPS tidak terdeteksi. Pastikan tombol Lokasi / GPS di bar atas HP Anda sudah menyala, lalu coba lagi.");
+                    }
+                    return new Error("Pembacaan GPS habis waktu karena sinyal dalam ruangan lemah. Coba aktifkan Wi-Fi & GPS lalu ulangi (bisa dari dekat pintu/jendela jika di ruang tertutup).");
+                };
+
+                // Percobaan 1: Akurasi Tinggi (GPS Satelit)
                 navigator.geolocation.getCurrentPosition(
                     function(pos) {
                         resolve({
@@ -95,14 +119,27 @@
                             accuracy: Math.round(pos.coords.accuracy || 0)
                         });
                     },
-                    function(err) {
-                        var msg = "Gagal membaca lokasi GPS.";
-                        if (err && err.code === 1) msg = "Izin akses lokasi (GPS) ditolak. Mohon izinkan lokasi di browser HP/Laptop Anda.";
-                        else if (err && err.code === 2) msg = "Sinyal GPS tidak tersedia. Pastikan GPS/Location di perangkat aktif.";
-                        else if (err && err.code === 3) msg = "Waktu pembacaan GPS habis. Coba lagi di area terbuka/dekat jendela.";
-                        reject(new Error(msg));
+                    function(err1) {
+                        if (err1 && err1.code === 1) {
+                            reject(formatGpsError(err1));
+                            return;
+                        }
+                        // Percobaan 2 (Fallback Indoor): Gunakan jaringan Wi-Fi/Seluler agar tidak timeout di dalam kelas
+                        navigator.geolocation.getCurrentPosition(
+                            function(pos2) {
+                                resolve({
+                                    lat: pos2.coords.latitude,
+                                    lng: pos2.coords.longitude,
+                                    accuracy: Math.round(pos2.coords.accuracy || 0)
+                                });
+                            },
+                            function(err2) {
+                                reject(formatGpsError(err2));
+                            },
+                            { enableHighAccuracy: false, timeout: 12000, maximumAge: 30000 }
+                        );
                     },
-                    { enableHighAccuracy: true, timeout: 9000, maximumAge: 0 }
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
                 );
             });
         },
@@ -117,18 +154,33 @@
             }
 
             if (!gps.lat || !gps.lng) {
-                return { allowed: false, mode: "GPS_NOT_SET", message: "Koordinat GPS bimbel belum diatur oleh Manager di menu Pengaturan." };
+                return { allowed: false, mode: "GPS_NOT_SET", message: "Koordinat GPS bimbel belum diatur oleh Manager di menu Pengaturan ➔ Keamanan GPS." };
             }
 
             try {
                 var pos = await this.getCurrentPositionPromise();
                 var dist = haversineMeters(pos.lat, pos.lng, Number(gps.lat), Number(gps.lng));
-                if (dist <= maxRadius) {
-                    return { allowed: true, mode: "GPS_VERIFIED", distance: dist, lat: pos.lat, lng: pos.lng, label: "📍 Dalam Radius (" + dist + "m)" };
+                // Beri toleransi galat sinyal dalam ruangan (maks 50m) agar tetap bisa check-in di dalam kelas
+                var indoorTolerance = Math.min(50, Math.round((pos.accuracy || 0) * 0.5));
+                var effectiveDist = Math.max(0, dist - indoorTolerance);
+
+                if (effectiveDist <= maxRadius) {
+                    return {
+                        allowed: true,
+                        mode: "GPS_VERIFIED",
+                        distance: dist,
+                        lat: pos.lat,
+                        lng: pos.lng,
+                        label: "📍 Dalam Radius (" + dist + "m)"
+                    };
                 }
                 return {
-                    allowed: false, mode: "GPS_OUT_OF_RANGE", distance: dist, lat: pos.lat, lng: pos.lng,
-                    message: "Anda berada di luar jangkauan bimbel!\n\nJarak terdeteksi: " + dist + " meter dari Trika Sentia (batas maksimal " + maxRadius + " meter). Harap lakukan Check-in/Check-out langsung di lokasi bimbel."
+                    allowed: false,
+                    mode: "GPS_OUT_OF_RANGE",
+                    distance: dist,
+                    lat: pos.lat,
+                    lng: pos.lng,
+                    message: "Anda berada di luar jangkauan bimbel!\n\nJarak terdeteksi: " + dist + " meter (akurasi ±" + pos.accuracy + "m) dari Trika Sentia (batas maksimal " + maxRadius + " meter).\n\nCatatan: Check-in tetap bisa dilakukan meski lewat jam masuk dan bisa dari seluruh area/kelas di dalam bimbel selama sinyal GPS aktif."
                 };
             } catch (err) {
                 return { allowed: false, mode: "GPS_ERROR", message: err.message };
@@ -136,7 +188,6 @@
         },
 
         verifyAttendanceAccess: async function() {
-            // Sistem Wi-Fi dihapus, by default attendance network selalu lolos karena keamanan dipindahkan penuh ke GPS
             return {
                 allowed: true,
                 mode: "OPEN_NETWORK",

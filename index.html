@@ -92,13 +92,16 @@
                         </div>
                     </div>
                     <div class="portal-topbar-right">
+                        <button type="button" class="ts-btn ts-btn-outline ts-btn-xs" id="portal-guide-btn" onclick="window.tsApp.openGuideModal()" title="Panduan Penggunaan Aplikasi" style="padding:7px 11px; font-size:12px;">
+                            ❓ Panduan
+                        </button>
                         <button type="button" class="ts-btn ts-btn-outline ts-btn-xs" id="portal-mynotes-btn" onclick="window.tsApp.openMyNotesModal()" title="Catatanku (To-Do List Pribadi)" style="padding:7px 12px; font-size:12px;">
-                            📝 Catatanku <span id="portal-mynotes-count" class="ts-badge ts-badge-orange" style="display:none; padding:1px 6px; font-size:10px;">0</span>
+                            📝 Catatan <span id="portal-mynotes-count" class="ts-badge ts-badge-orange" style="display:none; padding:1px 6px; font-size:10px;">0</span>
                         </button>
                         <button type="button" class="portal-alert-btn" onclick="window.tsApp.openAlertsModal()" title="Notifikasi Prioritas">
                             🔔 <span id="portal-alert-count" class="portal-alert-count" style="display:none;">0</span>
                         </button>
-                        <div class="portal-user-chip" onclick="window.tsApp.openProfilePasswordModal()" style="cursor:pointer;" title="Klik untuk Profil &amp; Ganti Password">
+                        <div class="portal-user-chip" onclick="window.tsApp.openProfilePasswordModal()" style="cursor:pointer;" title="Profil &amp; Mood Tracker">
                             <span class="portal-user-avatar" id="portal-user-initial">T</span>
                             <div class="portal-user-meta">
                                 <strong id="portal-user-name">Tim Trika</strong>
@@ -199,6 +202,7 @@
     <!-- Library SDK Firebase (Compat Version) -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging-compat.js"></script>
 
     <script src="./storage-local.js"></script>
     <script src="./firebase-adapter.js"></script>
@@ -216,5 +220,6 @@
     <script src="./modul-my-files.js"></script>
     <script src="./modul-simulasi-bisnis.js"></script>
     <script src="./modul-bank-soal.js"></script>
+    <script src="./modul-printer-ljk.js"></script>
 </body>
 </html>

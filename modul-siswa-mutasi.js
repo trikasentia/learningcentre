@@ -10,6 +10,7 @@
 
 (function() {
     var _subTab = "jadwal";
+    var _siswaRoomTab = "reguler"; // "reguler" (Bimbel Reguler) atau "khusus" (Bimbel Khusus 12x)
     var _searchSiswa = "";
     var _filterProgram = "ALL";
     var _filterStatusSiswa = "Aktif";
@@ -46,7 +47,12 @@
         return window.tsAuth.hasRole(["manager", "admin"]);
     }
 
-    // Khusus Manager & Admin: Tambah, Edit, Hapus, & Mutasi Data Siswa (Full Timer TIDAK BISA edit data siswa)
+    // Manager, Admin, & Full Timer: Tambah Siswa Baru
+    function canAddSiswa() {
+        return window.tsAuth.hasRole(["manager", "admin", "fulltimer"]);
+    }
+
+    // Khusus Manager & Admin: Edit & Hapus Data Siswa Existing
     function canEditSiswa() {
         return window.tsAuth.hasRole(["manager", "admin"]);
     }
@@ -135,6 +141,53 @@
 
     window.tsSiswaMutasi = {
         setSubTab: function(tabName) { _subTab = tabName; rerender(); },
+        setSiswaRoomTab: function(roomType) {
+            _siswaRoomTab = (roomType === "khusus") ? "khusus" : "reguler";
+            rerender();
+        },
+        openKhususProgressModal: function(studentId) {
+            if (typeof window.tsDB.getKhususStudentProgress !== "function") return;
+            var prog = window.tsDB.getKhususStudentProgress(studentId);
+            if (!prog) return;
+            var esc = window.tsApp.escapeHtml;
+            var st = prog.student;
+
+            var pkgCards = prog.packages.slice().reverse().map(function(pkg) {
+                var meetRows = pkg.meetings.map(function(m, idx) {
+                    var badgeCls = m.status === "H" ? "ts-badge-green" : (m.status === "A" ? "ts-badge-red" : "ts-badge-orange");
+                    var lbl = m.status === "H" ? "Hadir" : (m.status === "S" ? "Sakit (Dihitung)" : (m.status === "I" ? "Izin (Dihitung)" : "Alpha (Dihitung)"));
+                    return '<tr>' +
+                        '<td style="text-align:center;">' + (idx + 1) + '</td>' +
+                        '<td style="white-space:nowrap;"><b>' + window.tsApp.formatTanggalIndo(m.date) + '</b></td>' +
+                        '<td><span class="ts-badge ' + badgeCls + '" style="font-size:10px;">' + lbl + '</span></td>' +
+                        '<td>' + esc(m.className) + ' (' + esc(m.ruangan) + ')</td>' +
+                        '<td>' + esc(m.tutorName) + '</td>' +
+                    '</tr>';
+                }).join("");
+
+                return '<div class="ts-card" style="padding:12px 14px; margin-bottom:12px;">' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">' +
+                        '<div><strong style="font-size:14px; color:var(--ts-brown);">📦 Paket ' + pkg.pkgNum + ' — ' + esc(pkg.periodLabel) + '</strong></div>' +
+                        '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+                            '<span class="ts-badge ' + (pkg.count >= 11 ? "ts-badge-orange" : "ts-badge-blue") + '">' + pkg.count + ' / 12 Pertemuan</span>' +
+                            '<span class="ts-badge ' + (pkg.isPaid ? "ts-badge-green" : "ts-badge-red") + '">' + (pkg.isPaid ? "✅ SPP Lunas" : "⏳ Belum Lunas") + '</span>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div class="ts-table-wrap"><table class="ts-table" style="font-size:12px;"><thead><tr><th style="width:42px; text-align:center;">Ke-</th><th>Tanggal</th><th>Status</th><th>Kelas</th><th>Tutor (Check-in)</th></tr></thead><tbody>' +
+                    (meetRows || '<tr><td colspan="5" class="ts-text-center ts-text-muted" style="padding:14px;">Belum ada pertemuan terhitung (kelas dihitung jika tutor Check-in &amp; isi Presensi).</td></tr>') +
+                    '</tbody></table></div>' +
+                '</div>';
+            }).join("");
+
+            var html =
+                '<div style="background:var(--ts-cream); border:1px solid var(--ts-border); border-radius:12px; padding:10px 13px; margin-bottom:12px; font-size:12.5px;">' +
+                    '<div><strong>⭐ ' + esc(st.nama) + '</strong> • Total Terhitung: <b>' + prog.totalMeetings + ' Pertemuan</b></div>' +
+                    '<div class="ts-text-muted" style="font-size:11.5px; margin-top:2px;">ℹ️ Pertemuan dihitung jika tutor sudah <b>Check-in</b> dan <b>mengisi Presensi</b> pada tanggal kelas. Status Hadir, Sakit, Izin, maupun Alpha tetap terhitung.</div>' +
+                '</div>' +
+                '<div style="max-height:58vh; overflow-y:auto;">' + pkgCards + '</div>';
+
+            window.tsApp.openDynamicModal("⭐ Rincian 12x Pertemuan — " + esc(st.nama), html, 700);
+        },
         setFilterSiswa: function(search, progId, statusVal) {
             if (search !== null && search !== undefined) _searchSiswa = search;
             if (progId !== null && progId !== undefined) _filterProgram = progId;
@@ -186,6 +239,58 @@
             var isHidden = box.style.display === "none";
             box.style.display = isHidden ? "block" : "none";
             if (btn) btn.textContent = isHidden ? "🙈 Sembunyikan Rencana Asli" : "👁️ Lihat Rencana Asli";
+        },
+
+        // === SALIN TEKS JADWAL SESI KE CLIPBOARD (SIAP PASTE KE WA) ===
+        copySessionSchedule: function(slotId, occurrenceDate, overrideId) {
+            var dateISO = occurrenceDate || "";
+            var item = null;
+            if (dateISO) {
+                var effList = window.tsDB.getEffectiveSessionsForDate(dateISO);
+                item = effList.find(function(x) {
+                    return overrideId ? (x.overrideId === overrideId) : (x.baseScheduleId === slotId && !x.isOverride);
+                });
+            }
+            if (!item) {
+                item = (window.tsDB.get("schedules") || []).find(function(s) { return s.id === slotId; });
+            }
+            if (!item) {
+                window.tsApp.toast("Data sesi tidak ditemukan.", "error");
+                return;
+            }
+
+            var progsMap = getProgramsMap();
+            var staffNameMap = window.tsDB.getStaffNameMap();
+            var prog = progsMap[item.programId];
+            var sesiStudents = window.tsDB.getSessionStudents(item);
+            var tutorNames = formatStaffNames(window.tsDB.getSlotTutors(item), staffNameMap);
+            var hariTgl = dateISO
+                ? (item.hari + ", " + window.tsApp.formatTanggalIndo(dateISO))
+                : item.hari;
+
+            var lines = [
+                "📅 *Jadwal Sesi — Trika Sentia*",
+                "• Program & Kelas: " + (prog ? prog.nama : "Program") + " (" + (item.jenisKelas || "Reguler") + ")",
+                "• Hari: " + hariTgl,
+                "• Waktu: " + item.jamMulai + "–" + window.tsDB.getSlotEndTime(item) + " WIB (" + window.tsDB.formatDurasiLabel(item.durasiMenit) + ")",
+                "• Ruangan: " + (item.ruangan || "-"),
+                "• Pengajar: " + tutorNames
+            ];
+
+            if (sesiStudents.length > 0) {
+                lines.push("• Siswa (" + sesiStudents.length + " orang): " + sesiStudents.map(function(st) { return st.nama; }).join(", "));
+            }
+            var textToCopy = lines.join("\n");
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(textToCopy).then(function() {
+                    window.tsApp.toast("📋 Jadwal sesi berhasil disalin!", "success");
+                }).catch(function() {
+                    window.tsApp.dialog("prompt", "📋 Salin Jadwal Sesi", "Salin teks jadwal berikut:", textToCopy, function() {});
+                });
+            } else {
+                window.tsApp.dialog("prompt", "📋 Salin Jadwal Sesi", "Salin teks jadwal berikut:", textToCopy, function() {});
+            }
         },
 
         // === KLIK SESI DI KALENDER -> MODAL INFO (TERBARU TAMPIL, ASLI LEWAT TOMBOL) ===
@@ -254,13 +359,18 @@
                 ? '<button type="button" class="ts-btn ts-btn-success" onclick="window.tsSiswaMutasi.uncancelSession(\'' + esc(item.cancelId) + '\')">↩️ Aktifkan Lagi</button>'
                 : '<button type="button" class="ts-btn ts-btn-danger" onclick="window.tsSiswaMutasi.cancelSessionForDate(\'' + esc(item.baseScheduleId) + '\', \'' + esc(item.occurrenceDate) + '\', \'' + esc(item.overrideId || '') + '\')">🚫 Cancel Kelas</button>';
 
+            var copyScheduleBtn = '<button type="button" class="ts-btn ts-btn-gold" onclick="window.tsSiswaMutasi.copySessionSchedule(\'' + esc(item.baseScheduleId) + '\', \'' + esc(item.occurrenceDate) + '\', \'' + esc(item.overrideId || '') + '\')">📋 Salin</button>';
+            var swapScheduleBtn = '<button type="button" class="ts-btn ts-btn-outline" onclick="window.tsSiswaMutasi.openSwapScheduleModal(\'' + esc(item.baseScheduleId) + '\', \'' + esc(item.occurrenceDate) + '\')">🔄 Tukar Jadwal</button>';
+
             var bottomButtonsHtml = canManage
-                ? '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px; margin-top:16px; padding-top:14px; border-top:1px dashed var(--ts-border);">' +
-                    '<button type="button" class="ts-btn ts-btn-outline" onclick="window.tsSiswaMutasi.openFormSlotJadwal(\'' + esc(item.baseScheduleId) + '\')">✏️ Edit Sesi</button>' +
-                    '<button type="button" class="ts-btn ts-btn-primary" onclick="window.tsSiswaMutasi.openRescheduleModal(\'' + esc(item.baseScheduleId) + '\', \'' + esc(item.isOverride ? item.overrideOrigDate : item.occurrenceDate) + '\', \'' + esc(item.overrideId || '') + '\')">🔄 Rencanakan Ulang</button>' +
+                ? '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(125px, 1fr)); gap:8px; margin-top:16px; padding-top:14px; border-top:1px dashed var(--ts-border);">' +
+                    copyScheduleBtn +
+                    swapScheduleBtn +
+                    '<button type="button" class="ts-btn ts-btn-outline" onclick="window.tsSiswaMutasi.openFormSlotJadwal(\'' + esc(item.baseScheduleId) + '\')">✏️ Edit / Hapus</button>' +
+                    '<button type="button" class="ts-btn ts-btn-primary" onclick="window.tsSiswaMutasi.openRescheduleModal(\'' + esc(item.baseScheduleId) + '\', \'' + esc(item.isOverride ? item.overrideOrigDate : item.occurrenceDate) + '\', \'' + esc(item.overrideId || '') + '\')">📅 Pindah 1x</button>' +
                     cancelActionBtn +
                   '</div>'
-                : '<div style="display:flex; justify-content:flex-end; margin-top:14px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Tutup</button></div>';
+                : '<div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:14px;">' + swapScheduleBtn + copyScheduleBtn + '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Tutup</button></div>';
 
             var html =
                 cancelBannerHtml +
@@ -630,7 +740,10 @@
                     '</div>' +
                     '<div style="font-weight:800; color:var(--ts-brown); margin-top:8px;">👨‍🎓 Daftar Siswa (' + sesiStudents.length + ' Orang):</div>' +
                     studentListHtml +
-                    '<div style="font-size:10.5px; color:var(--ts-muted); margin-top:8px; text-align:right;">💡 Klik label sesi untuk edit / atur siswa</div>' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:9px; padding-top:8px; border-top:1px dashed var(--ts-border);">' +
+                        '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="event.stopPropagation(); window.tsSiswaMutasi.copySessionSchedule(\'' + esc(slot.id) + '\', \'\', \'\')">📋 Salin Jadwal</button>' +
+                        '<span style="font-size:10px; color:var(--ts-muted);">Klik label sesi untuk edit</span>' +
+                    '</div>' +
                 '</div>';
 
             pop.style.display = "block";
@@ -655,8 +768,12 @@
         // A. DATA SISWA (SINKRON PROGRAM, JENIS KELAS, & SESI JADWAL)
         // =================================================================
         openFormSiswa: function(studentId) {
-            if (!canEditSiswa()) {
-                window.tsApp.toast("🔒 Akun Full Timer tidak dapat menambah atau mengedit data siswa.", "error");
+            if (studentId && !canEditSiswa()) {
+                window.tsApp.toast("🔒 Mengedit data siswa yang sudah ada khusus Manager & Admin.", "error");
+                return;
+            }
+            if (!studentId && !canAddSiswa()) {
+                window.tsApp.toast("🔒 Penambahan siswa khusus Manager, Admin, & Full Timer.", "error");
                 return;
             }
             var students = window.tsDB.get("students") || [];
@@ -677,8 +794,18 @@
             }).join("");
 
             var canEditSpecialNote = window.tsAuth.hasRole(["manager", "admin"]);
+            var isKhususDefault = s ? Boolean(s.isBimbelKhusus) : (_siswaRoomTab === "khusus");
             var html =
                 '<form onsubmit="window.tsSiswaMutasi.saveSiswa(event, \'' + esc(s ? s.id : '') + '\')">' +
+                    '<div style="background:' + (isKhususDefault ? '#F5F3FF' : 'var(--ts-cream)') + '; border:1.5px solid ' + (isKhususDefault ? '#7C3AED' : 'var(--ts-border)') + '; border-radius:12px; padding:10px 13px; margin-bottom:12px;">' +
+                        '<label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer;">' +
+                            '<input type="checkbox" id="f-std-khusus" ' + (isKhususDefault ? 'checked' : '') + ' style="width:19px; height:19px; margin-top:2px; accent-color:#7C3AED; cursor:pointer;">' +
+                            '<div>' +
+                                '<div style="font-size:13.5px; font-weight:800; color:var(--ts-brown-dark);">⭐ Bimbel Khusus (Sistem 12x Pertemuan)</div>' +
+                                '<div class="ts-text-muted" style="font-size:11.5px;">Biarkan tidak tercentang untuk <b>Bimbel Reguler</b>. Jika dicentang, siswa masuk ruang Bimbel Khusus dengan hitungan paket 12x pertemuan &amp; pengingat SPP otomatis di pertemuan ke-11.</div>' +
+                            '</div>' +
+                        '</label>' +
+                    '</div>' +
                     '<div class="portal-form-grid">' +
                         '<div class="ts-form-group"><label class="ts-label">Nama Lengkap Siswa *</label><input type="text" id="f-std-nama" class="ts-input" value="' + esc(s ? s.nama : '') + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Sekolah Siswa</label><input type="text" id="f-std-sekolah" class="ts-input" value="' + esc(s ? (s.sekolah || '') : '') + '" placeholder="Contoh: SDN 004 Batu Aji / SMPN 11"></div>' +
@@ -750,7 +877,8 @@
 
         saveSiswa: function(e, existingId) {
             e.preventDefault();
-            if (!canEditSiswa()) return;
+            if (existingId && !canEditSiswa()) return;
+            if (!existingId && !canAddSiswa()) return;
             var students = window.tsDB.get("students") || [];
             var statusVal = document.getElementById("f-std-status").value;
             var tglKeluar = document.getElementById("f-std-keluar").value;
@@ -766,6 +894,7 @@
             var payload = {
                 id: newId,
                 nama: document.getElementById("f-std-nama").value.trim(),
+                isBimbelKhusus: Boolean((document.getElementById("f-std-khusus") || {}).checked),
                 sekolah: ((document.getElementById("f-std-sekolah") || {}).value || "").trim(),
                 alamat: ((document.getElementById("f-std-alamat") || {}).value || "").trim(),
                 catatanKhusus: specialNoteVal,
@@ -958,7 +1087,7 @@
                 '<form onsubmit="window.tsSiswaMutasi.saveTutor(event, \'' + esc(curUserKey) + '\')">' +
                     '<div class="portal-form-grid">' +
                         '<div class="ts-form-group"><label class="ts-label">Nama Lengkap *</label><input type="text" id="f-tut-nama" class="ts-input" value="' + esc(curNama) + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Username Login *</label><input type="text" id="f-tut-user" class="ts-input" value="' + esc(curUserKey) + '" required ' + (isEdit ? 'readonly style="background:#f5f0ea;"' : '') + '></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Username Login *</label><input type="text" id="f-tut-user" class="ts-input" value="' + esc(curUserKey) + '" required placeholder="huruf kecil tanpa spasi">' + (isEdit ? '<div class="ts-text-muted" style="font-size:10.5px; margin-top:2px;">💡 Bisa diubah; jadwal &amp; riwayat otomatis ikut pindah.</div>' : '') + '</div>' +
                         roleFieldHtml +
                         '<div class="ts-form-group"><label class="ts-label">Spesialisasi *</label><input type="text" id="f-tut-spes" class="ts-input" value="' + esc(curSpes) + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">WhatsApp</label><input type="tel" id="f-tut-wa" class="ts-input" value="' + esc(curWa) + '"></div>' +
@@ -969,9 +1098,12 @@
                         honorRatesHtml +
                         workHoursHtml +
                     '</div>' +
-                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
-                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
-                        '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan &amp; Sinkronkan</button>' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap;">' +
+                        (isEdit ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-sm" onclick="window.tsSiswaMutasi.deleteTutor(\'' + esc(curUserKey) + '\')">🗑️ Hapus Data</button>' : '<span></span>') +
+                        '<div style="display:flex; gap:8px;">' +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
+                            '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan &amp; Sinkronkan</button>' +
+                        '</div>' +
                     '</div>' +
                 '</form>';
             window.tsApp.openDynamicModal(isEdit ? "✏️ Edit Data Tutor / Staf" : "➕ Tambah Tutor / Staf Baru", html, 680);
@@ -981,27 +1113,48 @@
             e.preventDefault();
             if (!canEditTutor()) return;
             var isMgr = window.tsAuth.hasRole("manager");
+            var inputUser = document.getElementById("f-tut-user").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+            if (!inputUser) {
+                window.tsApp.toast("Username wajib diisi (gunakan huruf kecil, angka, atau garis bawah).", "error");
+                return;
+            }
+
+            // Jika sedang edit dan username diubah, pindahkan dulu semua relasi datanya
+            var rawUser = inputUser;
+            if (existingUsername && inputUser !== existingUsername) {
+                var ren = window.tsDB.renameUsername(existingUsername, inputUser);
+                if (!ren.ok) {
+                    window.tsApp.toast(ren.message, "error");
+                    return;
+                }
+                rawUser = ren.username;
+            }
+
             var tutors = window.tsDB.get("tutors") || [];
             var users = window.tsDB.get("users") || {};
-
-            var rawUser = existingUsername || document.getElementById("f-tut-user").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
             var nama = document.getElementById("f-tut-nama").value.trim();
-            var roleVal = isMgr && document.getElementById("f-tut-role") ? document.getElementById("f-tut-role").value : "tutor";
+            var existingRole = (users[rawUser] && users[rawUser].role) ? users[rawUser].role : "tutor";
+            var roleVal = isMgr && document.getElementById("f-tut-role") ? document.getElementById("f-tut-role").value : existingRole;
             var tglOff = document.getElementById("f-tut-off").value;
             var statusVal = document.getElementById("f-tut-status").value;
             if (tglOff && statusVal === "Aktif") statusVal = "Off";
-            if (!rawUser || (!existingUsername && users[rawUser])) {
-                window.tsApp.toast("Username kosong atau sudah dipakai.", "error");
+            if (!existingUsername && users[rawUser]) {
+                window.tsApp.toast("Username '" + rawUser + "' sudah dipakai akun lain. Edit langsung akun tersebut di daftar.", "error");
                 return;
             }
 
             var isFullOrAdmin = (roleVal === "admin" || roleVal === "fulltimer");
-            var workDays = [];
-            var workSchedule = {};
-            var fallbackStart = "09:00";
-            var fallbackEnd = (roleVal === "fulltimer" ? "20:00" : "18:00");
+            var oldU = users[rawUser] || {};
+            var oldT = tutors.find(function(x) { return x.username === rawUser; }) || {};
+
+            var workDays = Array.isArray(oldU.workDays) ? oldU.workDays : [];
+            var workSchedule = oldU.workSchedule || null;
+            var fallbackStart = oldU.workStart || "09:00";
+            var fallbackEnd = oldU.checkoutTime || (roleVal === "fulltimer" ? "20:00" : "18:00");
 
             if (isMgr && isFullOrAdmin) {
+                workDays = [];
+                workSchedule = {};
                 window.tsDB.DAYS_ORDER.forEach(function(d) {
                     var isChk = Boolean((document.getElementById("f-tut-wd-chk-" + d) || {}).checked);
                     var stVal = (document.getElementById("f-tut-wd-start-" + d) || {}).value || "09:00";
@@ -1021,8 +1174,6 @@
                 }
             }
 
-            var oldU = users[rawUser] || {};
-            var oldT = tutors.find(function(x) { return x.username === rawUser; }) || {};
             var honorRatesPayload = isMgr
                 ? {
                     Reguler: Math.max(0, parseInt((document.getElementById("f-tut-rate-reg") || {}).value, 10) || 0),
@@ -1048,7 +1199,7 @@
             if (tIdx !== -1) tutors[tIdx] = tutPayload;
             else tutors.push(tutPayload);
 
-            // 2. Sinkron penuh ke users (Pengaturan Akun Tim, Tarif Honor, & Jam Pulang Per Hari)
+            // 2. Sinkron penuh ke users
             var passVal = existingUsername ? (oldU.password || "trika123") : ((document.getElementById("f-tut-pass") || {}).value || "trika123");
             users[rawUser] = Object.assign({}, oldU, {
                 username: rawUser,
@@ -1060,7 +1211,7 @@
                 workDays: isFullOrAdmin ? workDays : [],
                 workStart: isFullOrAdmin ? fallbackStart : "",
                 checkoutTime: isFullOrAdmin ? fallbackEnd : "",
-                monthlySalary: isFullOrAdmin ? Math.max(0, parseInt((document.getElementById("f-tut-monthly-salary") || {}).value, 10) || 0) : 0,
+                monthlySalary: isFullOrAdmin ? (isMgr ? Math.max(0, parseInt((document.getElementById("f-tut-monthly-salary") || {}).value, 10) || 0) : (oldU.monthlySalary || 2000000)) : 0,
                 honorRates: honorRatesPayload,
                 phone: tutPayload.phone,
                 active: (statusVal === "Aktif")
@@ -1069,8 +1220,376 @@
             window.tsDB.set("tutors", tutors);
             window.tsDB.set("users", users);
             window.tsApp.closeModal("modal-ts-dynamic");
-            window.tsApp.toast("Jadwal kerja " + nama + " tersimpan & tersinkron ke semua menu!", "success");
+            window.tsApp.toast("Data " + nama + " (" + rawUser + ") tersimpan & tersinkron!", "success");
             rerender();
+        },
+
+        deleteTutor: function(username) {
+            if (!canEditTutor()) { window.tsApp.toast("Hanya Manager & Admin yang dapat menghapus data tutor.", "error"); return; }
+            var me = window.tsAuth.getUser();
+            if (me && me.username === username) {
+                window.tsApp.toast("Tidak bisa menghapus akun Anda sendiri.", "error");
+                return;
+            }
+            var users = window.tsDB.get("users") || {};
+            var uTarget = users[username];
+            if (uTarget && uTarget.role === "manager") {
+                window.tsApp.toast("Akun Manager tidak dapat dihapus dari Data Tutor.", "error");
+                return;
+            }
+
+            var tutors = window.tsDB.get("tutors") || [];
+            var tTarget = tutors.find(function(x) { return x.username === username; });
+            var dispName = (uTarget && uTarget.nama) || (tTarget && tTarget.nama) || username;
+
+            var schedules = window.tsDB.get("schedules") || [];
+            var assigned = schedules.filter(function(s) {
+                return window.tsDB.getSlotTutors(s).indexOf(username) !== -1;
+            });
+
+            var warnMsg = "Yakin ingin menghapus permanen \"" + dispName + "\" (" + username + ") dari daftar Tutor & Akun Portal?";
+            if (assigned.length > 0) {
+                warnMsg += "\n\n⚠️ Perhatian: " + dispName + " masih tercatat pada " + assigned.length + " sesi jadwal. Nama pengajar tersebut akan otomatis dilepas dari sesi terkait.";
+            }
+
+            window.tsApp.dialog("confirm", "🗑️ Hapus Data Tutor / Staf", warnMsg, "", function(ok) {
+                if (!ok) return;
+                window.tsDB.set("tutors", tutors.filter(function(x) { return x.username !== username; }));
+                if (users[username]) {
+                    delete users[username];
+                    window.tsDB.set("users", users);
+                }
+                if (assigned.length > 0) {
+                    schedules.forEach(function(sch) {
+                        if (Array.isArray(sch.tutorUsernames)) {
+                            sch.tutorUsernames = sch.tutorUsernames.filter(function(u) { return u !== username; });
+                        }
+                    });
+                    window.tsDB.set("schedules", schedules);
+                }
+                window.tsDB.logAudit("Hapus Data Tutor", "Menghapus data & akun " + dispName + " (" + username + ").");
+                window.tsApp.closeModal("modal-ts-dynamic");
+                window.tsApp.toast("Data " + dispName + " berhasil dihapus.", "success");
+                rerender();
+            });
+        },
+
+        // =================================================================
+        // B2. FITUR TUKAR JADWAL (PERSETUJUAN MANAGER + PENGINGAT KE TUTOR)
+        // =================================================================
+        openSwapScheduleModal: function(presetSlotId, presetDate) {
+            var me = window.tsAuth.getUser();
+            if (!me) return;
+            var esc = window.tsApp.escapeHtml;
+            var schedules = window.tsDB.get("schedules") || [];
+            var staffList = window.tsDB.getAllAssignableStaff();
+            var staffMap = window.tsDB.getStaffNameMap();
+            var isMgrOrAdm = (me.role === "manager" || me.role === "admin" || me.role === "fulltimer");
+
+            var fromSlots = isMgrOrAdm
+                ? schedules.slice()
+                : schedules.filter(function(s) { return window.tsDB.getSlotTutors(s).indexOf(me.username) !== -1; });
+
+            fromSlots.sort(function(a, b) {
+                var aMine = window.tsDB.getSlotTutors(a).indexOf(me.username) !== -1 ? 0 : 1;
+                var bMine = window.tsDB.getSlotTutors(b).indexOf(me.username) !== -1 ? 0 : 1;
+                if (aMine !== bMine) return aMine - bMine;
+                var d = window.tsDB.DAYS_ORDER.indexOf(a.hari) - window.tsDB.DAYS_ORDER.indexOf(b.hari);
+                return d !== 0 ? d : (window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai));
+            });
+
+            if (fromSlots.length === 0) {
+                window.tsApp.toast("Anda belum memiliki sesi jadwal aktif untuk ditukar.", "error");
+                return;
+            }
+
+            var selFromSlot = fromSlots.find(function(s) { return s.id === presetSlotId; }) || fromSlots[0];
+            var fromSlotOpts = fromSlots.map(function(s) {
+                var tNames = formatStaffNames(window.tsDB.getSlotTutors(s), staffMap);
+                return '<option value="' + esc(s.id) + '"' + (s.id === selFromSlot.id ? " selected" : "") + '>' +
+                    esc(s.hari + " " + s.jamMulai + " • " + window.tsDB.getScheduleLabel(s) + " (" + s.ruangan + ") — " + tNames) +
+                '</option>';
+            }).join("");
+
+            var partnerOpts = staffList.filter(function(st) { return st.username !== me.username; }).map(function(st) {
+                var rTag = st.role === "manager" ? "Manager" : (st.role === "fulltimer" ? "Full Timer" : (st.role === "admin" ? "Admin" : "Tutor"));
+                return '<option value="' + esc(st.username) + '">' + esc(st.nama) + ' (' + rTag + ')</option>';
+            }).join("");
+
+            var defDate = presetDate || window.tsDB.getWeekDateMap(window.tsApp.getTodayISO())[selFromSlot.hari] || window.tsApp.getTodayISO();
+            var pendingSwaps = (window.tsDB.get("scheduleSwaps") || []).filter(function(x) { return x.status === "pending"; }).length;
+
+            var html =
+                '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; background:#FFF7EA; border:1px solid #F9CEA0; border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:12px; color:#8A4300;">' +
+                    '<div>ℹ️ Pengajuan butuh <b>persetujuan Manager</b>. Rekan pengajar tujuan otomatis mendapat <b>pengingat info</b>.</div>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.openSwapHistoryModal()">📋 Riwayat' + (pendingSwaps > 0 ? ' (' + pendingSwaps + ')' : '') + '</button>' +
+                '</div>' +
+                '<form onsubmit="window.tsSiswaMutasi.submitSwapRequest(event)">' +
+                    '<div class="portal-form-grid">' +
+                        '<div class="ts-form-group"><label class="ts-label">Jenis Penukaran *</label>' +
+                            '<select id="f-swp-type" class="ts-select" onchange="window.tsSiswaMutasi.refreshSwapFormUI()">' +
+                                '<option value="swap">🔄 Saling Tukar Jadwal (2 Sesi)</option>' +
+                                '<option value="handover">🤝 Minta Gantikan Mengajar (1 Sesi)</option>' +
+                            '</select>' +
+                        '</div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Masa Berlaku *</label>' +
+                            '<select id="f-swp-mode" class="ts-select" onchange="window.tsSiswaMutasi.refreshSwapFormUI()">' +
+                                '<option value="one_time">📅 Sekali Saja (1x Pertemuan)</option>' +
+                                '<option value="permanent">♾️ Permanen (Jadwal Mingguan)</option>' +
+                            '</select>' +
+                        '</div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">1. Pilih Sesi yang Ingin Ditukar *</label><select id="f-swp-from-slot" class="ts-select" required onchange="window.tsSiswaMutasi.syncSwapDefaultDate()">' + fromSlotOpts + '</select></div>' +
+                        '<div id="f-swp-date-wrap" class="ts-form-group full-span"><label class="ts-label">Tanggal Pertemuan (Untuk Tukar 1x) *</label><input type="date" id="f-swp-date" class="ts-input" value="' + esc(defDate) + '"></div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">2. Pilih Rekan Pengajar Tujuan *</label><select id="f-swp-to-user" class="ts-select" required onchange="window.tsSiswaMutasi.refreshSwapFormUI()">' + partnerOpts + '</select></div>' +
+                        '<div id="f-swp-to-slot-wrap" class="ts-form-group full-span"><label class="ts-label">3. Pilih Sesi Milik Rekan yang Ditukar *</label><select id="f-swp-to-slot" class="ts-select"></select></div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">Alasan / Catatan</label><input type="text" id="f-swp-reason" class="ts-input" placeholder="Misal: Ada keperluan keluarga / bentrok kuliah"></div>' +
+                    '</div>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
+                        '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">' + (me.role === "manager" ? "✅ Langsung Tukar Jadwal" : "📤 Ajukan ke Manager") + '</button>' +
+                    '</div>' +
+                '</form>';
+
+            window.tsApp.openDynamicModal("🔄 Tukar Jadwal Mengajar", html, 580);
+            this.refreshSwapFormUI();
+        },
+
+        syncSwapDefaultDate: function() {
+            var slotId = (document.getElementById("f-swp-from-slot") || {}).value;
+            var slot = (window.tsDB.get("schedules") || []).find(function(s) { return s.id === slotId; });
+            var dateInp = document.getElementById("f-swp-date");
+            if (slot && dateInp) {
+                var wm = window.tsDB.getWeekDateMap(window.tsApp.getTodayISO());
+                if (wm[slot.hari]) dateInp.value = wm[slot.hari];
+            }
+        },
+
+        refreshSwapFormUI: function() {
+            var typeVal = (document.getElementById("f-swp-type") || {}).value || "swap";
+            var modeVal = (document.getElementById("f-swp-mode") || {}).value || "one_time";
+            var toUser = (document.getElementById("f-swp-to-user") || {}).value || "";
+            var dateWrap = document.getElementById("f-swp-date-wrap");
+            var toSlotWrap = document.getElementById("f-swp-to-slot-wrap");
+            var toSlotSel = document.getElementById("f-swp-to-slot");
+
+            if (dateWrap) dateWrap.style.display = (modeVal === "one_time") ? "block" : "none";
+            if (toSlotWrap) toSlotWrap.style.display = (typeVal === "swap") ? "block" : "none";
+
+            if (toSlotSel && typeVal === "swap") {
+                var esc = window.tsApp.escapeHtml;
+                var fromSlotId = (document.getElementById("f-swp-from-slot") || {}).value || "";
+                var partnerSlots = (window.tsDB.get("schedules") || []).filter(function(s) {
+                    return s.id !== fromSlotId && window.tsDB.getSlotTutors(s).indexOf(toUser) !== -1;
+                }).sort(function(a, b) {
+                    var d = window.tsDB.DAYS_ORDER.indexOf(a.hari) - window.tsDB.DAYS_ORDER.indexOf(b.hari);
+                    return d !== 0 ? d : (window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai));
+                });
+
+                if (partnerSlots.length === 0) {
+                    toSlotSel.innerHTML = '<option value="">-- Rekan ini belum punya jadwal (gunakan mode Minta Gantikan) --</option>';
+                } else {
+                    toSlotSel.innerHTML = partnerSlots.map(function(s) {
+                        return '<option value="' + esc(s.id) + '">' + esc(s.hari + " " + s.jamMulai + " • " + window.tsDB.getScheduleLabel(s) + " (" + s.ruangan + ")") + '</option>';
+                    }).join("");
+                }
+            }
+        },
+
+        applyApprovedSwap: function(sw) {
+            var schedules = window.tsDB.get("schedules") || [];
+            var fromSlot = schedules.find(function(s) { return s.id === sw.fromSlotId; });
+            var toSlot = sw.toSlotId ? schedules.find(function(s) { return s.id === sw.toSlotId; }) : null;
+            if (!fromSlot) return;
+
+            var swapTutorInArr = function(arr, oldU, newU) {
+                var list = Array.isArray(arr) ? arr.slice() : [];
+                var replaced = list.map(function(u) { return u === oldU ? newU : u; });
+                if (replaced.indexOf(newU) === -1) replaced.push(newU);
+                return replaced.filter(function(v, i, a) { return a.indexOf(v) === i; });
+            };
+
+            if (sw.mode === "permanent") {
+                fromSlot.tutorUsernames = swapTutorInArr(fromSlot.tutorUsernames, sw.fromUsername, sw.toUsername);
+                if (sw.swapType === "swap" && toSlot) {
+                    toSlot.tutorUsernames = swapTutorInArr(toSlot.tutorUsernames, sw.toUsername, sw.fromUsername);
+                }
+                window.tsDB.set("schedules", schedules);
+                return;
+            }
+
+            // Mode 1x Pertemuan -> buat override sesi pengganti di scheduleOverrides
+            var overrides = window.tsDB.get("scheduleOverrides") || [];
+            var upsertOverride = function(slotObj, dateISO, oldU, newU, noteTxt) {
+                overrides = overrides.filter(function(o) { return !(o.scheduleId === slotObj.id && o.origDate === dateISO); });
+                overrides.push({
+                    id: "ovr_swp_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+                    scheduleId: slotObj.id,
+                    origDate: dateISO,
+                    origDay: window.tsDB.getDayNameFromISO(dateISO),
+                    origTutorUsernames: (slotObj.tutorUsernames || []).slice(),
+                    newDate: dateISO,
+                    newDay: window.tsDB.getDayNameFromISO(dateISO),
+                    newJamMulai: slotObj.jamMulai,
+                    newDurasiMenit: Number(slotObj.durasiMenit) || 60,
+                    newRuangan: slotObj.ruangan,
+                    newTutorUsernames: swapTutorInArr(slotObj.tutorUsernames, oldU, newU),
+                    reason: noteTxt,
+                    createdBy: sw.reviewedBy || sw.createdBy || "Manager",
+                    createdAt: new Date().toISOString()
+                });
+            };
+
+            var dateFrom = sw.date || window.tsApp.getTodayISO();
+            upsertOverride(fromSlot, dateFrom, sw.fromUsername, sw.toUsername, "Tukar jadwal dengan " + sw.toNama + (sw.reason ? " (" + sw.reason + ")" : ""));
+
+            if (sw.swapType === "swap" && toSlot) {
+                var weekMap = window.tsDB.getWeekDateMap(dateFrom);
+                var dateTo = weekMap[toSlot.hari] || dateFrom;
+                upsertOverride(toSlot, dateTo, sw.toUsername, sw.fromUsername, "Tukar jadwal dengan " + sw.fromNama + (sw.reason ? " (" + sw.reason + ")" : ""));
+            }
+            window.tsDB.set("scheduleOverrides", overrides);
+        },
+
+        submitSwapRequest: function(e) {
+            e.preventDefault();
+            var me = window.tsAuth.getUser();
+            if (!me) return;
+
+            var swapType = (document.getElementById("f-swp-type") || {}).value || "swap";
+            var modeVal = (document.getElementById("f-swp-mode") || {}).value || "one_time";
+            var fromSlotId = (document.getElementById("f-swp-from-slot") || {}).value || "";
+            var dateVal = (document.getElementById("f-swp-date") || {}).value || window.tsApp.getTodayISO();
+            var toUser = (document.getElementById("f-swp-to-user") || {}).value || "";
+            var toSlotId = (swapType === "swap") ? ((document.getElementById("f-swp-to-slot") || {}).value || "") : "";
+            var reasonVal = ((document.getElementById("f-swp-reason") || {}).value || "").trim();
+
+            var schedules = window.tsDB.get("schedules") || [];
+            var fromSlot = schedules.find(function(s) { return s.id === fromSlotId; });
+            var toSlot = toSlotId ? schedules.find(function(s) { return s.id === toSlotId; }) : null;
+
+            if (!fromSlot || !toUser) {
+                window.tsApp.toast("Pilih sesi asal dan rekan pengajar tujuan.", "error");
+                return;
+            }
+            if (swapType === "swap" && !toSlot) {
+                window.tsApp.toast("Pilih sesi milik rekan, atau ubah ke mode Minta Gantikan Mengajar.", "error");
+                return;
+            }
+
+            var fromTuts = window.tsDB.getSlotTutors(fromSlot);
+            var fromUser = (fromTuts.indexOf(me.username) !== -1) ? me.username : (fromTuts[0] || me.username);
+            if (fromUser === toUser) {
+                window.tsApp.toast("Pengajar asal dan tujuan tidak boleh orang yang sama.", "error");
+                return;
+            }
+
+            var staffMap = window.tsDB.getStaffNameMap();
+            var fromLabel = fromSlot.hari.slice(0, 3) + " " + fromSlot.jamMulai + " " + window.tsDB.getScheduleLabel(fromSlot);
+            var summaryStr = (swapType === "swap" && toSlot)
+                ? (fromLabel + " ⇄ " + toSlot.hari.slice(0, 3) + " " + toSlot.jamMulai + " " + window.tsDB.getScheduleLabel(toSlot))
+                : (fromLabel + " ➔ digantikan " + (staffMap[toUser] || toUser));
+
+            var isMgr = (me.role === "manager");
+            var swObj = {
+                id: "swp_" + Date.now(),
+                mode: modeVal,
+                swapType: swapType,
+                date: dateVal,
+                fromUsername: fromUser,
+                fromNama: staffMap[fromUser] || fromUser,
+                fromSlotId: fromSlot.id,
+                toUsername: toUser,
+                toNama: staffMap[toUser] || toUser,
+                toSlotId: toSlot ? toSlot.id : "",
+                summary: summaryStr,
+                reason: reasonVal,
+                status: isMgr ? "approved" : "pending",
+                reviewedBy: isMgr ? me.nama : "",
+                reviewedAt: isMgr ? window.tsApp.getTodayISO() : "",
+                targetDismissed: false,
+                createdBy: me.nama,
+                createdAt: new Date().toISOString()
+            };
+
+            var swaps = window.tsDB.get("scheduleSwaps") || [];
+            swaps.unshift(swObj);
+            window.tsDB.set("scheduleSwaps", swaps);
+
+            if (isMgr) {
+                this.applyApprovedSwap(swObj);
+                window.tsDB.logAudit("Tukar Jadwal Langsung", swObj.fromNama + " ⇄ " + swObj.toNama + ": " + summaryStr);
+                window.tsApp.toast("✅ Jadwal berhasil ditukar & pengingat dikirim ke " + swObj.toNama + "!", "success");
+            } else {
+                window.tsDB.logAudit("Ajukan Tukar Jadwal", swObj.fromNama + " mengajukan tukar jadwal dengan " + swObj.toNama + ": " + summaryStr);
+                window.tsApp.toast("📤 Pengajuan dikirim ke Manager! Pengingat info tampil di akun " + swObj.toNama + ".", "success");
+            }
+
+            window.tsApp.closeModal("modal-ts-dynamic");
+            window.tsApp.updateAlertBadge();
+            window.tsApp.openPortalTab(window.tsApp.getActiveTab());
+        },
+
+        reviewSwapRequest: function(swapId, decision) {
+            if (!window.tsAuth.hasRole("manager")) {
+                window.tsApp.toast("Persetujuan tukar jadwal khusus Manager.", "error");
+                return;
+            }
+            var swaps = window.tsDB.get("scheduleSwaps") || [];
+            var sw = swaps.find(function(x) { return x.id === swapId; });
+            if (!sw) return;
+
+            var mgr = window.tsAuth.getUser();
+            sw.status = decision;
+            sw.reviewedBy = mgr ? mgr.nama : "Manager";
+            sw.reviewedAt = window.tsApp.getTodayISO();
+            sw.targetDismissed = false;
+
+            if (decision === "approved") {
+                this.applyApprovedSwap(sw);
+            }
+            window.tsDB.set("scheduleSwaps", swaps);
+            window.tsDB.logAudit(decision === "approved" ? "ACC Tukar Jadwal" : "Tolak Tukar Jadwal", sw.fromNama + " ⇄ " + sw.toNama + ": " + sw.summary);
+            window.tsApp.updateAlertBadge();
+            window.tsApp.toast(decision === "approved" ? "✅ Tukar jadwal disetujui & kalender otomatis diperbarui!" : "❌ Pengajuan tukar jadwal ditolak.", decision === "approved" ? "success" : "error");
+            window.tsApp.openPortalTab(window.tsApp.getActiveTab());
+        },
+
+        openSwapHistoryModal: function() {
+            var me = window.tsAuth.getUser();
+            if (!me) return;
+            var esc = window.tsApp.escapeHtml;
+            var isMgr = me.role === "manager";
+            var swaps = (window.tsDB.get("scheduleSwaps") || []).filter(function(sw) {
+                return isMgr || sw.fromUsername === me.username || sw.toUsername === me.username;
+            });
+
+            var rows = swaps.map(function(sw) {
+                var stBadge = sw.status === "approved"
+                    ? '<span class="ts-badge ts-badge-green">✅ Disetujui</span>'
+                    : (sw.status === "rejected" ? '<span class="ts-badge ts-badge-red">❌ Ditolak</span>' : '<span class="ts-badge ts-badge-orange">⏳ Menunggu Manager</span>');
+                return '<div class="ts-card" style="padding:11px 13px; margin-bottom:8px;">' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">' +
+                        '<strong>' + esc(sw.fromNama) + ' ⇄ ' + esc(sw.toNama) + '</strong>' +
+                        stBadge +
+                    '</div>' +
+                    '<div style="font-size:12px; color:var(--ts-brown);">' + (sw.mode === "permanent" ? "♾️ Permanen" : "📅 1x Tgl " + window.tsApp.formatTanggalIndo(sw.date)) + ' • ' + esc(sw.summary) + '</div>' +
+                    (sw.reason ? '<div class="ts-text-muted" style="font-size:11.5px; margin-top:2px;">Alasan: ' + esc(sw.reason) + '</div>' : '') +
+                    (isMgr && sw.status === "pending"
+                        ? '<div style="display:flex; gap:6px; margin-top:8px;">' +
+                            '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsSiswaMutasi.reviewSwapRequest(\'' + esc(sw.id) + '\', \'approved\')">✅ Setujui</button>' +
+                            '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsSiswaMutasi.reviewSwapRequest(\'' + esc(sw.id) + '\', \'rejected\')">❌ Tolak</button>' +
+                          '</div>'
+                        : '') +
+                '</div>';
+            }).join("");
+
+            var html =
+                '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">' +
+                    '<span class="ts-text-muted" style="font-size:12px;">Total ' + swaps.length + ' riwayat penukaran jadwal</span>' +
+                    '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsSiswaMutasi.openSwapScheduleModal()">➕ Ajukan Baru</button>' +
+                '</div>' +
+                '<div style="max-height:58vh; overflow-y:auto;">' + (rows || '<div class="ts-text-center ts-text-muted" style="padding:24px;">Belum ada riwayat tukar jadwal.</div>') + '</div>';
+            window.tsApp.openDynamicModal("📋 Riwayat Tukar Jadwal", html, 620);
         },
 
         // =================================================================
@@ -1717,19 +2236,74 @@
 
         var totalStartMin = 8 * 60, totalEndMin = 21 * 60;
         var slotCount = (totalEndMin - totalStartMin) / 15;
-
         var isSingleDay = _calDay !== "ALL";
-        var columns = isSingleDay
-            ? rooms.map(function(rm) { return { key: rm, label: "🏠 " + rm, sub: "", type: "room", day: _calDay, dateStr: weekMap[_calDay] || refDate, room: rm }; })
-            : (filtered.some(function(s) { return s.hari === "Minggu"; }) ? window.tsDB.DAYS_ORDER : window.tsDB.DAYS_ORDER.slice(0, 6)).map(function(d) {
+        var ROOM_COL_W = 136;
+
+        var columns = [];
+        var headerBlockHtml = "";
+        var boardStyle = "";
+
+        if (isSingleDay) {
+            columns = rooms.map(function(rm, rIdx) {
+                return {
+                    key: _calDay + "__" + rm,
+                    day: _calDay,
+                    dateStr: weekMap[_calDay] || refDate,
+                    room: rm,
+                    isDayEnd: (rIdx === rooms.length - 1),
+                    dayIdx: 0
+                };
+            });
+            var singleHeads = columns.map(function(col) {
+                var cnt = filtered.filter(function(s) { return s.hari === col.day && s.ruangan === col.room; }).length;
+                return '<div class="sched-cal-col-head">🏠 ' + esc(col.room) + ' <span style="font-size:10px; opacity:0.85;">(' + cnt + ')</span></div>';
+            }).join("");
+            headerBlockHtml = '<div class="sched-cal-header-row"><div class="sched-cal-time-head">Jam</div>' + singleHeads + '</div>';
+        } else {
+            // Mode SEMUA HARI: tampilkan setiap hari lengkap dengan sub-kolom semua ruangan (Vivara, Floria, Semaya, Akara)
+            var daysList = filtered.some(function(s) { return s.hari === "Minggu"; })
+                ? window.tsDB.DAYS_ORDER
+                : window.tsDB.DAYS_ORDER.slice(0, 6);
+
+            var dayGroupW = rooms.length * ROOM_COL_W;
+            var dayGroupHeads = "";
+            var roomSubHeads = "";
+
+            daysList.forEach(function(d, dIdx) {
                 var dDate = weekMap[d] || refDate;
-                return { key: d, label: d, sub: window.tsApp.formatTanggalIndo(dDate).slice(0, 6), type: "day", day: d, dateStr: dDate, room: rooms[0] };
+                var dShort = window.tsApp.formatTanggalIndo(dDate).slice(0, 6);
+                var dayCnt = filtered.filter(function(s) { return s.hari === d; }).length;
+                var isLastDay = (dIdx === daysList.length - 1);
+
+                dayGroupHeads +=
+                    '<div class="sched-cal-day-group-head' + (dIdx % 2 === 1 ? ' is-alt' : '') + (!isLastDay ? ' has-day-sep' : '') + '" style="flex:0 0 ' + dayGroupW + 'px; width:' + dayGroupW + 'px;">' +
+                        '<span>📅 ' + esc(d) + '</span> ' +
+                        '<span style="font-size:10.5px; font-weight:600; opacity:0.88;">' + esc(dShort) + ' (' + dayCnt + ' sesi)</span>' +
+                    '</div>';
+
+                rooms.forEach(function(rm, rIdx) {
+                    var isDayEnd = (rIdx === rooms.length - 1) && !isLastDay;
+                    var rmCnt = filtered.filter(function(s) { return s.hari === d && s.ruangan === rm; }).length;
+                    columns.push({
+                        key: d + "__" + rm,
+                        day: d,
+                        dateStr: dDate,
+                        room: rm,
+                        isDayEnd: isDayEnd,
+                        dayIdx: dIdx
+                    });
+                    roomSubHeads +=
+                        '<div class="sched-cal-room-subhead' + (isDayEnd ? ' has-day-sep' : '') + '" style="flex:0 0 ' + ROOM_COL_W + 'px; width:' + ROOM_COL_W + 'px;">' +
+                            '🏠 ' + esc(rm) + ' <span style="opacity:0.8;">(' + rmCnt + ')</span>' +
+                        '</div>';
+                });
             });
 
-        var headerHtml = '<div class="sched-cal-time-head">Jam</div>' + columns.map(function(col) {
-            var cnt = filtered.filter(function(s) { return col.type === "room" ? (s.ruangan === col.key) : (s.hari === col.key); }).length;
-            return '<div class="sched-cal-col-head">' + esc(col.label) + (col.sub ? '<div style="font-size:10px; font-weight:600; opacity:0.85;">' + esc(col.sub) + ' (' + cnt + ')</div>' : ' <span style="font-size:10px; opacity:0.85;">(' + cnt + ')</span>') + '</div>';
-        }).join("");
+            boardStyle = ' style="width:max-content; min-width:100%;"';
+            headerBlockHtml =
+                '<div class="sched-cal-header-row"><div class="sched-cal-time-head">Hari</div>' + dayGroupHeads + '</div>' +
+                '<div class="sched-cal-subhead-row"><div class="sched-cal-time-head sub">Jam</div>' + roomSubHeads + '</div>';
+        }
 
         var axisHtml = "";
         for (var i = 0; i < slotCount; i++) {
@@ -1747,7 +2321,7 @@
                 emptyCells += '<div class="' + cCls + '" data-hover-time="' + (canEdit ? '+ ' + cTime : '') + '"' + clickAttr + '></div>';
             }
 
-            var colEvs = filtered.filter(function(s) { return col.type === "room" ? (s.ruangan === col.key) : (s.hari === col.key); });
+            var colEvs = filtered.filter(function(s) { return s.hari === col.day && s.ruangan === col.room; });
             var blocks = assignOverlapColumns(colEvs).map(function(it) {
                 var ev = it.ev;
                 if (it.end <= totalStartMin || it.start >= totalEndMin) return "";
@@ -1764,30 +2338,32 @@
                     : (ev.isOverride ? '<span class="override-pill-tag">' + esc(ev.overrideBadge) + '</span>' : window.tsDB.formatDurasiLabel(ev.durasiMenit));
 
                 return '<div class="sched-event-block ' + colorCls + '" style="top:' + topPx + 'px; height:' + heightPx + 'px; left:calc(' + lPct + '% + 3px); width:calc(' + wPct + '% - 6px);" ' +
-                    'onclick="event.stopPropagation(); window.tsSiswaMutasi.openSessionInfoModal(\'' + esc(ev.baseScheduleId) + '\', \'' + esc(ev.occurrenceDate) + '\', \'' + esc(ev.overrideId || '') + '\')" title="Klik untuk info sesi, edit, rencanakan ulang, atau cancel">' +
+                    'onclick="event.stopPropagation(); window.tsSiswaMutasi.openSessionInfoModal(\'' + esc(ev.baseScheduleId) + '\', \'' + esc(ev.occurrenceDate) + '\', \'' + esc(ev.overrideId || '') + '\')" title="Klik untuk info sesi, edit, tukar jadwal, atau cancel">' +
                     '<div class="sched-ev-time"><span>⏰ ' + esc(ev.jamMulai) + '–' + window.tsDB.getSlotEndTime(ev) + '</span><span>' + topRightBadge + '</span></div>' +
                     '<div class="sched-ev-title">' + esc((prog ? prog.nama : "Program") + " • " + (ev.jenisKelas || "Reguler")) + '</div>' +
                     '<div class="sched-ev-meta">👩‍🏫 ' + esc(names) + '</div>' +
-                    (heightPx >= 76 ? '<div class="sched-ev-meta">' + (isSingleDay ? ('👥 ' + q.filled + '/' + q.max + ' Siswa' + (q.isFull ? ' FULL' : '')) : ('🏠 ' + esc(ev.ruangan) + ' • ' + q.filled + '/' + q.max)) + '</div>' : '') +
+                    (heightPx >= 76 ? '<div class="sched-ev-meta">👥 ' + q.filled + '/' + q.max + ' Siswa' + (q.isFull ? ' FULL' : '') + '</div>' : '') +
                 '</div>';
             }).join("");
 
-            return '<div class="sched-cal-col">' + emptyCells + blocks + '</div>';
+            var colCls = "sched-cal-col" + (!isSingleDay && col.dayIdx % 2 === 1 ? " is-day-alt" : "") + (!isSingleDay && col.isDayEnd ? " has-day-sep" : "");
+            var colStyle = !isSingleDay ? (' style="flex:0 0 ' + ROOM_COL_W + 'px; width:' + ROOM_COL_W + 'px; min-width:' + ROOM_COL_W + 'px;"') : '';
+            return '<div class="' + colCls + '"' + colStyle + '>' + emptyCells + blocks + '</div>';
         }).join("");
 
         return '' +
             '<div class="sched-cal-shell">' +
                 '<div class="sched-cal-legend">' +
                     '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
-                        '<b>' + (isSingleDay ? '📅 ' + esc(_calDay) + ', ' + window.tsApp.formatTanggalIndo(weekMap[_calDay] || refDate) : '📅 Minggu: ' + window.tsApp.formatTanggalIndo(weekMap["Senin"]) + ' – ' + window.tsApp.formatTanggalIndo(weekMap["Sabtu"])) + '</b>' +
+                        '<b>' + (isSingleDay ? '📅 ' + esc(_calDay) + ', ' + window.tsApp.formatTanggalIndo(weekMap[_calDay] || refDate) : '📅 Minggu: ' + window.tsApp.formatTanggalIndo(weekMap["Senin"]) + ' – ' + window.tsApp.formatTanggalIndo(weekMap["Sabtu"]) + ' (Geser kanan ➔ lihat hari &amp; ruang lain)') + '</b>' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.shiftCalendarWeek(-7)">◀ Minggu Lalu</button>' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.setCalendarFilter(null,null,null,null, window.tsApp.getTodayISO())">Minggu Ini</button>' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.shiftCalendarWeek(7)">Minggu Depan ▶</button>' +
                     '</div>' +
-                    '<div style="display:flex; gap:6px; flex-wrap:wrap;"><span class="override-pill-tag">🔄 Sesi Pengganti</span><span class="ts-badge ts-badge-red">Calistung</span><span class="ts-badge ts-badge-brown">English</span><span class="ts-badge ts-badge-orange">Bimbel SD</span><span class="ts-badge ts-badge-green">MIPA SMP</span></div>' +
+                    '<div style="display:flex; gap:5px; flex-wrap:wrap;"><span class="override-pill-tag">🔄 Pengganti</span><span class="ts-badge ts-badge-red">Calistung</span><span class="ts-badge ts-badge-brown">English</span><span class="ts-badge ts-badge-orange">SD</span><span class="ts-badge ts-badge-green">SMP</span><span class="ts-badge ts-badge-blue">SMA</span><span class="ts-badge" style="background:#F3E8FF; color:#6B21A8; border:1px solid #D8B4FE;">TKA SD/SMP</span></div>' +
                 '</div>' +
-                '<div class="sched-cal-scroll"><div class="sched-cal-board">' +
-                    '<div class="sched-cal-header-row">' + headerHtml + '</div>' +
+                '<div class="sched-cal-scroll"><div class="sched-cal-board"' + boardStyle + '>' +
+                    headerBlockHtml +
                     '<div class="sched-cal-body-row"><div class="sched-cal-time-axis">' + axisHtml + '</div>' + colsHtml + '</div>' +
                 '</div></div>' +
             '</div>';
@@ -1828,26 +2404,53 @@
             : tutors.length;
 
         var cutiStudentsCount = students.filter(function(s) { return s.status === "Cuti"; }).length;
+        var allStaffCount = Object.keys(usersAll).filter(function(k) { return usersAll[k] && usersAll[k].role !== "manager"; }).length;
         var subTabsHtml =
             '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "jadwal" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'jadwal\')">📅 Jadwal &amp; Kuota <span class="portal-subtab-count">' + schedules.length + '</span></button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "siswa" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'siswa\')">👨‍🎓 Data Siswa <span class="portal-subtab-count">' + activeStudentsCount + '</span></button>' +
-                (canTutor ? '<button type="button" class="portal-subtab-btn' + (_subTab === "tutor" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'tutor\')">👩‍🏫 ' + (isMgr ? 'Data Tutor &amp; Staf' : 'Data Tutor') + ' <span class="portal-subtab-count">' + staffCountBadge + '</span></button>' : '') +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "waiting" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'waiting\')">⏳ Waiting List' + (waitingPendingCount > 0 ? ' <span class="portal-subtab-count">' + waitingPendingCount + '</span>' : '') + '</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "cuti" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'cuti\')">🏖️ Informasi Cuti' + (cutiStudentsCount > 0 ? ' <span class="portal-subtab-count">' + cutiStudentsCount + '</span>' : '') + '</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "mutasi" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'mutasi\')">🔄 Data Mutasi' + (redAlertStudents.length > 0 ? ' <span class="portal-subtab-count danger">!' + redAlertStudents.length + '</span>' : '') + '</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "jadwal" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'jadwal\')">📅 Jadwal <span class="portal-subtab-count">' + schedules.length + '</span></button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "siswa" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'siswa\')">👨‍🎓 Siswa <span class="portal-subtab-count">' + activeStudentsCount + '</span></button>' +
+                (canTutor ? '<button type="button" class="portal-subtab-btn' + (_subTab === "tutor" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'tutor\')">👩‍🏫 Tutor &amp; Staf <span class="portal-subtab-count">' + allStaffCount + '</span></button>' : '') +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "waiting" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'waiting\')">⏳ Antrean' + (waitingPendingCount > 0 ? ' <span class="portal-subtab-count">' + waitingPendingCount + '</span>' : '') + '</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "cuti" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'cuti\')">🏖️ Cuti' + (cutiStudentsCount > 0 ? ' <span class="portal-subtab-count">' + cutiStudentsCount + '</span>' : '') + '</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "mutasi" ? " active" : "") + '" onclick="window.tsSiswaMutasi.setSubTab(\'mutasi\')">🔄 Mutasi' + (redAlertStudents.length > 0 ? ' <span class="portal-subtab-count danger">!' + redAlertStudents.length + '</span>' : '') + '</button>' +
             '</div>';
 
         var bodyHtml = "";
 
-        // --- SUB-TAB 1: DATA SISWA ---
+        // --- SUB-TAB 1: DATA SISWA (2 RUANG: BIMBEL REGULER & BIMBEL KHUSUS 12x PERTEMUAN) ---
         if (_subTab === "siswa") {
+            var allowAddSiswa = canAddSiswa();
             var allowEditSiswa = canEditSiswa();
+            var isKhususRoom = (_siswaRoomTab === "khusus");
+
+            var regActiveCnt = students.filter(function(s) { return s.status === "Aktif" && !s.isBimbelKhusus; }).length;
+            var khususActiveCnt = students.filter(function(s) { return s.status === "Aktif" && Boolean(s.isBimbelKhusus); }).length;
+
+            var roomSwitcherHtml =
+                '<div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin-bottom:14px;">' +
+                    '<button type="button" onclick="window.tsSiswaMutasi.setSiswaRoomTab(\'reguler\')" style="text-align:left; padding:12px 15px; border-radius:14px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; transition:0.15s; border:2px solid ' + (!isKhususRoom ? 'var(--ts-orange); background:#FFF4E5;' : 'var(--ts-border); background:#fff;') + '">' +
+                        '<div>' +
+                            '<div style="font-size:14.5px; font-weight:800; color:var(--ts-brown);">🏫 Bimbel Reguler</div>' +
+                            '<div class="ts-text-muted" style="font-size:11.5px;">Sistem pembayaran SPP bulanan standar</div>' +
+                        '</div>' +
+                        '<span class="ts-badge ' + (!isKhususRoom ? 'ts-badge-orange' : 'ts-badge-brown') + '">' + regActiveCnt + ' Aktif</span>' +
+                    '</button>' +
+                    '<button type="button" onclick="window.tsSiswaMutasi.setSiswaRoomTab(\'khusus\')" style="text-align:left; padding:12px 15px; border-radius:14px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; transition:0.15s; border:2px solid ' + (isKhususRoom ? '#7C3AED; background:#F5F3FF;' : 'var(--ts-border); background:#fff;') + '">' +
+                        '<div>' +
+                            '<div style="font-size:14.5px; font-weight:800; color:' + (isKhususRoom ? '#5B21B6' : 'var(--ts-brown)') + ';">⭐ Bimbel Khusus (12x Pertemuan)</div>' +
+                            '<div class="ts-text-muted" style="font-size:11.5px;">Hitung per 12x sesi berjalan • Pengingat SPP di ke-11</div>' +
+                        '</div>' +
+                        '<span class="ts-badge" style="background:' + (isKhususRoom ? '#7C3AED; color:#fff;' : '#F3E8FF; color:#6B21A8;') + '">' + khususActiveCnt + ' Aktif</span>' +
+                    '</button>' +
+                '</div>';
+
             var progFilterOpts = '<option value="ALL">Semua Program</option>' + programs.map(function(p) {
                 return '<option value="' + esc(p.id) + '"' + (_filterProgram === p.id ? " selected" : "") + '>' + esc(p.nama) + '</option>';
             }).join("");
 
             var filteredSiswa = students.filter(function(s) {
+                if (isKhususRoom && !s.isBimbelKhusus) return false;
+                if (!isKhususRoom && s.isBimbelKhusus) return false;
                 if (_filterStatusSiswa !== "ALL" && s.status !== _filterStatusSiswa) return false;
                 if (_filterProgram !== "ALL" && s.programId !== _filterProgram) return false;
                 if (_searchSiswa && s.nama.toLowerCase().indexOf(_searchSiswa.toLowerCase()) === -1) return false;
@@ -1861,10 +2464,33 @@
                 var isResolved = (alphaRes[s.id] && alphaRes[s.id].alphaCount === alpha);
                 var isRed = s.status === "Aktif" && alpha >= threshold && !isResolved;
                 var sesiList = getStudentScheduleSummaries(s.id, schedules, progsMap);
+
+                var progressColHtml = "";
+                if (isKhususRoom) {
+                    var progK = (typeof window.tsDB.getKhususStudentProgress === "function") ? window.tsDB.getKhususStudentProgress(s.id) : null;
+                    var actPkg = progK ? progK.activePkg : { pkgNum: 1, count: 0, periodLabel: "-", isPaid: false };
+                    var pctK = Math.min(100, Math.round((actPkg.count / 12) * 100));
+                    var needRem = Boolean(progK && progK.needReminder);
+
+                    progressColHtml =
+                        '<td>' +
+                            '<div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:3px;">' +
+                                '<button type="button" class="ts-btn ' + (needRem ? 'ts-btn-danger' : 'ts-btn-outline') + ' ts-btn-xs" onclick="window.tsSiswaMutasi.openKhususProgressModal(\'' + esc(s.id) + '\')" title="Klik untuk rincian tanggal pertemuan">' +
+                                    '📊 ' + actPkg.count + ' / 12' + (needRem ? ' 🔔' : '') +
+                                '</button>' +
+                                '<span class="ts-badge ' + (actPkg.isPaid ? 'ts-badge-green' : 'ts-badge-orange') + '" style="font-size:10px;">Paket ' + actPkg.pkgNum + (actPkg.isPaid ? ' ✓' : '') + '</span>' +
+                            '</div>' +
+                            '<div class="portal-quota-bar" style="width:120px; height:6px;"><div class="portal-quota-fill ' + (actPkg.count >= 11 ? 'warn' : '') + '" style="width:' + pctK + '%;"></div></div>' +
+                            '<div class="ts-text-muted" style="font-size:10.5px; margin-top:2px;">' + esc(actPkg.periodLabel) + '</div>' +
+                        '</td>';
+                }
+
                 return '<tr class="' + (isRed ? "row-alert-red" : "") + '">' +
                     '<td>' + (idx + 1) + '</td>' +
                     '<td>' +
-                        '<strong>' + esc(s.nama) + '</strong>' + (isRed ? ' <span class="ts-badge ts-badge-red">🚨 Alpha ' + alpha + 'x</span>' : '') +
+                        '<strong>' + esc(s.nama) + '</strong> ' +
+                        (isKhususRoom ? '<span class="ts-badge" style="background:#F3E8FF; color:#6B21A8; font-size:10px;">⭐ Khusus</span>' : '') +
+                        (isRed ? ' <span class="ts-badge ts-badge-red">🚨 Alpha ' + alpha + 'x</span>' : '') +
                         '<div class="ts-text-muted" style="font-size:11.5px;">Ortu: ' + esc(s.ortuNama) + ' (' + esc(s.ortuWa) + ')</div>' +
                         (s.catatanKhusus ? '<div style="margin-top:4px; font-size:11px; background:#FFF4E5; color:#8A4300; border:1px solid #F9CEA0; padding:3px 7px; border-radius:7px;">📌 ' + esc(s.catatanKhusus) + '</div>' : '') +
                     '</td>' +
@@ -1873,6 +2499,7 @@
                         '<div class="ts-text-muted" style="font-size:11px;">📍 ' + esc(s.alamat || "-") + '</div>' +
                     '</td>' +
                     '<td><strong>' + esc(p ? p.nama : "-") + '</strong> • <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + esc(s.jenisKelas || "Reguler") + '</span><div class="ts-text-muted" style="font-size:11px; margin-top:2px;">' + (sesiList.length > 0 ? esc(sesiList.join(", ")) : "Belum masuk sesi") + '</div></td>' +
+                    progressColHtml +
                     '<td>' + window.tsApp.formatTanggalIndo(s.tglMasuk) + '</td>' +
                     '<td>' + (s.tglKeluar ? window.tsApp.formatTanggalIndo(s.tglKeluar) : "-") + '</td>' +
                     '<td><span class="ts-badge ' + (s.status === "Aktif" ? "ts-badge-green" : "ts-badge-brown") + '">' + esc(s.status) + '</span></td>' +
@@ -1884,7 +2511,15 @@
                 '</tr>';
             }).join("");
 
+            var infoKhususBar = isKhususRoom
+                ? '<div style="background:#F5F3FF; border:1px solid #C4B5FD; border-left:4px solid #7C3AED; border-radius:12px; padding:10px 14px; margin-bottom:12px; font-size:12px; color:#4C1D95;">' +
+                    '⭐ <b>Aturan Bimbel Khusus (12x Pertemuan):</b> Pertemuan dihitung otomatis jika tutor <b>Check-in &amp; mengisi Presensi</b> pada tanggal kelas. Siswa yang Hadir, Sakit, Izin, maupun Alpha saat kelas berjalan tetap dihitung 1 pertemuan. Pengingat SPP otomatis muncul ke Admin &amp; Manager pada pertemuan ke-11.' +
+                  '</div>'
+                : '';
+
             bodyHtml =
+                roomSwitcherHtml +
+                infoKhususBar +
                 '<div class="portal-toolbar">' +
                     '<div class="portal-toolbar-filters">' +
                         '<input type="text" id="ts-siswa-search-inp" class="ts-input" placeholder="🔍 Cari nama siswa..." value="' + esc(_searchSiswa) + '" oninput="window.tsSiswaMutasi.onSearchSiswaLive(this.value)">' +
@@ -1892,48 +2527,48 @@
                         '<select class="ts-select" onchange="window.tsSiswaMutasi.setFilterSiswa(null, null, this.value)"><option value="Aktif"' + (_filterStatusSiswa === "Aktif" ? " selected" : "") + '>Siswa Aktif</option><option value="Cuti"' + (_filterStatusSiswa === "Cuti" ? " selected" : "") + '>Sedang Cuti</option><option value="Keluar"' + (_filterStatusSiswa === "Keluar" ? " selected" : "") + '>Keluar</option><option value="ALL"' + (_filterStatusSiswa === "ALL" ? " selected" : "") + '>Semua</option></select>' +
                     '</div>' +
                     '<div class="portal-toolbar-actions">' +
-                        (allowEditSiswa
-                            ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsImport && window.tsImport.openModal(\'siswa\')">📥 Import Excel/PDF</button>' +
-                              '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormSiswa()">➕ Tambah Siswa</button>'
-                            : '<span class="ts-badge ts-badge-brown">🔒 Mode Lihat Data Siswa</span>') +
+                        (allowEditSiswa ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsImport && window.tsImport.openModal(\'siswa\')">📥 Import</button>' : '') +
+                        (allowAddSiswa ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormSiswa()">➕ Tambah Siswa' + (isKhususRoom ? ' Khusus' : '') + '</button>' : '') +
                     '</div>' +
                 '</div>' +
-                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Nama Siswa, Wali &amp; Catatan</th><th>Sekolah &amp; Alamat</th><th>Program, Kelas &amp; Sesi</th><th>Tgl Masuk</th><th>Tgl Keluar</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
-                (rowsHtml || '<tr><td colspan="8" class="ts-text-center" style="padding:24px;">Belum ada data siswa.</td></tr>') + '</tbody></table></div>';
+                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Nama Siswa, Wali &amp; Catatan</th><th>Sekolah &amp; Alamat</th><th>Program, Kelas &amp; Sesi</th>' + (isKhususRoom ? '<th>Progres (12x)</th>' : '') + '<th>Tgl Masuk</th><th>Tgl Keluar</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+                (rowsHtml || '<tr><td colspan="' + (isKhususRoom ? 9 : 8) + '" class="ts-text-center" style="padding:24px;">Belum ada data siswa di ruang ' + (isKhususRoom ? 'Bimbel Khusus' : 'Bimbel Reguler') + '.</td></tr>') + '</tbody></table></div>';
         }
 
-        // --- SUB-TAB 2: DATA TUTOR & STAF (PERAN + JAM KERJA SINKRON) ---
+        // --- SUB-TAB 2: DATA TUTOR & STAF (TERMASUK MS ALIFA & MS NADIA + TOMBOL HAPUS) ---
         else if (_subTab === "tutor" && canTutor) {
             var tutMapByUser = {};
             tutors.forEach(function(t) { tutMapByUser[t.username] = t; });
 
             var displayStaff = [];
-            if (isMgr) {
-                Object.keys(usersAll).forEach(function(k) {
-                    var u = usersAll[k];
-                    if (u.role === "manager") return;
-                    var tRec = tutMapByUser[k] || {};
-                    displayStaff.push({
-                        username: k,
-                        nama: u.nama || tRec.nama || k,
-                        role: u.role || "tutor",
-                        spesialisasi: tRec.spesialisasi || (u.role === "admin" ? "Administrasi" : (u.role === "fulltimer" ? "Full Timer" : "-")),
-                        phone: tRec.phone || u.phone || "-",
-                        tglMulai: tRec.tglMulai || "-",
-                        tglOff: tRec.tglOff || "",
-                        status: u.active === false ? "Off" : (tRec.status || "Aktif"),
-                        workSchedule: u.workSchedule || null,
-                        workDays: Array.isArray(u.workDays) ? u.workDays : [],
-                        workStart: u.workStart || "",
-                        checkoutTime: u.checkoutTime || ""
-                    });
+            var seenUsers = {};
+            Object.keys(usersAll).forEach(function(k) {
+                var u = usersAll[k];
+                if (!u || u.role === "manager") return;
+                seenUsers[k] = true;
+                var tRec = tutMapByUser[k] || {};
+                displayStaff.push({
+                    username: k,
+                    nama: u.nama || tRec.nama || k,
+                    role: u.role || "tutor",
+                    spesialisasi: tRec.spesialisasi || (u.role === "admin" ? "Administrasi & Pengajar" : (u.role === "fulltimer" ? "Full Timer & Pengajar" : "-")),
+                    phone: tRec.phone || u.phone || "-",
+                    tglMulai: tRec.tglMulai || "-",
+                    tglOff: tRec.tglOff || "",
+                    status: u.active === false ? "Off" : (tRec.status || "Aktif"),
+                    workSchedule: u.workSchedule || null,
+                    workDays: Array.isArray(u.workDays) ? u.workDays : [],
+                    workStart: u.workStart || "",
+                    checkoutTime: u.checkoutTime || ""
                 });
-            } else {
-                displayStaff = tutors.map(function(t) {
-                    return Object.assign({ role: "tutor", workSchedule: null, workDays: [], workStart: "", checkoutTime: "" }, t);
-                });
-            }
+            });
+            tutors.forEach(function(t) {
+                if (t && t.username && !seenUsers[t.username]) {
+                    displayStaff.push(Object.assign({ role: "tutor", workSchedule: null, workDays: [], workStart: "", checkoutTime: "" }, t));
+                }
+            });
 
+            var meNow = window.tsAuth.getUser();
             var tutRows = displayStaff.map(function(t, idx) {
                 var totalSesi = 0;
                 tutorAtt.forEach(function(rec) { if (rec.tutorUsername === t.username) totalSesi += (Number(rec.sesiValue) || 0); });
@@ -1943,32 +2578,36 @@
                 var jamKerjaHtml = (t.role === "admin" || t.role === "fulltimer")
                     ? summaryLines.map(function(ln) { return '<div style="font-size:11.5px; font-weight:700; color:var(--ts-brown);">' + esc(ln) + '</div>'; }).join("")
                     : '<span class="ts-text-muted" style="font-size:11.5px;">Part-Time (' + jmlSlot + ' sesi/mgg)</span>';
+                var canDelThis = !(meNow && meNow.username === t.username);
 
                 return '<tr>' +
                     '<td>' + (idx + 1) + '</td>' +
-                    '<td><strong>' + esc(t.nama) + '</strong> <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + roleLabel + '</span><div class="ts-text-muted" style="font-size:11.5px;">User: ' + esc(t.username) + ' • WA: ' + esc(t.phone) + '</div></td>' +
+                    '<td><strong>' + esc(t.nama) + '</strong> <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + roleLabel + '</span><div class="ts-text-muted" style="font-size:11.5px;">User: <code>' + esc(t.username) + '</code> • WA: ' + esc(t.phone) + '</div></td>' +
                     '<td>' + esc(t.spesialisasi) + '</td>' +
                     '<td>' + jamKerjaHtml + '</td>' +
                     '<td>' + (t.tglMulai !== "-" ? window.tsApp.formatTanggalIndo(t.tglMulai) : "-") + (t.tglOff ? '<div class="ts-text-muted" style="font-size:10.5px;">Off: ' + window.tsApp.formatTanggalIndo(t.tglOff) + '</div>' : '') + '</td>' +
                     '<td><span class="ts-badge ts-badge-blue">' + totalSesi + ' Sesi</span></td>' +
                     '<td><span class="ts-badge ' + (t.status === "Aktif" ? "ts-badge-green" : "ts-badge-brown") + '">' + esc(t.status) + '</span></td>' +
-                    '<td><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.openFormTutor(\'' + esc(t.username) + '\')">✏️ Edit</button></td>' +
+                    '<td><div style="display:flex; gap:5px;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.openFormTutor(\'' + esc(t.username) + '\')">✏️ Edit</button>' +
+                        (canDelThis ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsSiswaMutasi.deleteTutor(\'' + esc(t.username) + '\')" title="Hapus Data Tutor/Staf">🗑️</button>' : '') +
+                    '</div></td>' +
                 '</tr>';
             }).join("");
 
             bodyHtml =
-                '<div class="portal-toolbar"><div><strong>' + (isMgr ? 'Daftar Tutor, Full Timer, &amp; Admin' : 'Daftar Tutor Trika Sentia') + '</strong><div class="ts-text-muted" style="font-size:12px;">' + (isMgr ? 'Atur peran &amp; jam kerja multi-hari Admin/Full Timer; otomatis tersinkron ke Pengaturan Akun Tim &amp; Jam Pulang.' : 'Daftar pengajar aktif Trika Sentia.') + '</div></div><div class="portal-toolbar-actions"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsImport && window.tsImport.openModal(\'tutor\')">📥 Import Excel/PDF</button><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormTutor()">➕ Tambah ' + (isMgr ? 'Staf / Tutor' : 'Tutor') + '</button></div></div>' +
+                '<div class="portal-toolbar"><div><strong>Daftar Tutor, Full Timer, &amp; Admin</strong><div class="ts-text-muted" style="font-size:12px;">Seluruh pengajar &amp; staf aktif otomatis tampil di sini. Username dapat diubah langsung melalui tombol Edit.</div></div><div class="portal-toolbar-actions"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsImport && window.tsImport.openModal(\'tutor\')">📥 Import</button><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormTutor()">➕ Tambah Tutor / Staf</button></div></div>' +
                 '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Nama &amp; Peran</th><th>Spesialisasi</th><th>Jam Kerja / Sesi</th><th>Mulai / Off</th><th>Rekap</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
                 (tutRows || '<tr><td colspan="8" class="ts-text-center" style="padding:24px;">Belum ada data.</td></tr>') + '</tbody></table></div>';
         }
 
         // --- SUB-TAB 3: JADWAL & KUOTA (4 DROPDOWN + TAMBAH SESI + PER PROGRAM) ---
         else if (_subTab === "jadwal") {
-            var dayOpts = '<option value="ALL"' + (_calDay === "ALL" ? " selected" : "") + '>📅 Semua Hari</option>' + window.tsDB.DAYS_ORDER.map(function(d) {
-                return '<option value="' + d + '"' + (_calDay === d ? " selected" : "") + '>🗓️ ' + d + ' (Per Ruangan)</option>';
+            var dayOpts = '<option value="ALL"' + (_calDay === "ALL" ? " selected" : "") + '>📅 Hari</option>' + window.tsDB.DAYS_ORDER.map(function(d) {
+                return '<option value="' + d + '"' + (_calDay === d ? " selected" : "") + '>🗓️ ' + d + ' (Per Ruang)</option>';
             }).join("");
 
-            var progOpts = '<option value="ALL"' + (_calProgramId === "ALL" ? " selected" : "") + '>⭐ Semua Program</option>' + programs.map(function(p) {
+            var progOpts = '<option value="ALL"' + (_calProgramId === "ALL" ? " selected" : "") + '>⭐ Program</option>' + programs.map(function(p) {
                 return '<option value="' + esc(p.id) + '"' + (_calProgramId === p.id ? " selected" : "") + '>' + esc(p.nama) + '</option>';
             }).join("");
 
@@ -1978,7 +2617,7 @@
                 return d !== 0 ? d : (window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai));
             });
 
-            var sesiOpts = '<option value="ALL"' + (_calSesiFilter === "ALL" ? " selected" : "") + '>🎯 Semua Sesi</option>' +
+            var sesiOpts = '<option value="ALL"' + (_calSesiFilter === "ALL" ? " selected" : "") + '>🎯 Sesi</option>' +
                 '<optgroup label="Filter Jenis Kelas">' +
                     window.tsDB.CLASS_TYPES.map(function(jt) {
                         var v = "TYPE:" + jt;
@@ -1991,7 +2630,7 @@
                     }).join("") +
                 '</optgroup>';
 
-            var staffOpts = '<option value="ALL"' + (_calTutor === "ALL" ? " selected" : "") + '>👩‍🏫 Semua Pengajar/Staf</option>' + assignableStaff.map(function(s) {
+            var staffOpts = '<option value="ALL"' + (_calTutor === "ALL" ? " selected" : "") + '>👩‍🏫 Pengajar</option>' + assignableStaff.map(function(s) {
                 var rLbl = s.role === "manager" ? "Manager" : (s.role === "fulltimer" ? "Full Timer" : (s.role === "admin" ? "Admin" : "Tutor"));
                 return '<option value="' + esc(s.username) + '"' + (_calTutor === s.username ? " selected" : "") + '>' + esc(s.nama) + ' (' + rLbl + ')</option>';
             }).join("");
@@ -2054,16 +2693,12 @@
                         '<select class="ts-select" onchange="window.tsSiswaMutasi.setCalendarFilter(null, null, null, this.value)">' + staffOpts + '</select>' +
                     '</div>' +
                     '<div class="portal-toolbar-actions">' +
-                        '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsAbsensiJurnal && window.tsAbsensiJurnal.openPresensiHub()">📝 Presensi Mengajar</button>' +
-                        '<div id="ts-jadwal-more-wrap" class="ts-more-menu-wrap">' +
-                            '<button type="button" class="ts-more-btn" onclick="window.tsSiswaMutasi.toggleJadwalMoreMenu(event)" title="Menu Lainnya (Tambah Sesi, Import, PDF)" aria-label="Menu Lainnya">⋮</button>' +
-                            '<div class="ts-more-dropdown">' +
-                                (canEdit ? '<button type="button" class="ts-more-item accent" onclick="window.tsSiswaMutasi.closeJadwalMoreMenu(); window.tsSiswaMutasi.openFormSlotJadwal()"><span>➕</span><span>Tambah Sesi</span></button>' : '') +
-                                (canEdit ? '<button type="button" class="ts-more-item" onclick="window.tsSiswaMutasi.closeJadwalMoreMenu(); window.tsImport && window.tsImport.openModal(\'jadwal\')"><span>📥</span><span>Import Excel / PDF</span></button>' : '') +
-                                (canEdit ? '<div class="ts-more-divider"></div>' : '') +
-                                '<button type="button" class="ts-more-item" onclick="window.tsSiswaMutasi.closeJadwalMoreMenu(); window.tsSiswaMutasi.triggerPdfJadwalBulanan()"><span>🖨️</span><span>Cetak PDF Jadwal</span></button>' +
-                            '</div>' +
-                        '</div>' +
+                        '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsAbsensiJurnal && window.tsAbsensiJurnal.openPresensiHub()" title="Presensi Mengajar">📝 Presensi</button>' +
+                        (canEdit ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsSiswaMutasi.openFormSlotJadwal()" title="Tambah Sesi Baru">➕ Sesi</button>' : '') +
+                        '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsSiswaMutasi.openSwapScheduleModal()" title="Ajukan Tukar Jadwal">🔄 Tukar</button>' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.openSwapHistoryModal()" title="Riwayat Tukar Jadwal">📋 Riwayat</button>' +
+                        (canEdit ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsImport && window.tsImport.openModal(\'jadwal\')" title="Import Jadwal Excel/PDF">📥 Import</button>' : '') +
+                        '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsSiswaMutasi.triggerPdfJadwalBulanan()" title="Cetak PDF Jadwal">🖨️ PDF</button>' +
                     '</div>' +
                 '</div>' +
                 buildScheduleCalendarHtml(schedules, progsMap, staffNameMap) +

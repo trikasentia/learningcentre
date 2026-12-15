@@ -871,8 +871,8 @@
 
         var subTabsHtml =
             '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "presensi" ? " active" : "") + '" onclick="window.tsAbsensiJurnal.setSubTab(\'presensi\')">✅ Presensi Mengajar Hari Ini</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "rekap" ? " active" : "") + '" onclick="window.tsAbsensiJurnal.setSubTab(\'rekap\')">📊 Rekap Presensi (Hari / Minggu / Bulan)</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "presensi" ? " active" : "") + '" onclick="window.tsAbsensiJurnal.setSubTab(\'presensi\')">✅ Presensi Hari Ini</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "rekap" ? " active" : "") + '" onclick="window.tsAbsensiJurnal.setSubTab(\'rekap\')">📊 Rekap Presensi</button>' +
             '</div>';
 
         if (_subTab === "rekap") {

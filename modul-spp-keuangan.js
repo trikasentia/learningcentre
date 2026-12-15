@@ -7,16 +7,34 @@
    ========================================================================= */
 
 (function() {
-    var _subTab = "spp"; // "spp", "honor", atau "bukubesar" (khusus Manager)
+    var _subTab = "spp"; // "spp", "spp-khusus", "nota", "honor", atau "bukubesar"
     var _selectedMonth = "";
     var _filterProgram = "ALL";
     var _filterPayStatus = "ALL";
     var _filterArrearsOnly = false;
     var _searchQuery = "";
+    var _khususFilterProgram = "ALL";
+    var _khususFilterStatus = "ALL";
+    var _khususSearch = "";
+    var _khususDraftProof = { dataUrl: "", name: "", type: "" };
     var _ledgerFilterType = "ALL"; // "ALL", "IN", atau "OUT"
     var _pendingExcelExport = null;
     var _lastAutoReceiptPdf = null;
     var _multiPayDraftProof = { dataUrl: "", name: "", type: "" };
+
+    function formatMonthRangeIndo(startYm, endYm) {
+        var namaBulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        if (!startYm && !endYm) return "Belum ditentukan";
+        var s = String(startYm || endYm).slice(0, 7);
+        var e = String(endYm || startYm).slice(0, 7);
+        var p1 = s.split("-"), p2 = e.split("-");
+        if (p1.length !== 2 || p2.length !== 2) return s + (e && e !== s ? " – " + e : "");
+        var y1 = p1[0], m1 = namaBulan[parseInt(p1[1], 10) - 1] || p1[1];
+        var y2 = p2[0], m2 = namaBulan[parseInt(p2[1], 10) - 1] || p2[1];
+        if (y1 === y2 && m1 === m2) return m1 + " " + y1;
+        if (y1 === y2) return m1 + " – " + m2 + " " + y1;
+        return m1 + " " + y1 + " – " + m2 + " " + y2;
+    }
 
     function ensureMonth() {
         if (!_selectedMonth) _selectedMonth = window.tsApp.getMonthKey();
@@ -922,7 +940,7 @@
                 (hist && hist.unpaidMonths > 0 ? "\n_Info: Masih terdapat " + hist.unpaidMonths + " bulan SPP lain yang belum tercatat lunas (rincian lengkap terlampir di Kuitansi PDF)._\n" : "\n_Seluruh riwayat SPP sampai bulan ini tercatat LUNAS._\n") +
                 "\nTerima kasih atas kepercayaannya!";
 
-            var waBtn = '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsApp.openWhatsApp(\'' + st.ortuWa + '\', \'' + encodeURIComponent(waText) + '\')">💬 Kirim Teks ke WA Ortu</button>';
+            var waBtn = '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsApp.openWhatsApp(\'' + window.tsApp.escapeHtml(st.ortuWa) + '\', decodeURIComponent(\'' + encodeURIComponent(waText) + '\'))">💬 Kirim WA Ortu</button>';
             
             if (window.tsPdf && typeof window.tsPdf.openPrintPreviewModal === "function") {
                 window.tsPdf.openPrintPreviewModal("🧾 Kuitansi SPP Lunas", built.html, built.fileName, waBtn);
@@ -1073,7 +1091,7 @@
             }
             var monthKey = ensureMonth();
             var rp = window.tsApp.formatRupiah;
-            var students = (window.tsDB.get("students") || []).filter(function(s) { return s.status === "Aktif"; });
+            var students = (window.tsDB.get("students") || []).filter(function(s) { return s.status === "Aktif" && !s.isBimbelKhusus; });
             var progsMap = {};
             (window.tsDB.get("programs") || []).forEach(function(p) { progsMap[p.id] = p; });
             var monthData = (window.tsDB.get("sppRecords") || {})[monthKey] || {};
@@ -1151,7 +1169,7 @@
             var totalOtherIn = 0;
             var totalExpense = 0;
 
-            // 1. Pemasukan dari SPP yang sudah dicentang LUNAS
+            // 1A. Pemasukan dari SPP Reguler yang sudah dicentang LUNAS
             var monthSpp = (window.tsDB.get("sppRecords") || {})[mk] || {};
             Object.keys(monthSpp).forEach(function(sid) {
                 var rec = monthSpp[sid];
@@ -1165,11 +1183,39 @@
                     sortTime: rec.paidAt || (mk + "-01 00:00"),
                     type: "IN",
                     source: "SPP",
-                    kategori: "SPP Siswa",
+                    kategori: "SPP Reguler",
                     keterangan: "SPP " + (st ? st.nama : sid) + (rec.discount > 0 ? " (Diskon " + window.tsApp.formatRupiah(rec.discount) + ")" : ""),
                     amount: amt,
                     by: rec.receivedBy || rec.by || "Admin",
                     deletable: false
+                });
+            });
+
+            // 1B. Pemasukan dari SPP Khusus (Per Paket 12x Pertemuan) berdasarkan bulan tanggal bayar
+            var sppKhususAll = window.tsDB.get("sppKhususRecords") || {};
+            Object.keys(sppKhususAll).forEach(function(sid) {
+                var pkgMap = sppKhususAll[sid] || {};
+                var st = stMap[sid];
+                Object.keys(pkgMap).forEach(function(pkgKey) {
+                    var rec = pkgMap[pkgKey];
+                    if (!rec || !rec.paid) return;
+                    var paidDate = String(rec.paidAt || "").split(" ")[0];
+                    if (paidDate.slice(0, 7) !== mk) return;
+                    var amt = Number(rec.amount) || 0;
+                    totalSpp += amt;
+                    var pkgLabel = rec.periodLabel ? (" (" + rec.periodLabel + ")") : "";
+                    entries.push({
+                        id: "sppk_" + sid + "_" + pkgKey,
+                        date: paidDate || (mk + "-01"),
+                        sortTime: rec.paidAt || (mk + "-01 00:00"),
+                        type: "IN",
+                        source: "SPP",
+                        kategori: "SPP Khusus (12x)",
+                        keterangan: "SPP Khusus " + (st ? st.nama : sid) + " • Paket " + (rec.pkgNum || pkgKey.replace("pkg_", "")) + pkgLabel,
+                        amount: amt,
+                        by: rec.receivedBy || rec.by || "Admin",
+                        deletable: false
+                    });
                 });
             });
 
@@ -1646,6 +1692,412 @@
             if (window.tsPdf && typeof window.tsPdf.printRekapHonorBulanan === "function") {
                 window.tsPdf.printRekapHonorBulanan(monthKeyOpt || ensureMonth());
             }
+        },
+
+        // =================================================================
+        // SPP BIMBEL KHUSUS (PER PAKET 12x PERTEMUAN • BULAN AWAL – AKHIR)
+        // =================================================================
+        setKhususFilter: function(progVal, statusVal, searchVal) {
+            if (progVal !== null && progVal !== undefined) _khususFilterProgram = progVal;
+            if (statusVal !== null && statusVal !== undefined) _khususFilterStatus = statusVal;
+            if (searchVal !== null && searchVal !== undefined) _khususSearch = searchVal;
+            rerender();
+        },
+
+        onSearchKhususLive: function(val) {
+            clearTimeout(this._khususSearchTimer);
+            this._khususSearchTimer = setTimeout(function() {
+                _khususSearch = val || "";
+                rerender();
+                if (window.tsApp && typeof window.tsApp.restoreFocusById === "function") {
+                    window.tsApp.restoreFocusById("ts-sppk-search-inp");
+                }
+            }, 220);
+        },
+
+        updateKhususInlineDiscount: function(studentId, pkgKey, rawVal) {
+            var st = (window.tsDB.get("students") || []).find(function(x) { return x.id === studentId; });
+            if (!st) return;
+            var allK = window.tsDB.get("sppKhususRecords") || {};
+            if (!allK[studentId]) allK[studentId] = {};
+            var ex = allK[studentId][pkgKey] || {};
+            var baseTarif = ex.baseAmount !== undefined ? Number(ex.baseAmount) : getProgramTarif(st.programId);
+            var disc = Math.max(0, Math.min(baseTarif, parseInt(rawVal, 10) || 0));
+            var net = Math.max(0, baseTarif - disc);
+            allK[studentId][pkgKey] = Object.assign({}, ex, {
+                pkgNum: Number(pkgKey.replace("pkg_", "")) || 1,
+                paid: Boolean(ex.paid),
+                baseAmount: baseTarif,
+                discount: disc,
+                amount: net
+            });
+            window.tsDB.set("sppKhususRecords", allK);
+            window.tsApp.toast("Diskon paket diterapkan. Total bayar: " + window.tsApp.formatRupiah(net), "success");
+            rerender();
+        },
+
+        updateKhususInlineMethod: function(studentId, pkgKey, methodVal) {
+            var st = (window.tsDB.get("students") || []).find(function(x) { return x.id === studentId; });
+            if (!st) return;
+            var allK = window.tsDB.get("sppKhususRecords") || {};
+            if (!allK[studentId]) allK[studentId] = {};
+            var ex = allK[studentId][pkgKey] || {};
+            var baseTarif = ex.baseAmount !== undefined ? Number(ex.baseAmount) : getProgramTarif(st.programId);
+            var disc = ex.discount !== undefined ? Number(ex.discount) : 0;
+            allK[studentId][pkgKey] = Object.assign({}, ex, {
+                pkgNum: Number(pkgKey.replace("pkg_", "")) || 1,
+                paid: Boolean(ex.paid),
+                baseAmount: baseTarif,
+                discount: disc,
+                amount: Math.max(0, baseTarif - disc),
+                method: normalizePayMethod(methodVal)
+            });
+            window.tsDB.set("sppKhususRecords", allK);
+            rerender();
+        },
+
+        uploadKhususInlineProof: function(studentId, pkgKey, inputEl) {
+            var file = inputEl && inputEl.files ? inputEl.files[0] : null;
+            if (inputEl) inputEl.value = "";
+            if (!file) return;
+            readAndCompressProofFile(file, function(res, errMsg) {
+                if (errMsg || !res) { window.tsApp.toast(errMsg || "Gagal membaca bukti transfer.", "error"); return; }
+                var st = (window.tsDB.get("students") || []).find(function(x) { return x.id === studentId; });
+                var allK = window.tsDB.get("sppKhususRecords") || {};
+                if (!allK[studentId]) allK[studentId] = {};
+                var ex = allK[studentId][pkgKey] || {};
+                var baseTarif = ex.baseAmount !== undefined ? Number(ex.baseAmount) : (st ? getProgramTarif(st.programId) : 0);
+                var disc = ex.discount !== undefined ? Number(ex.discount) : 0;
+                allK[studentId][pkgKey] = Object.assign({}, ex, {
+                    pkgNum: Number(pkgKey.replace("pkg_", "")) || 1,
+                    paid: Boolean(ex.paid),
+                    baseAmount: baseTarif,
+                    discount: disc,
+                    amount: Math.max(0, baseTarif - disc),
+                    method: "Transfer",
+                    proofFile: res.dataUrl,
+                    proofName: res.name,
+                    proofType: res.type
+                });
+                window.tsDB.set("sppKhususRecords", allK);
+                window.tsApp.toast("Bukti transfer paket tersimpan!", "success");
+                rerender();
+            });
+        },
+
+        viewKhususProof: function(studentId, pkgKey) {
+            var rec = ((window.tsDB.get("sppKhususRecords") || {})[studentId] || {})[pkgKey];
+            var st = (window.tsDB.get("students") || []).find(function(x) { return x.id === studentId; });
+            if (!rec || !rec.proofFile) { window.tsApp.toast("Belum ada bukti transfer.", "error"); return; }
+            var esc = window.tsApp.escapeHtml;
+            var isPdf = (rec.proofType && rec.proofType.indexOf("pdf") !== -1) || String(rec.proofFile).indexOf("data:application/pdf") === 0;
+            var mediaHtml = isPdf
+                ? '<iframe src="' + esc(rec.proofFile) + '" style="width:100%; height:62vh; border:1px solid var(--ts-border); border-radius:10px;"></iframe>'
+                : '<img src="' + esc(rec.proofFile) + '" alt="Bukti Transfer" style="max-height:65vh; margin:0 auto; border-radius:12px;">';
+            window.tsApp.openDynamicModal("🧾 Bukti Transfer Paket — " + esc(st ? st.nama : "-"), '<div class="ts-text-center">' + mediaHtml + '</div>', 660);
+        },
+
+        toggleKhususPaidQuick: function(studentId, pkgKey, reopenHist) {
+            var progK = (typeof window.tsDB.getKhususStudentProgress === "function") ? window.tsDB.getKhususStudentProgress(studentId) : null;
+            if (!progK) return;
+            var st = progK.student;
+            var pkgObj = progK.packages.find(function(p) { return p.pkgKey === pkgKey; });
+            var allK = window.tsDB.get("sppKhususRecords") || {};
+            if (!allK[studentId]) allK[studentId] = {};
+            var ex = allK[studentId][pkgKey] || {};
+            var user = window.tsAuth.getUser();
+            var receiverName = user ? user.nama : "Admin";
+            var self = this;
+
+            if (ex.paid) {
+                window.tsApp.dialog("confirm", "Batalkan Lunas Paket Khusus?", "Batalkan status lunas Paket " + (pkgObj ? pkgObj.pkgNum : "") + " untuk \"" + st.nama + "\"?", "", function(ok) {
+                    if (!ok) return;
+                    ex.paid = false;
+                    ex.paidAt = "";
+                    ex.receivedBy = "";
+                    ex.by = "";
+                    allK[studentId][pkgKey] = ex;
+                    window.tsDB.set("sppKhususRecords", allK);
+                    window.tsDB.logAudit("Batal Lunas SPP Khusus", st.nama + " • Paket " + (pkgObj ? pkgObj.pkgNum : ""));
+                    window.tsApp.updateAlertBadge();
+                    rerender();
+                    if (reopenHist) self.openKhususHistoryModal(studentId);
+                });
+                return;
+            }
+
+            var methodNow = normalizePayMethod(ex.method);
+            if (methodNow === "Transfer" && !ex.proofFile) {
+                window.tsApp.toast("Metode Transfer wajib upload bukti transfer terlebih dahulu!", "error");
+                return;
+            }
+
+            var baseTarif = ex.baseAmount !== undefined ? Number(ex.baseAmount) : getProgramTarif(st.programId);
+            var disc = ex.discount !== undefined ? Number(ex.discount) : 0;
+            var net = Math.max(0, baseTarif - disc);
+            var nowMk = window.tsApp.getMonthKey();
+            var rcpt = ex.receiptNo || window.tsDB.generateReceiptNo(nowMk);
+            var sYm = ex.startMonth || (pkgObj && pkgObj.firstDate ? pkgObj.firstDate.slice(0, 7) : nowMk);
+            var eYm = ex.endMonth || (pkgObj && pkgObj.lastDate ? pkgObj.lastDate.slice(0, 7) : sYm);
+            var pLabel = ex.periodLabel || (pkgObj ? pkgObj.periodLabel : formatMonthRangeIndo(sYm, eYm));
+
+            allK[studentId][pkgKey] = Object.assign({}, ex, {
+                pkgNum: pkgObj ? pkgObj.pkgNum : (Number(pkgKey.replace("pkg_", "")) || 1),
+                paid: true,
+                receiptNo: rcpt,
+                paidAt: getNowTimestamp(),
+                startMonth: sYm,
+                endMonth: eYm,
+                periodLabel: pLabel,
+                baseAmount: baseTarif,
+                discount: disc,
+                amount: net,
+                method: methodNow,
+                receivedBy: receiverName,
+                by: receiverName
+            });
+            window.tsDB.set("sppKhususRecords", allK);
+            window.tsDB.logAudit("Lunas SPP Khusus", st.nama + " • Paket " + allK[studentId][pkgKey].pkgNum + " (" + pLabel + ") • " + window.tsApp.formatRupiah(net));
+            window.tsApp.updateAlertBadge();
+            window.tsApp.toast("SPP Khusus " + st.nama + " (Paket " + allK[studentId][pkgKey].pkgNum + ") LUNAS!", "success");
+            rerender();
+            if (reopenHist) self.openKhususHistoryModal(studentId);
+            else self.runAutoKhususReceiptAndWa(studentId, pkgKey);
+        },
+
+        openEditKhususModal: function(studentId, pkgKey) {
+            var progK = (typeof window.tsDB.getKhususStudentProgress === "function") ? window.tsDB.getKhususStudentProgress(studentId) : null;
+            if (!progK) return;
+            var st = progK.student;
+            var pkgObj = progK.packages.find(function(p) { return p.pkgKey === pkgKey; }) || { pkgNum: 1, pkgKey: pkgKey, count: 0, firstDate: "", lastDate: "", periodLabel: "" };
+            var rec = ((window.tsDB.get("sppKhususRecords") || {})[studentId] || {})[pkgKey] || {};
+            var fin = computeRowFinancial(st, rec);
+            var esc = window.tsApp.escapeHtml;
+            var nowMk = window.tsApp.getMonthKey();
+            var startYm = rec.startMonth || (pkgObj.firstDate ? pkgObj.firstDate.slice(0, 7) : nowMk);
+            var endYm = rec.endMonth || (pkgObj.lastDate ? pkgObj.lastDate.slice(0, 7) : startYm);
+            var paidDatePart = rec.paidAt ? rec.paidAt.split(" ")[0] : window.tsApp.getTodayISO();
+
+            _khususDraftProof = { dataUrl: fin.proofFile || "", name: fin.proofName || "", type: fin.proofType || "" };
+
+            var html =
+                '<form onsubmit="window.tsSpp.saveKhususDetail(event, \'' + esc(studentId) + '\', \'' + esc(pkgKey) + '\')">' +
+                    '<div style="background:#F5F3FF; border:1px solid #C4B5FD; border-radius:12px; padding:10px 13px; margin-bottom:12px; font-size:12.5px; color:#4C1D95;">' +
+                        '<div><strong>⭐ ' + esc(st.nama) + '</strong> • Paket ' + pkgObj.pkgNum + ' (' + pkgObj.count + '/12 Pertemuan)</div>' +
+                    '</div>' +
+                    '<div class="portal-form-grid">' +
+                        '<div class="ts-form-group"><label class="ts-label">Bulan Awal Paket *</label><input type="month" id="f-sppk-start" class="ts-input" value="' + esc(startYm) + '" required oninput="window.tsSpp.updateKhususRangePreview()"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Bulan Akhir Paket *</label><input type="month" id="f-sppk-end" class="ts-input" value="' + esc(endYm) + '" required oninput="window.tsSpp.updateKhususRangePreview()"></div>' +
+                        '<div class="ts-form-group full-span" style="margin-top:-6px;"><span id="f-sppk-range-prev" class="ts-badge ts-badge-blue">📅 Periode: ' + esc(formatMonthRangeIndo(startYm, endYm)) + '</span></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Tarif Paket (Rp) *</label><input type="number" id="f-sppk-base" class="ts-input" value="' + fin.baseTarif + '" min="0" required oninput="window.tsSpp.recalcKhususNet()"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Diskon (Rp)</label><input type="number" id="f-sppk-disc" class="ts-input" value="' + fin.discount + '" min="0" oninput="window.tsSpp.recalcKhususNet()"></div>' +
+                        '<div class="ts-form-group full-span" style="margin-top:-6px;"><span id="f-sppk-net-prev" class="ts-badge ts-badge-green">Total Bayar: ' + window.tsApp.formatRupiah(fin.netTotal) + '</span></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Tanggal Bayar *</label><input type="date" id="f-sppk-date" class="ts-input" value="' + esc(paidDatePart) + '" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Metode Pembayaran *</label>' +
+                            '<select id="f-sppk-method" class="ts-select" onchange="document.getElementById(\'f-sppk-proof-wrap\').style.display = this.value === \'Transfer\' ? \'block\' : \'none\'">' +
+                                '<option value="Cash"' + (fin.method === "Cash" ? " selected" : "") + '>💵 Cash (Tunai)</option>' +
+                                '<option value="Transfer"' + (fin.method === "Transfer" ? " selected" : "") + '>🏦 Transfer</option>' +
+                            '</select>' +
+                        '</div>' +
+                        '<div id="f-sppk-proof-wrap" class="ts-form-group full-span" style="display:' + (fin.method === "Transfer" ? "block" : "none") + ';">' +
+                            '<label class="ts-label">📤 Bukti Transfer (Kamera / File)</label>' +
+                            '<div style="display:flex; gap:8px; margin-bottom:6px;">' +
+                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'f-sppk-cam\').click()">📸 Kamera</button>' +
+                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'f-sppk-file\').click()">📤 Upload File</button>' +
+                            '</div>' +
+                            '<input type="file" id="f-sppk-cam" accept="image/*" capture="environment" style="display:none;" onchange="window.tsSpp.handleKhususModalProof(this)">' +
+                            '<input type="file" id="f-sppk-file" accept="image/*,application/pdf" style="display:none;" onchange="window.tsSpp.handleKhususModalProof(this)">' +
+                            '<div id="f-sppk-proof-st" style="font-size:12px; font-weight:700; color:var(--ts-teal);">' + (_khususDraftProof.dataUrl ? '✅ Bukti tersimpan: ' + esc(_khususDraftProof.name || "bukti_transfer") : 'Belum ada bukti.') + '</div>' +
+                        '</div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">Catatan (Opsional)</label><input type="text" id="f-sppk-note" class="ts-input" value="' + esc(fin.note) + '" placeholder="Misal: Bayar paket 12x pertemuan"></div>' +
+                    '</div>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
+                        '<button type="submit" class="ts-btn ts-btn-success ts-btn-sm">💾 Simpan &amp; Tandai Lunas</button>' +
+                    '</div>' +
+                '</form>';
+            window.tsApp.openDynamicModal("⭐ Detail Pembayaran Paket " + pkgObj.pkgNum + " (12x)", html, 580);
+        },
+
+        updateKhususRangePreview: function() {
+            var s = (document.getElementById("f-sppk-start") || {}).value;
+            var e = (document.getElementById("f-sppk-end") || {}).value;
+            var el = document.getElementById("f-sppk-range-prev");
+            if (el) el.textContent = "📅 Periode: " + formatMonthRangeIndo(s, e);
+        },
+
+        recalcKhususNet: function() {
+            var b = parseInt((document.getElementById("f-sppk-base") || {}).value, 10) || 0;
+            var d = parseInt((document.getElementById("f-sppk-disc") || {}).value, 10) || 0;
+            var el = document.getElementById("f-sppk-net-prev");
+            if (el) el.textContent = "Total Bayar: " + window.tsApp.formatRupiah(Math.max(0, b - d));
+        },
+
+        handleKhususModalProof: function(inputEl) {
+            var file = inputEl && inputEl.files ? inputEl.files[0] : null;
+            if (!file) return;
+            var stEl = document.getElementById("f-sppk-proof-st");
+            if (stEl) stEl.textContent = "⏳ Memproses file...";
+            readAndCompressProofFile(file, function(res, errMsg) {
+                if (errMsg || !res) { if (stEl) stEl.textContent = "❌ " + (errMsg || "Gagal"); return; }
+                _khususDraftProof = res;
+                if (stEl) stEl.textContent = "✅ Siap disimpan: " + res.name;
+            });
+        },
+
+        saveKhususDetail: function(e, studentId, pkgKey) {
+            e.preventDefault();
+            var startYm = document.getElementById("f-sppk-start").value;
+            var endYm = document.getElementById("f-sppk-end").value;
+            var base = Math.max(0, parseInt(document.getElementById("f-sppk-base").value, 10) || 0);
+            var disc = Math.max(0, Math.min(base, parseInt(document.getElementById("f-sppk-disc").value, 10) || 0));
+            var net = Math.max(0, base - disc);
+            var tgl = document.getElementById("f-sppk-date").value || window.tsApp.getTodayISO();
+            var methodVal = normalizePayMethod(document.getElementById("f-sppk-method").value);
+            if (methodVal === "Transfer" && !_khususDraftProof.dataUrl) {
+                window.tsApp.toast("Metode Transfer wajib melampirkan bukti transfer!", "error");
+                return;
+            }
+
+            var allK = window.tsDB.get("sppKhususRecords") || {};
+            if (!allK[studentId]) allK[studentId] = {};
+            var oldRec = allK[studentId][pkgKey] || {};
+            var user = window.tsAuth.getUser();
+            var receiverName = user ? user.nama : "Admin";
+            var nowHM = getNowTimestamp().split(" ")[1] || "09:00";
+            var pLabel = formatMonthRangeIndo(startYm, endYm);
+            var rcpt = oldRec.receiptNo || window.tsDB.generateReceiptNo(tgl.slice(0, 7));
+
+            allK[studentId][pkgKey] = {
+                pkgNum: Number(pkgKey.replace("pkg_", "")) || 1,
+                paid: true,
+                receiptNo: rcpt,
+                paidAt: tgl + " " + nowHM,
+                startMonth: startYm,
+                endMonth: endYm,
+                periodLabel: pLabel,
+                baseAmount: base,
+                discount: disc,
+                amount: net,
+                method: methodVal,
+                proofFile: methodVal === "Transfer" ? (_khususDraftProof.dataUrl || "") : "",
+                proofName: methodVal === "Transfer" ? (_khususDraftProof.name || "") : "",
+                proofType: methodVal === "Transfer" ? (_khususDraftProof.type || "") : "",
+                receivedBy: receiverName,
+                by: receiverName,
+                note: (document.getElementById("f-sppk-note") || {}).value.trim()
+            };
+            window.tsDB.set("sppKhususRecords", allK);
+            window.tsApp.closeModal("modal-ts-dynamic");
+            window.tsApp.updateAlertBadge();
+            window.tsApp.toast("SPP Khusus (" + pLabel + ") disimpan LUNAS!", "success");
+            rerender();
+            this.runAutoKhususReceiptAndWa(studentId, pkgKey);
+        },
+
+        openKhususHistoryModal: function(studentId) {
+            var progK = (typeof window.tsDB.getKhususStudentProgress === "function") ? window.tsDB.getKhususStudentProgress(studentId) : null;
+            if (!progK) return;
+            var st = progK.student;
+            var esc = window.tsApp.escapeHtml;
+            var rp = window.tsApp.formatRupiah;
+            var allK = (window.tsDB.get("sppKhususRecords") || {})[studentId] || {};
+
+            var rows = progK.packages.slice().reverse().map(function(pkg) {
+                var fin = computeRowFinancial(st, allK[pkg.pkgKey]);
+                var locked = (!fin.isPaid && fin.method === "Transfer" && !fin.proofFile);
+                return '<tr style="' + (!fin.isPaid ? 'background:#FFF8F7;' : '') + '">' +
+                    '<td><strong>Paket ' + pkg.pkgNum + '</strong><div class="ts-text-muted" style="font-size:11px;">' + pkg.count + ' / 12 pertemuan</div></td>' +
+                    '<td><b>' + esc(pkg.periodLabel) + '</b></td>' +
+                    '<td>' + rp(fin.baseTarif) + (fin.discount > 0 ? '<div style="color:var(--ts-orange); font-size:11px;">Diskon -' + rp(fin.discount) + '</div>' : '') + '</td>' +
+                    '<td><strong style="color:var(--ts-brown);">' + rp(fin.netTotal) + '</strong></td>' +
+                    '<td><button type="button" class="spp-check-btn' + (fin.isPaid ? ' paid' : '') + '" style="padding:4px 9px; font-size:11px;' + (locked ? ' opacity:0.55;' : '') + '" ' + (locked ? 'disabled' : '') + ' onclick="window.tsSpp.toggleKhususPaidQuick(\'' + esc(st.id) + '\', \'' + esc(pkg.pkgKey) + '\', true)">' + (fin.isPaid ? '✅ LUNAS' : (locked ? '🔒 Bukti' : '⬜ Belum')) + '</button></td>' +
+                    '<td style="font-size:11.5px;">' + (fin.isPaid ? esc(fin.receivedBy) + '<div class="ts-text-muted">' + esc(fin.paidAt) + '</div>' : '-') + '</td>' +
+                    '<td><div style="display:flex; gap:4px;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSpp.openEditKhususModal(\'' + esc(st.id) + '\', \'' + esc(pkg.pkgKey) + '\')">✏️</button>' +
+                        (fin.isPaid ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSpp.runAutoKhususReceiptAndWa(\'' + esc(st.id) + '\', \'' + esc(pkg.pkgKey) + '\')">🧾</button>' : '') +
+                    '</div></td>' +
+                '</tr>';
+            }).join("");
+
+            var html =
+                '<div style="background:#F5F3FF; border:1px solid #C4B5FD; border-radius:12px; padding:11px 14px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
+                    '<div><strong style="font-size:15px; color:#4C1D95;">⭐ ' + esc(st.nama) + '</strong><div class="ts-text-muted" style="font-size:12px;">Total Pertemuan Terhitung: <b>' + progK.totalMeetings + ' Sesi</b> • Wali: ' + esc(st.ortuNama) + '</div></div>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.openKhususProgressModal(\'' + esc(st.id) + '\')">📅 Rincian Tanggal Pertemuan</button>' +
+                '</div>' +
+                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>Paket</th><th>Bulan Awal – Akhir</th><th>Tarif</th><th>Total</th><th>Status</th><th>Penerima / Tgl</th><th>Aksi</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+            window.tsApp.openDynamicModal("⭐ Riwayat Paket SPP Khusus — " + esc(st.nama), html, 820);
+        },
+
+        runAutoKhususReceiptAndWa: function(studentId, pkgKey) {
+            var progK = (typeof window.tsDB.getKhususStudentProgress === "function") ? window.tsDB.getKhususStudentProgress(studentId) : null;
+            if (!progK) return;
+            var st = progK.student;
+            var pkgObj = progK.packages.find(function(p) { return p.pkgKey === pkgKey; }) || { pkgNum: 1, count: 0, periodLabel: "-", meetings: [] };
+            var rec = ((window.tsDB.get("sppKhususRecords") || {})[studentId] || {})[pkgKey] || {};
+            var fin = computeRowFinancial(st, rec);
+            var prog = (window.tsDB.get("programs") || []).find(function(p) { return p.id === st.programId; });
+            var esc = window.tsApp.escapeHtml;
+            var rp = window.tsApp.formatRupiah;
+            var periodTxt = rec.periodLabel || pkgObj.periodLabel;
+            var kopHtml = (window.tsPdf && typeof window.tsPdf.buildPdfKop === "function") ? window.tsPdf.buildPdfKop("KUITANSI SPP KHUSUS (12x)") : '<h2>TRIKA SENTIA</h2>';
+
+            var meetRows = (pkgObj.meetings || []).map(function(m, i) {
+                return '<tr><td style="text-align:center;">' + (i + 1) + '</td><td>' + window.tsApp.formatTanggalIndo(m.date) + '</td><td>' + esc(m.className) + '</td><td style="text-align:center;">' + esc(m.status) + '</td><td>' + esc(m.tutorName) + '</td></tr>';
+            }).join("");
+
+            var sheetHtml =
+                '<div class="pdf-sheet">' +
+                    kopHtml +
+                    '<div style="text-align:center; margin-bottom:14px;">' +
+                        '<h2 style="margin:0; font-size:18px; color:#5C371C;">BUKTI PEMBAYARAN SPP BIMBEL KHUSUS (12x PERTEMUAN)</h2>' +
+                        '<div style="font-size:12px; color:#6E5A4B; font-weight:700;">No. Kuitansi: ' + esc(fin.receiptNo || "-") + '</div>' +
+                    '</div>' +
+                    '<table class="pdf-table" style="margin-bottom:14px;">' +
+                        '<tr><th style="width:20%;">Nama Siswa</th><td style="width:30%;"><b>' + esc(st.nama) + '</b></td><th style="width:20%;">Paket</th><td><b>Paket ' + pkgObj.pkgNum + ' (' + pkgObj.count + '/12 Pertemuan)</b></td></tr>' +
+                        '<tr><th>Program / Kelas</th><td>' + esc(prog ? prog.nama : "-") + ' (' + esc(st.jenisKelas || "Reguler") + ')</td><th>Periode Paket</th><td><b>' + esc(periodTxt) + '</b></td></tr>' +
+                        '<tr><th>Tarif / Diskon</th><td>' + rp(fin.baseTarif) + (fin.discount > 0 ? ' (Diskon -' + rp(fin.discount) + ')' : '') + '</td><th>Total Dibayar</th><td><strong style="font-size:15px; color:#116D54;">' + rp(fin.netTotal) + ' (LUNAS)</strong></td></tr>' +
+                        '<tr><th>Diterima Oleh</th><td>' + esc(fin.receivedBy) + ' (' + esc(fin.method) + ')</td><th>Tanggal Bayar</th><td>' + esc(fin.paidAt) + '</td></tr>' +
+                    '</table>' +
+                    '<div style="font-weight:bold; font-size:12px; color:var(--ts-brown); margin-bottom:5px;">RINCIAN PERTEMUAN PAKET ' + pkgObj.pkgNum + '</div>' +
+                    '<table class="pdf-table" style="font-size:11px;"><thead><tr><th style="width:36px; text-align:center;">Ke-</th><th>Tanggal</th><th>Kelas</th><th style="text-align:center;">Status</th><th>Pengajar</th></tr></thead><tbody>' +
+                    (meetRows || '<tr><td colspan="5" style="text-align:center; padding:10px;">Pembayaran di awal paket — pertemuan berjalan akan otomatis terhitung hingga 12x.</td></tr>') +
+                    '</tbody></table>' +
+                '</div>';
+
+            var waText =
+                "Halo " + (st.ortuNama || "Bapak/Ibu") + ",\n" +
+                "Terima kasih! Pembayaran SPP *Bimbel Khusus (Paket 12x Pertemuan)* telah kami terima dengan status *LUNAS*:\n\n" +
+                "• Nama Siswa: *" + st.nama + "*\n" +
+                "• Paket: *Paket " + pkgObj.pkgNum + " (" + periodTxt + ")*\n" +
+                "• Progres Pertemuan: " + pkgObj.count + " / 12 Pertemuan\n" +
+                "• *Total Dibayar: " + rp(fin.netTotal) + "*\n" +
+                "• Diterima Oleh: " + fin.receivedBy + " (" + fin.paidAt + ")\n\n" +
+                "Terima kasih atas kepercayaannya bersama *Trika Sentia Learning Centre*!";
+
+            var waBtn = '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsApp.openWhatsApp(\'' + esc(st.ortuWa) + '\', decodeURIComponent(\'' + encodeURIComponent(waText) + '\'))">💬 Kirim WA Ortu</button>';
+            if (window.tsPdf && typeof window.tsPdf.openPrintPreviewModal === "function") {
+                window.tsPdf.openPrintPreviewModal("🧾 Kuitansi SPP Khusus", sheetHtml, "Kuitansi_SPP_Khusus_" + st.nama.replace(/[^a-zA-Z0-9]+/g, "_") + "_Paket" + pkgObj.pkgNum, waBtn);
+            }
+        },
+
+        sendKhususReminderWa: function(studentId, pkgKey) {
+            var progK = (typeof window.tsDB.getKhususStudentProgress === "function") ? window.tsDB.getKhususStudentProgress(studentId) : null;
+            if (!progK) return;
+            var st = progK.student;
+            var pkgObj = progK.packages.find(function(p) { return p.pkgKey === pkgKey; }) || progK.activePkg;
+            var rec = ((window.tsDB.get("sppKhususRecords") || {})[studentId] || {})[pkgObj.pkgKey];
+            var fin = computeRowFinancial(st, rec);
+            var cfg = window.tsDB.get("config") || {};
+
+            var msg = "Halo " + (st.ortuNama || "Bapak/Ibu") + ",\n" +
+                "Kami dari *" + (cfg.brandName || "Trika Sentia Learning Centre") + "* mengingatkan dengan hormat terkait pembayaran SPP *Bimbel Khusus (12x Pertemuan)*:\n" +
+                "• Nama Siswa: *" + st.nama + "*\n" +
+                "• Paket & Periode: *Paket " + pkgObj.pkgNum + " (" + pkgObj.periodLabel + ")*\n" +
+                "• Pertemuan Terhitung: *" + pkgObj.count + " / 12 Pertemuan*\n" +
+                "• *Total Tagihan: " + window.tsApp.formatRupiah(fin.netTotal) + "*\n\n" +
+                "Apabila sudah melakukan pembayaran, mohon kirimkan bukti transfer agar dapat kami catat di sistem. Terima kasih.";
+            window.tsApp.openWhatsApp(st.ortuWa, msg);
         }
     };
 
@@ -1969,6 +2421,130 @@
             '</div>';
     }
 
+    function renderSppKhususView() {
+        var esc = window.tsApp.escapeHtml;
+        var rp = window.tsApp.formatRupiah;
+        var isManager = window.tsAuth.hasRole("manager");
+        var programs = window.tsDB.get("programs") || [];
+        var progsMap = {};
+        programs.forEach(function(p) { progsMap[p.id] = p; });
+
+        var khususStudents = (window.tsDB.get("students") || []).filter(function(s) {
+            return s.status === "Aktif" && Boolean(s.isBimbelKhusus);
+        });
+        var allK = window.tsDB.get("sppKhususRecords") || {};
+
+        var paidTotal = 0, unpaidTotal = 0, paidCnt = 0, unpaidCnt = 0, reminderCnt = 0;
+
+        var rowsData = khususStudents.map(function(s) {
+            var progK = (typeof window.tsDB.getKhususStudentProgress === "function") ? window.tsDB.getKhususStudentProgress(s.id) : null;
+            if (!progK) return null;
+
+            // Pilih paket prioritas: paket belum lunas paling lama, atau paket aktif saat ini
+            var targetPkg = progK.packages.find(function(p) { return !p.isPaid; }) || progK.activePkg;
+            var rec = (allK[s.id] && allK[s.id][targetPkg.pkgKey]) ? allK[s.id][targetPkg.pkgKey] : null;
+            var fin = computeRowFinancial(s, rec);
+
+            if (fin.isPaid) { paidCnt++; paidTotal += fin.netTotal; }
+            else { unpaidCnt++; unpaidTotal += fin.netTotal; }
+            if (progK.needReminder) reminderCnt++;
+
+            return { student: s, progK: progK, pkg: targetPkg, fin: fin };
+        }).filter(Boolean);
+
+        var filtered = rowsData.filter(function(item) {
+            if (_khususFilterProgram !== "ALL" && item.student.programId !== _khususFilterProgram) return false;
+            if (_khususSearch && item.student.nama.toLowerCase().indexOf(_khususSearch.toLowerCase()) === -1) return false;
+            if (_khususFilterStatus === "PAID" && !item.fin.isPaid) return false;
+            if (_khususFilterStatus === "UNPAID" && item.fin.isPaid) return false;
+            if (_khususFilterStatus === "REMINDER" && !item.progK.needReminder) return false;
+            return true;
+        });
+
+        var progOpts = '<option value="ALL">Semua Program</option>' + programs.map(function(p) {
+            return '<option value="' + esc(p.id) + '"' + (_khususFilterProgram === p.id ? " selected" : "") + '>' + esc(p.nama) + '</option>';
+        }).join("");
+
+        var rowsHtml = filtered.map(function(item, idx) {
+            var s = item.student, pkg = item.pkg, fin = item.fin, progK = item.progK;
+            var prog = progsMap[s.programId];
+            var pct = Math.min(100, Math.round((pkg.count / 12) * 100));
+            var isLocked = (!fin.isPaid && fin.method === "Transfer" && !fin.proofFile);
+
+            var proofHtml = "";
+            if (fin.method === "Transfer") {
+                var idCam = "sppk-cam-" + idx, idFile = "sppk-file-" + idx;
+                proofHtml =
+                    '<div style="display:flex; gap:4px; margin-top:4px; flex-wrap:wrap;">' +
+                        '<input type="file" id="' + idCam + '" accept="image/*" capture="environment" style="display:none;" onchange="window.tsSpp.uploadKhususInlineProof(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\', this)">' +
+                        '<input type="file" id="' + idFile + '" accept="image/*,application/pdf" style="display:none;" onchange="window.tsSpp.uploadKhususInlineProof(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\', this)">' +
+                        (fin.proofFile
+                            ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSpp.viewKhususProof(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\')">🖼️ Bukti</button>'
+                            : '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'' + idCam + '\').click()">📸</button><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'' + idFile + '\').click()">📤 File</button>') +
+                    '</div>';
+            }
+
+            return '<tr style="' + (progK.needReminder ? 'background:#FFF7EA;' : '') + '">' +
+                '<td>' + (idx + 1) + '</td>' +
+                '<td>' +
+                    '<button type="button" class="spp-student-link" onclick="window.tsSpp.openKhususHistoryModal(\'' + esc(s.id) + '\')" title="Klik untuk riwayat semua paket">' + esc(s.nama) + '</button>' +
+                    '<div class="ts-text-muted" style="font-size:11px;">' + esc(s.ortuNama) + ' • ' + esc(prog ? prog.nama : "-") + ' (' + esc(s.jenisKelas || "Reguler") + ')</div>' +
+                    (progK.needReminder ? '<span class="ts-badge ts-badge-red" style="font-size:10px; margin-top:3px;">🔔 Pengingat SPP (' + progK.activePkg.count + '/12)</span>' : '') +
+                '</td>' +
+                '<td>' +
+                    '<div><strong style="color:#5B21B6;">Paket ' + pkg.pkgNum + '</strong> • <span class="ts-badge ' + (pkg.count >= 11 ? 'ts-badge-orange' : 'ts-badge-blue') + '" style="font-size:10.5px;">' + pkg.count + ' / 12</span></div>' +
+                    '<div class="portal-quota-bar" style="width:110px; height:6px;"><div class="portal-quota-fill ' + (pkg.count >= 11 ? 'warn' : '') + '" style="width:' + pct + '%;"></div></div>' +
+                    '<div style="font-size:11.5px; font-weight:700; color:var(--ts-brown); margin-top:3px;">📅 ' + esc(pkg.periodLabel) + '</div>' +
+                '</td>' +
+                '<td>' + rp(fin.baseTarif) + '</td>' +
+                '<td><input type="number" class="ts-input" style="width:90px; padding:5px 7px; font-size:12px;" min="0" step="5000" value="' + fin.discount + '" onchange="window.tsSpp.updateKhususInlineDiscount(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\', this.value)"></td>' +
+                '<td><strong style="color:var(--ts-brown);">' + rp(fin.netTotal) + '</strong></td>' +
+                '<td>' +
+                    '<select class="ts-select" style="width:108px; padding:5px 6px; font-size:12px; font-weight:700;" onchange="window.tsSpp.updateKhususInlineMethod(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\', this.value)">' +
+                        '<option value="Cash"' + (fin.method === "Cash" ? " selected" : "") + '>💵 Cash</option>' +
+                        '<option value="Transfer"' + (fin.method === "Transfer" ? " selected" : "") + '>🏦 Transfer</option>' +
+                    '</select>' + proofHtml +
+                '</td>' +
+                '<td><button type="button" class="spp-check-btn' + (fin.isPaid ? ' paid' : '') + '" ' + (isLocked ? 'disabled style="opacity:0.55; cursor:not-allowed;"' : '') + ' onclick="window.tsSpp.toggleKhususPaidQuick(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\', false)">' + (fin.isPaid ? '✅ LUNAS' : (isLocked ? '🔒 Bukti' : '⬜ Centang')) + '</button></td>' +
+                '<td style="font-size:11.5px;">' + (fin.isPaid ? '<b>' + esc(fin.receivedBy) + '</b><div class="ts-text-muted">' + esc(fin.paidAt) + '</div>' : '<span class="ts-text-muted">Belum bayar</span>') + '</td>' +
+                '<td><div style="display:flex; gap:4px; flex-wrap:wrap;">' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSpp.openEditKhususModal(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\')" title="Edit Periode Bulan Awal-Akhir & Nominal">✏️</button>' +
+                    (fin.isPaid ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSpp.runAutoKhususReceiptAndWa(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\')" title="Kuitansi PDF">🧾</button>' : '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsSpp.sendKhususReminderWa(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\')" title="Kirim Pengingat WA">💬 WA</button>') +
+                '</div></td>' +
+            '</tr>';
+        }).join("");
+
+        var kpiHtml = isManager
+            ? '<div class="portal-kpi-grid">' +
+                '<div class="portal-kpi-card brown"><div class="portal-kpi-label">Siswa Bimbel Khusus</div><div class="portal-kpi-value">' + khususStudents.length + ' Siswa</div><div class="portal-kpi-sub">Sistem paket 12x pertemuan</div></div>' +
+                '<div class="portal-kpi-card coral"><div class="portal-kpi-label">Pengingat (≥ 11/12)</div><div class="portal-kpi-value">' + reminderCnt + ' Siswa</div><div class="portal-kpi-sub">Wajib diingatkan bayar SPP</div></div>' +
+                '<div class="portal-kpi-card teal"><div class="portal-kpi-label">Paket Aktif Lunas</div><div class="portal-kpi-value">' + rp(paidTotal) + '</div><div class="portal-kpi-sub">' + paidCnt + ' paket lunas</div></div>' +
+                '<div class="portal-kpi-card"><div class="portal-kpi-label">Tagihan Paket Belum Lunas</div><div class="portal-kpi-value">' + rp(unpaidTotal) + '</div><div class="portal-kpi-sub">' + unpaidCnt + ' paket berjalan</div></div>' +
+              '</div>'
+            : '';
+
+        return '' +
+            kpiHtml +
+            '<div style="background:#F5F3FF; border:1px solid #C4B5FD; border-left:4px solid #7C3AED; border-radius:12px; padding:10px 14px; margin-bottom:12px; font-size:12px; color:#4C1D95;">' +
+                '⭐ <b>SPP Bimbel Khusus (Per Paket 12x Pertemuan):</b> Rentang <b>Bulan Awal – Bulan Akhir</b> otomatis mengikuti tanggal pertemuan 1 s.d terakhir (bisa disesuaikan lewat tombol ✏️). Pembayaran otomatis masuk ke Buku Besar.' +
+            '</div>' +
+            '<div class="portal-toolbar">' +
+                '<div class="portal-toolbar-filters">' +
+                    '<select class="ts-select" onchange="window.tsSpp.setKhususFilter(this.value, null, null)">' + progOpts + '</select>' +
+                    '<select class="ts-select" onchange="window.tsSpp.setKhususFilter(null, this.value, null)">' +
+                        '<option value="ALL"' + (_khususFilterStatus === "ALL" ? " selected" : "") + '>Semua Status</option>' +
+                        '<option value="REMINDER"' + (_khususFilterStatus === "REMINDER" ? " selected" : "") + '>🔔 Pengingat (≥ 11/12)</option>' +
+                        '<option value="UNPAID"' + (_khususFilterStatus === "UNPAID" ? " selected" : "") + '>⏳ Belum Lunas</option>' +
+                        '<option value="PAID"' + (_khususFilterStatus === "PAID" ? " selected" : "") + '>✅ Lunas</option>' +
+                    '</select>' +
+                    '<input type="text" id="ts-sppk-search-inp" class="ts-input" placeholder="🔍 Cari nama siswa khusus..." value="' + esc(_khususSearch) + '" oninput="window.tsSpp.onSearchKhususLive(this.value)">' +
+                '</div>' +
+            '</div>' +
+            '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Siswa (Klik Riwayat Paket)</th><th>Paket &amp; Periode (Bulan Awal–Akhir)</th><th>Tarif</th><th>Diskon</th><th>Total</th><th>Metode</th><th>Centang</th><th>Penerima &amp; Tgl</th><th>Aksi</th></tr></thead><tbody>' +
+            (rowsHtml || '<tr><td colspan="10" class="ts-text-center" style="padding:24px; color:var(--ts-muted);">Belum ada siswa aktif di Bimbel Khusus. Tambahkan siswa &amp; centang <b>Bimbel Khusus</b> di menu Jadwal &amp; Siswa.</td></tr>') +
+            '</tbody></table></div>';
+    }
+
     window.renderTabSppKeuangan = function(container) {
         if (!container) return;
         var monthKey = ensureMonth();
@@ -1979,14 +2555,30 @@
 
         if (!isManager && (_subTab === "bukubesar" || _subTab === "honor" || _subTab === "nota")) _subTab = "spp";
 
-        var subTabsHtml = isManager
-            ? '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "spp" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'spp\')">💳 Pembayaran SPP Siswa</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "nota" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'nota\')">🧾 Nota Pembelian</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "honor" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'honor\')">💼 Honor Karyawan &amp; Slip</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "bukubesar" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'bukubesar\')">📒 Buku Besar, Pengeluaran &amp; Grafik</button>' +
-              '</div>'
-            : '';
+        // Hitung jumlah siswa khusus yang mencapai >= 11/12 untuk badge pengingat di tab
+        var khususRemCount = 0;
+        if (typeof window.tsDB.getKhususStudentProgress === "function") {
+            (window.tsDB.get("students") || []).forEach(function(s) {
+                if (s.status === "Aktif" && s.isBimbelKhusus) {
+                    var pk = window.tsDB.getKhususStudentProgress(s.id);
+                    if (pk && pk.needReminder) khususRemCount++;
+                }
+            });
+        }
+
+        var subTabsHtml =
+            '<div class="portal-subtabs">' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "spp" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'spp\')">💳 SPP Reguler</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "spp-khusus" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'spp-khusus\')">⭐ SPP Khusus (12x)' + (khususRemCount > 0 ? ' <span class="portal-subtab-count danger">' + khususRemCount + '</span>' : '') + '</button>' +
+                (isManager ? '<button type="button" class="portal-subtab-btn' + (_subTab === "nota" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'nota\')">🧾 Nota</button>' : '') +
+                (isManager ? '<button type="button" class="portal-subtab-btn' + (_subTab === "honor" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'honor\')">💼 Honor &amp; Slip</button>' : '') +
+                (isManager ? '<button type="button" class="portal-subtab-btn' + (_subTab === "bukubesar" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'bukubesar\')">📒 Buku Besar</button>' : '') +
+            '</div>';
+
+        if (_subTab === "spp-khusus") {
+            container.innerHTML = subTabsHtml + renderSppKhususView();
+            return;
+        }
 
         if (isManager && _subTab === "honor") {
             container.innerHTML = subTabsHtml + renderHonorTutorView(monthKey);
@@ -2003,7 +2595,7 @@
             return;
         }
 
-        var students = (window.tsDB.get("students") || []).filter(function(s) { return s.status === "Aktif"; });
+        var students = (window.tsDB.get("students") || []).filter(function(s) { return s.status === "Aktif" && !s.isBimbelKhusus; });
         var programs = window.tsDB.get("programs") || [];
         var progsMap = {};
         programs.forEach(function(p) { progsMap[p.id] = p; });

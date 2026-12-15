@@ -123,21 +123,6 @@
                     folderUrl: "https://drive.google.com/drive/folders/1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
                     scriptUrl: "https://script.google.com/macros/s/AKfycbw1jQAg2ZfuEjTh5OEH0LLZ4nNF9PhzWaJ0yV2C_tZs0-FlN4P2NPCKVrDF7ksJFBkj/exec"
                 },
-                cloudinary: {
-                    enabled: true,
-                    cloudName: "ISI_CLOUD_NAME_CLOUDINARY",
-                    uploadPreset: "ISI_UPLOAD_PRESET_CLOUDINARY"
-                },
-                firebase: {
-                    enabled: true,
-                    apiKey: "ISI_API_KEY_FIREBASE",
-                    projectId: "ISI_PROJECT_ID_FIREBASE",
-                    databaseURL: "https://ISI_PROJECT_ID_FIREBASE-default-rtdb.asia-southeast1.firebasedatabase.app"
-                },
-                gdrive: {
-                    enabled: true,
-                    scriptUrl: "https://script.google.com/macros/s/ISI_DEPLOYMENT_ID_GDRIVE/exec"
-                },
                 highlights: [
                     { icon: "👩‍🏫", title: "Pengajar Profesional", desc: "Tutor sabar, berpengalaman, dan komunikatif mendampingi anak." },
                     { icon: "❄️", title: "Ruangan Nyaman ber-AC", desc: "Suasana kelas bersih, sejuk, dan kondusif untuk fokus belajar." },
@@ -145,7 +130,7 @@
                     { icon: "📊", title: "Rapor Perkembangan Siswa", desc: "Laporan berkala yang transparan untuk orang tua setiap periode." }
                 ],
                 stats: [
-                    { value: "4", label: "Program Unggulan", color: "brown" },
+                    { value: "7", label: "Program Unggulan", color: "brown" },
                     { value: "Max 10", label: "Siswa per Ruangan", color: "coral" },
                     { value: "4 Ruang", label: "Vivara • Floria • Semaya • Akara", color: "teal" },
                     { value: "Rutin", label: "Rapor Perkembangan", color: "orange" }
@@ -164,19 +149,25 @@
                 dika:  { username: "dika",  password: "trika123", nama: "Mr. Dika",   role: "tutor",     canEmergency: false, checkoutTime: "",      phone: "6281200002222", active: true }
             },
             programs: [
-                { id: "prog_calistung", nama: "Calistung", jenjang: "TK & SD Awal", jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 60, biayaPerPertemuan: 15000, biayaPerBulan: 180000, biayaPromo: 100000, maxSiswaPerKelas: 10, deskripsi: "Fondasi membaca, menulis, dan berhitung dengan metode ceria agar anak siap masuk SD dengan percaya diri.", foto: "", warnaTag: "coral" },
-                { id: "prog_english",   nama: "English",   jenjang: "SD - SMP - SMA - Umum", jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 8, durasiMenit: 90, biayaPerPertemuan: 25000, biayaPerBulan: 200000, biayaPromo: 150000, maxSiswaPerKelas: 10, deskripsi: "Latihan kosakata, tata bahasa, membaca, dan keberanian berbicara Bahasa Inggris dalam suasana interaktif.", foto: "", warnaTag: "brown" },
-                { id: "prog_sd",        nama: "Bimbel SD", jenjang: "Kelas 1 - 6 SD", jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 90, biayaPerPertemuan: 20000, biayaPerBulan: 225000, biayaPromo: 125000, maxSiswaPerKelas: 10, deskripsi: "Pendampingan PR sekolah, penguatan konsep Matematika, IPA, Bahasa Indonesia, dan persiapan ulangan harian.", foto: "", warnaTag: "orange" },
-                { id: "prog_smp",       nama: "MIPA SMP",  jenjang: "Kelas 7 - 9 SMP", jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 90, biayaPerPertemuan: 20000, biayaPerBulan: 225000, biayaPromo: 125000, maxSiswaPerKelas: 10, deskripsi: "Bedah konsep Matematika dan IPA secara runtut dari dasar hingga soal HOTS dan persiapan ujian semester.", foto: "", warnaTag: "teal" }
+                { id: "prog_calistung", nama: "Calistung",      jenjang: "TK & SD Awal",         jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 60, biayaPerPertemuan: 15000, biayaPerBulan: 180000, biayaPromo: 100000, maxSiswaPerKelas: 10, deskripsi: "Fondasi membaca, menulis, dan berhitung dengan metode ceria agar anak siap masuk SD dengan percaya diri.", foto: "", warnaTag: "coral" },
+                { id: "prog_english",   nama: "English",        jenjang: "SD - SMP - SMA - Umum", jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 8,  durasiMenit: 90, biayaPerPertemuan: 25000, biayaPerBulan: 200000, biayaPromo: 150000, maxSiswaPerKelas: 10, deskripsi: "Latihan kosakata, tata bahasa, membaca, dan keberanian berbicara Bahasa Inggris dalam suasana interaktif.", foto: "", warnaTag: "brown" },
+                { id: "prog_sd",        nama: "Bimbel SD",      jenjang: "Kelas 1 - 6 SD",       jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 90, biayaPerPertemuan: 20000, biayaPerBulan: 225000, biayaPromo: 125000, maxSiswaPerKelas: 10, deskripsi: "Pendampingan PR sekolah, penguatan konsep Matematika, IPA, Bahasa Indonesia, dan persiapan ulangan harian.", foto: "", warnaTag: "orange" },
+                { id: "prog_smp",       nama: "MIPA SMP",       jenjang: "Kelas 7 - 9 SMP",      jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 90, biayaPerPertemuan: 20000, biayaPerBulan: 225000, biayaPromo: 125000, maxSiswaPerKelas: 10, deskripsi: "Bedah konsep Matematika dan IPA secara runtut dari dasar hingga soal HOTS dan persiapan ujian semester.", foto: "", warnaTag: "teal" },
+                { id: "prog_sma",       nama: "Bimbel SMA",     jenjang: "Kelas 10 - 12 SMA",    jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 90, biayaPerPertemuan: 25000, biayaPerBulan: 250000, biayaPromo: 0,      maxSiswaPerKelas: 10, deskripsi: "Pendampingan mata pelajaran inti SMA, latihan soal mendalam, serta persiapan ujian sekolah dan seleksi lanjut.", foto: "", warnaTag: "blue" },
+                { id: "prog_tka_sd",    nama: "Fokus TKA SD",   jenjang: "Kelas 6 SD",           jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 90, biayaPerPertemuan: 25000, biayaPerBulan: 250000, biayaPromo: 0,      maxSiswaPerKelas: 10, deskripsi: "Program fokus persiapan Tes Kemampuan Akademik (TKA) SD dengan bedah kisi-kisi, latihan soal HOTS, dan evaluasi berkala.", foto: "", warnaTag: "purple" },
+                { id: "prog_tka_smp",   nama: "Fokus TKA SMP",  jenjang: "Kelas 9 SMP",          jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 90, biayaPerPertemuan: 25000, biayaPerBulan: 275000, biayaPromo: 0,      maxSiswaPerKelas: 10, deskripsi: "Program fokus persiapan Tes Kemampuan Akademik (TKA) SMP dengan penguatan materi inti, strategi pengerjaan cepat, dan tryout rutin.", foto: "", warnaTag: "indigo" }
             ],
             tutors: [
-                { id: "tut_sari", username: "sari", nama: "Miss Sari", spesialisasi: "Calistung & Bimbel SD", tglMulai: "2025-07-01", tglOff: "", status: "Aktif", phone: "0812-0000-1111", honorRates: { Reguler: 35000, Privat: 50000, Intensif: 45000 } },
-                { id: "tut_dika", username: "dika", nama: "Mr. Dika", spesialisasi: "MIPA SMP & English", tglMulai: "2025-08-10", tglOff: "", status: "Aktif", phone: "0812-0000-2222", honorRates: { Reguler: 40000, Privat: 55000, Intensif: 50000 } }
+                { id: "tut_alifa", username: "alifa", nama: "Miss Alifa", role: "admin",     spesialisasi: "Administrasi & Pengajar", tglMulai: "2025-07-01", tglOff: "", status: "Aktif", phone: "6287882412877", honorRates: { Reguler: 35000, Privat: 50000, Intensif: 45000 } },
+                { id: "tut_nadia", username: "nadia", nama: "Miss Nadia", role: "fulltimer", spesialisasi: "Full Timer & Pengajar",   tglMulai: "2025-07-01", tglOff: "", status: "Aktif", phone: "6281200003333", honorRates: { Reguler: 35000, Privat: 50000, Intensif: 45000 } },
+                { id: "tut_sari",  username: "sari",  nama: "Miss Sari",  role: "tutor",     spesialisasi: "Calistung & Bimbel SD",   tglMulai: "2025-07-01", tglOff: "", status: "Aktif", phone: "0812-0000-1111", honorRates: { Reguler: 35000, Privat: 50000, Intensif: 45000 } },
+                { id: "tut_dika",  username: "dika",  nama: "Mr. Dika",   role: "tutor",     spesialisasi: "MIPA SMP & English",      tglMulai: "2025-08-10", tglOff: "", status: "Aktif", phone: "0812-0000-2222", honorRates: { Reguler: 40000, Privat: 55000, Intensif: 50000 } }
             ],
             classes: [],
             schedules: buildDefaultSchedules(),
             scheduleOverrides: [],
             cancelledSessions: [],
+            scheduleSwaps: [],
             students: [
                 { id: "std_001", nama: "Alya Putri Ramadhani", sekolah: "TK Pembina Batu Aji", alamat: "Perum Pemda II Blok B No. 12", catatanKhusus: "", ortuNama: "Ibu Rina", ortuWa: "6281234560001", programId: "prog_calistung", jenisKelas: "Reguler", tglMasuk: "2026-07-05", tglKeluar: "", status: "Aktif", alphaManualOffset: 0, catatanMutasi: "" },
                 { id: "std_002", nama: "Bima Pratama", sekolah: "TK Kartini Batam", alamat: "Perum Griya Prima Blok C No. 5", catatanKhusus: "", ortuNama: "Bapak Hendra", ortuWa: "6281234560002", programId: "prog_calistung", jenisKelas: "Reguler", tglMasuk: "2026-07-08", tglKeluar: "", status: "Aktif", alphaManualOffset: 0, catatanMutasi: "" },
@@ -207,6 +198,7 @@
             businessSimulations: [],
             lastSimulationState: null,
             sppRecords: {},
+            sppKhususRecords: {},
             expenses: buildDefaultExpenses(),
             otherIncomes: buildDefaultOtherIncomes(),
             monthlyClosings: buildDefaultClosings(),
@@ -275,43 +267,35 @@
             changed = true;
         }
 
-        // Paksa sinkronisasi kredensial Cloud terbaru ke cache lokal browser
-        db.config.cloudinary = {
-            enabled: true,
-            cloudName: (db.config.cloudinary && db.config.cloudinary.cloudName && db.config.cloudinary.cloudName !== "ISI_CLOUD_NAME_CLOUDINARY") ? db.config.cloudinary.cloudName : "gftacjon",
-            uploadPreset: (db.config.cloudinary && db.config.cloudinary.uploadPreset && db.config.cloudinary.uploadPreset !== "ISI_UPLOAD_PRESET_CLOUDINARY") ? db.config.cloudinary.uploadPreset : "trika_preset"
-        };
-        db.config.firebase = {
-            enabled: true,
-            apiKey: "AIzaSyCQB1IfInDdd82PmcTeirG_uBrcTUSMZYY",
-            authDomain: "trika-sentia.firebaseapp.com",
-            databaseURL: "https://trika-sentia-default-rtdb.asia-southeast1.firebasedatabase.app",
-            projectId: "trika-sentia",
-            storageBucket: "trika-sentia.firebasestorage.app",
-            messagingSenderId: "394389832173",
-            appId: "1:394389832173:web:128fed31b943261064e7e4",
-            measurementId: "G-091F7W3N2L"
-        };
-        db.config.gdrive = {
-            enabled: true,
-            folderId: "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
-            folderUrl: "https://drive.google.com/drive/folders/1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
-            scriptUrl: "https://script.google.com/macros/s/AKfycbw1jQAg2ZfuEjTh5OEH0LLZ4nNF9PhzWaJ0yV2C_tZs0-FlN4P2NPCKVrDF7ksJFBkj/exec"
-        };
-        changed = true;
-        if (!db.config.cloudinary) {
-            db.config.cloudinary = { enabled: true, cloudName: "ISI_CLOUD_NAME_CLOUDINARY", uploadPreset: "ISI_UPLOAD_PRESET_CLOUDINARY" };
+        // Sinkronkan kredensial Cloud jika belum valid
+        if (!db.config.cloudinary || !db.config.cloudinary.cloudName || db.config.cloudinary.cloudName.indexOf("ISI_") === 0) {
+            db.config.cloudinary = { enabled: true, cloudName: "gftacjon", uploadPreset: "trika_preset" };
             changed = true;
         }
-        if (!db.config.firebase) {
-            db.config.firebase = { enabled: true, apiKey: "ISI_API_KEY_FIREBASE", projectId: "ISI_PROJECT_ID_FIREBASE", databaseURL: "https://ISI_PROJECT_ID_FIREBASE-default-rtdb.asia-southeast1.firebasedatabase.app" };
+        if (!db.config.firebase || !db.config.firebase.apiKey || db.config.firebase.apiKey.indexOf("ISI_") === 0) {
+            db.config.firebase = {
+                enabled: true,
+                apiKey: "AIzaSyCQB1IfInDdd82PmcTeirG_uBrcTUSMZYY",
+                authDomain: "trika-sentia.firebaseapp.com",
+                databaseURL: "https://trika-sentia-default-rtdb.asia-southeast1.firebasedatabase.app",
+                projectId: "trika-sentia",
+                storageBucket: "trika-sentia.firebasestorage.app",
+                messagingSenderId: "394389832173",
+                appId: "1:394389832173:web:128fed31b943261064e7e4",
+                measurementId: "G-091F7W3N2L"
+            };
             changed = true;
         }
-        if (!db.config.gdrive) {
-            db.config.gdrive = { enabled: true, scriptUrl: "https://script.google.com/macros/s/ISI_DEPLOYMENT_ID_GDRIVE/exec" };
+        if (!db.config.gdrive || !db.config.gdrive.scriptUrl || db.config.gdrive.scriptUrl.indexOf("ISI_") !== -1) {
+            db.config.gdrive = {
+                enabled: true,
+                folderId: "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
+                folderUrl: "https://drive.google.com/drive/folders/1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
+                scriptUrl: "https://script.google.com/macros/s/AKfycbw1jQAg2ZfuEjTh5OEH0LLZ4nNF9PhzWaJ0yV2C_tZs0-FlN4P2NPCKVrDF7ksJFBkj/exec"
+            };
             changed = true;
         }
-        
+
         // Migrasi teks dinamis web publik
         if (db.config.aboutTitle === undefined) {
             db.config.aboutTitle = "Tempat Belajar yang Hangat Seperti Rumah Kedua";
@@ -321,28 +305,63 @@
             changed = true;
         }
 
-        // 2. Migrasi Nama Program -> Calistung, English, Bimbel SD, MIPA SMP
-        if (Array.isArray(db.programs)) {
-            db.programs.forEach(function(p) {
-                if (p.id === "prog_english" && p.nama !== "English") { p.nama = "English"; changed = true; }
-                if (p.id === "prog_smp" && p.nama !== "MIPA SMP") { p.nama = "MIPA SMP"; changed = true; }
-            });
-            var orderIds = ["prog_calistung", "prog_english", "prog_sd", "prog_smp"];
-            db.programs.sort(function(a, b) {
-                var ia = orderIds.indexOf(a.id); if (ia === -1) ia = 99;
-                var ib = orderIds.indexOf(b.id); if (ib === -1) ib = 99;
-                return ia - ib;
-            });
-        }
+        // 2. Migrasi & Tambah Program Baru (Bimbel SMA, Fokus TKA SD, Fokus TKA SMP)
+        if (!Array.isArray(db.programs)) db.programs = [];
+        db.programs.forEach(function(p) {
+            if (p.id === "prog_english" && p.nama !== "English") { p.nama = "English"; changed = true; }
+            if (p.id === "prog_smp" && p.nama !== "MIPA SMP") { p.nama = "MIPA SMP"; changed = true; }
+        });
+        var extraPrograms = [
+            { id: "prog_sma",     nama: "Bimbel SMA",    jenjang: "Kelas 10 - 12 SMA", jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 90, biayaPerPertemuan: 25000, biayaPerBulan: 250000, biayaPromo: 0, maxSiswaPerKelas: 10, deskripsi: "Pendampingan mata pelajaran inti SMA, latihan soal mendalam, serta persiapan ujian sekolah dan seleksi lanjut.", foto: "", warnaTag: "blue" },
+            { id: "prog_tka_sd",  nama: "Fokus TKA SD",  jenjang: "Kelas 6 SD",        jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 90, biayaPerPertemuan: 25000, biayaPerBulan: 250000, biayaPromo: 0, maxSiswaPerKelas: 10, deskripsi: "Program fokus persiapan Tes Kemampuan Akademik (TKA) SD dengan bedah kisi-kisi, latihan soal HOTS, dan evaluasi berkala.", foto: "", warnaTag: "purple" },
+            { id: "prog_tka_smp", nama: "Fokus TKA SMP", jenjang: "Kelas 9 SMP",       jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 90, biayaPerPertemuan: 25000, biayaPerBulan: 275000, biayaPromo: 0, maxSiswaPerKelas: 10, deskripsi: "Program fokus persiapan Tes Kemampuan Akademik (TKA) SMP dengan penguatan materi inti, strategi pengerjaan cepat, dan tryout rutin.", foto: "", warnaTag: "indigo" }
+        ];
+        extraPrograms.forEach(function(ep) {
+            var exists = db.programs.some(function(p) { return p.id === ep.id || String(p.nama || "").toLowerCase() === ep.nama.toLowerCase(); });
+            if (!exists) {
+                db.programs.push(ep);
+                changed = true;
+            }
+        });
+        var orderIds = ["prog_calistung", "prog_english", "prog_sd", "prog_smp", "prog_sma", "prog_tka_sd", "prog_tka_smp"];
+        db.programs.sort(function(a, b) {
+            var ia = orderIds.indexOf(a.id); if (ia === -1) ia = 99;
+            var ib = orderIds.indexOf(b.id); if (ib === -1) ib = 99;
+            return ia - ib;
+        });
 
-        // 3. Migrasi User Full Timer
+        // 3. Migrasi User & Auto-Sinkron Semua Staf Non-Manager (termasuk Ms Alifa & Ms Nadia) ke daftar tutors
         if (!db.users) db.users = {};
         if (!db.users.nadia) {
-            db.users.nadia = { username: "nadia", password: "trika123", nama: "Miss Nadia", role: "fulltimer", canEmergency: false, checkoutTime: "20:00", phone: "6281200003333", active: true };
+            db.users.nadia = { username: "nadia", password: "trika123", nama: "Miss Nadia", role: "fulltimer", canEmergency: false, checkoutTime: "20:00", monthlySalary: 2500000, phone: "6281200003333", active: true };
             changed = true;
         }
+        if (!Array.isArray(db.tutors)) { db.tutors = []; changed = true; }
+        Object.keys(db.users).forEach(function(uKey) {
+            var u = db.users[uKey];
+            if (!u || u.role === "manager") return;
+            var existingT = db.tutors.find(function(t) { return t.username === uKey; });
+            if (!existingT) {
+                db.tutors.push({
+                    id: "tut_" + uKey,
+                    username: uKey,
+                    nama: u.nama || uKey,
+                    role: u.role || "tutor",
+                    spesialisasi: u.role === "admin" ? "Administrasi & Pengajar" : (u.role === "fulltimer" ? "Full Timer & Pengajar" : "Pengajar"),
+                    tglMulai: new Date().toISOString().slice(0, 10),
+                    tglOff: "",
+                    status: u.active === false ? "Off" : "Aktif",
+                    phone: u.phone || "",
+                    honorRates: u.honorRates || { Reguler: 35000, Privat: 50000, Intensif: 45000 }
+                });
+                changed = true;
+            } else {
+                if (existingT.role !== u.role) { existingT.role = u.role; changed = true; }
+                if (u.nama && existingT.nama !== u.nama) { existingT.nama = u.nama; changed = true; }
+            }
+        });
 
-        // 4. Migrasi Students -> pastikan punya jenisKelas, sekolah, alamat, catatanKhusus
+        // 4. Migrasi Students -> pastikan punya jenisKelas, sekolah, alamat, catatanKhusus, isBimbelKhusus
         if (Array.isArray(db.students)) {
             db.students.forEach(function(s) {
                 if (!s.jenisKelas || CLASS_TYPES.indexOf(s.jenisKelas) === -1) {
@@ -352,6 +371,7 @@
                 if (s.sekolah === undefined) { s.sekolah = ""; changed = true; }
                 if (s.alamat === undefined) { s.alamat = ""; changed = true; }
                 if (s.catatanKhusus === undefined) { s.catatanKhusus = ""; changed = true; }
+                if (s.isBimbelKhusus === undefined) { s.isBimbelKhusus = false; changed = true; }
             });
         }
 
@@ -397,6 +417,8 @@
 
         if (!Array.isArray(db.scheduleOverrides)) { db.scheduleOverrides = []; changed = true; }
         if (!Array.isArray(db.cancelledSessions)) { db.cancelledSessions = []; changed = true; }
+        if (!Array.isArray(db.scheduleSwaps)) { db.scheduleSwaps = []; changed = true; }
+        if (!db.sppKhususRecords || typeof db.sppKhususRecords !== "object") { db.sppKhususRecords = {}; changed = true; }
         if (!db.staffCalendarLogs || typeof db.staffCalendarLogs !== "object") { db.staffCalendarLogs = {}; changed = true; }
         if (!db.personalTodos || typeof db.personalTodos !== "object") { db.personalTodos = {}; changed = true; }
         if (!db.tutorStudentNotes || typeof db.tutorStudentNotes !== "object") { db.tutorStudentNotes = {}; changed = true; }
@@ -1023,6 +1045,302 @@
                 if (sess.records && sess.records[studentId] === "A") fromSessions++;
             });
             return baseOffset + fromSessions;
+        },
+
+        // Hitung progres pertemuan & paket 12x untuk siswa Bimbel Khusus
+        // Syarat sah: Tutor Check-in di tanggal kelas + mengisi Presensi Mengajar (H/S/I/A semua dihitung)
+        getKhususStudentProgress: function(studentId) {
+            var PACKAGE_SIZE = 12;
+            var REMINDER_AT = 11;
+            var monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+            var formatPeriodRange = function(startIso, endIso) {
+                if (!startIso) return "Belum ada pertemuan";
+                var p1 = String(startIso).split("T")[0].split("-");
+                var p2 = String(endIso || startIso).split("T")[0].split("-");
+                if (p1.length < 2 || p2.length < 2) return startIso;
+                var y1 = p1[0], m1 = monthNames[parseInt(p1[1], 10) - 1] || p1[1];
+                var y2 = p2[0], m2 = monthNames[parseInt(p2[1], 10) - 1] || p2[1];
+                if (y1 === y2 && m1 === m2) return m1 + " " + y1;
+                if (y1 === y2) return m1 + " – " + m2 + " " + y1;
+                return m1 + " " + y1 + " – " + m2 + " " + y2;
+            };
+
+            var students = this.get("students") || [];
+            var st = students.find(function(x) { return x.id === studentId; });
+            if (!st) return null;
+
+            var checkins = this.get("adminCheckins") || [];
+            var cancels = this.get("cancelledSessions") || [];
+            var schedules = this.get("schedules") || [];
+            var schMap = {};
+            schedules.forEach(function(sc) { schMap[sc.id] = sc; });
+
+            var attSessions = this.get("attendanceSessions") || [];
+            var validMeetings = [];
+
+            attSessions.forEach(function(sess) {
+                if (!sess || !sess.date || !sess.records) return;
+                var statusCode = sess.records[studentId];
+                // Semua status absensi (H, S, I, A) tetap dihitung selama kelas berjalan
+                if (!statusCode || ["H", "S", "I", "A"].indexOf(statusCode) === -1) return;
+
+                // Abaikan jika sesi dibatalkan manual
+                var isManualCancel = cancels.some(function(c) {
+                    return c.scheduleId === sess.slotId && c.date === sess.date;
+                });
+                if (isManualCancel) return;
+
+                // Wajib ada tutor yang Check-in pada tanggal sesi tersebut
+                var slotRef = schMap[sess.slotId];
+                var candidateTutors = [];
+                if (sess.tutorUsername) candidateTutors.push(sess.tutorUsername);
+                if (slotRef && Array.isArray(slotRef.tutorUsernames)) {
+                    slotRef.tutorUsernames.forEach(function(u) {
+                        if (candidateTutors.indexOf(u) === -1) candidateTutors.push(u);
+                    });
+                }
+                var tutorCheckedIn = candidateTutors.some(function(u) {
+                    return checkins.some(function(c) {
+                        return c.date === sess.date && c.username === u && Boolean(c.checkIn);
+                    });
+                });
+                if (!tutorCheckedIn) return;
+
+                validMeetings.push({
+                    sessionId: sess.id,
+                    date: sess.date,
+                    jamMulai: sess.jamMulai || "00:00",
+                    status: statusCode,
+                    className: sess.className || "-",
+                    ruangan: sess.ruangan || "-",
+                    tutorName: sess.tutorName || sess.tutorUsername || "-",
+                    mapel: sess.mapel || "",
+                    judulMateri: sess.judulMateri || ""
+                });
+            });
+
+            validMeetings.sort(function(a, b) {
+                var cmp = String(a.date).localeCompare(String(b.date));
+                return cmp !== 0 ? cmp : String(a.jamMulai).localeCompare(String(b.jamMulai));
+            });
+
+            var sppKhususAll = this.get("sppKhususRecords") || {};
+            var stRecs = sppKhususAll[studentId] || {};
+
+            var totalValid = validMeetings.length;
+            var basePkgCount = Math.max(1, Math.ceil(totalValid / PACKAGE_SIZE));
+
+            // Sertakan paket tambahan jika sudah ada catatan bayar paket lebih tinggi
+            Object.keys(stRecs).forEach(function(k) {
+                var m = k.match(/^pkg_(\d+)$/);
+                if (m) {
+                    var n = parseInt(m[1], 10);
+                    if (n > basePkgCount) basePkgCount = n;
+                }
+            });
+
+            // Jika paket terakhir sudah >= 11 pertemuan dan sudah lunas di awal, siapkan baris paket berikutnya
+            var lastBaseRec = stRecs["pkg_" + basePkgCount];
+            var lastBaseSliceLen = Math.max(0, totalValid - ((basePkgCount - 1) * PACKAGE_SIZE));
+            if (lastBaseSliceLen >= REMINDER_AT && lastBaseRec && lastBaseRec.paid) {
+                basePkgCount += 1;
+            }
+
+            var packages = [];
+            for (var p = 1; p <= basePkgCount; p++) {
+                var slice = validMeetings.slice((p - 1) * PACKAGE_SIZE, p * PACKAGE_SIZE);
+                var pkgKey = "pkg_" + p;
+                var rec = stRecs[pkgKey] || null;
+                var firstD = slice.length > 0 ? slice[0].date : (p === 1 ? (st.tglMasuk || "") : "");
+                var lastD = slice.length > 0 ? slice[slice.length - 1].date : firstD;
+                var customPeriod = rec && rec.periodLabel ? rec.periodLabel : "";
+                var autoPeriod = slice.length > 0 ? formatPeriodRange(firstD, lastD) : (p === 1 && st.tglMasuk ? ("Mulai " + formatPeriodRange(st.tglMasuk, st.tglMasuk)) : "Paket Berikutnya");
+
+                packages.push({
+                    pkgNum: p,
+                    pkgKey: pkgKey,
+                    count: slice.length,
+                    target: PACKAGE_SIZE,
+                    firstDate: firstD,
+                    lastDate: lastD,
+                    periodLabel: customPeriod || autoPeriod,
+                    meetings: slice,
+                    record: rec,
+                    isPaid: Boolean(rec && rec.paid)
+                });
+            }
+
+            // Paket berjalan (paket terakhir yang memiliki pertemuan, atau Paket 1 jika baru masuk)
+            var activePkg = packages[0];
+            for (var i = packages.length - 1; i >= 0; i--) {
+                if (packages[i].count > 0) {
+                    activePkg = packages[i];
+                    break;
+                }
+            }
+
+            // Tentukan apakah notifikasi pengingat SPP (11x pertemuan) harus menyala
+            var needReminder = false;
+            var reminderPkg = null;
+            var isRenewalReminder = false;
+
+            // Cek 1: Adakah paket dengan >= 11 pertemuan yang belum lunas?
+            for (var j = 0; j < packages.length; j++) {
+                if (packages[j].count >= REMINDER_AT && !packages[j].isPaid) {
+                    needReminder = true;
+                    reminderPkg = packages[j];
+                    isRenewalReminder = false;
+                    break;
+                }
+            }
+
+            // Cek 2: Jika paket berjalan sudah >= 11 pertemuan dan sudah lunas di awal, cek paket berikutnya
+            if (!needReminder && activePkg && activePkg.count >= REMINDER_AT && activePkg.isPaid) {
+                var nextPkg = packages.find(function(x) { return x.pkgNum === activePkg.pkgNum + 1; });
+                if (nextPkg && !nextPkg.isPaid) {
+                    needReminder = true;
+                    reminderPkg = nextPkg;
+                    isRenewalReminder = true;
+                }
+            }
+
+            return {
+                student: st,
+                totalMeetings: totalValid,
+                packageSize: PACKAGE_SIZE,
+                activePkg: activePkg,
+                packages: packages,
+                needReminder: needReminder,
+                reminderPkg: reminderPkg,
+                isRenewalReminder: isRenewalReminder
+            };
+        },
+
+        runMigration: function() {
+            var db = loadAll();
+            if (migrateIfNeeded(db)) {
+                saveAll();
+                return true;
+            }
+            return false;
+        },
+
+        // Pindahkan seluruh relasi data saat username login diubah agar tidak ada riwayat terputus
+        renameUsername: function(oldUsername, newUsernameRaw) {
+            var oldU = String(oldUsername || "").trim().toLowerCase();
+            var newU = String(newUsernameRaw || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+            if (!oldU || !newU) return { ok: false, message: "Username baru tidak boleh kosong (gunakan huruf/angka/garis bawah)." };
+            if (oldU === newU) return { ok: true, changed: false, username: oldU };
+
+            var users = this.get("users") || {};
+            if (!users[oldU]) return { ok: false, message: "Akun asal tidak ditemukan." };
+            if (users[newU]) return { ok: false, message: "Username '" + newU + "' sudah dipakai akun lain." };
+
+            // 1. Pindah key di users
+            users[newU] = Object.assign({}, users[oldU], { username: newU });
+            delete users[oldU];
+            this.set("users", users);
+
+            // 2. Update tutors
+            var tutors = this.get("tutors") || [];
+            var tutChanged = false;
+            tutors.forEach(function(t) {
+                if (t && t.username === oldU) { t.username = newU; tutChanged = true; }
+            });
+            if (tutChanged) this.set("tutors", tutors);
+
+            // 3. Update schedules, scheduleOverrides, scheduleSwaps
+            var replaceInArr = function(arr) {
+                if (!Array.isArray(arr)) return false;
+                var hit = false;
+                for (var i = 0; i < arr.length; i++) {
+                    if (arr[i] === oldU) { arr[i] = newU; hit = true; }
+                }
+                return hit;
+            };
+
+            var schedules = this.get("schedules") || [];
+            if (schedules.some(function(s) { return replaceInArr(s.tutorUsernames); })) {
+                this.set("schedules", schedules);
+            }
+
+            var overrides = this.get("scheduleOverrides") || [];
+            var ovHit = false;
+            overrides.forEach(function(o) {
+                if (replaceInArr(o.origTutorUsernames)) ovHit = true;
+                if (replaceInArr(o.newTutorUsernames)) ovHit = true;
+            });
+            if (ovHit) this.set("scheduleOverrides", overrides);
+
+            var swaps = this.get("scheduleSwaps") || [];
+            var swHit = false;
+            swaps.forEach(function(sw) {
+                if (sw.fromUsername === oldU) { sw.fromUsername = newU; swHit = true; }
+                if (sw.toUsername === oldU) { sw.toUsername = newU; swHit = true; }
+            });
+            if (swHit) this.set("scheduleSwaps", swaps);
+
+            // 4. Update presensi, jurnal, check-in, rapor, evaluasi, galeri
+            var updateField = function(colKey, fieldName) {
+                var list = window.tsDB.get(colKey);
+                if (!Array.isArray(list)) return;
+                var hit = false;
+                list.forEach(function(item) {
+                    if (item && item[fieldName] === oldU) { item[fieldName] = newU; hit = true; }
+                });
+                if (hit) window.tsDB.set(colKey, list);
+            };
+            updateField("attendanceSessions", "tutorUsername");
+            updateField("tutorAttendance", "tutorUsername");
+            updateField("journals", "tutorUsername");
+            updateField("adminCheckins", "username");
+            updateField("evaluations", "targetUsername");
+            updateField("gallery", "uploadedByUsername");
+            updateField("raporList", "tutorUsername");
+
+            // 5. Pindah key object langsung (personalTodos, tutorStudentNotes, moodLogs)
+            ["personalTodos", "tutorStudentNotes", "moodLogs"].forEach(function(objKey) {
+                var obj = window.tsDB.get(objKey);
+                if (obj && obj[oldU] !== undefined) {
+                    obj[newU] = obj[oldU];
+                    delete obj[oldU];
+                    window.tsDB.set(objKey, obj);
+                }
+            });
+
+            // 6. Pindah key compound "prefix__username" (adminDailyLogs, staffCalendarLogs, honorPayouts, honorBonuses)
+            ["adminDailyLogs", "staffCalendarLogs", "honorPayouts", "honorBonuses"].forEach(function(objKey) {
+                var obj = window.tsDB.get(objKey);
+                if (!obj || typeof obj !== "object") return;
+                var hit = false;
+                Object.keys(obj).forEach(function(k) {
+                    if (k.slice(-("__".length + oldU.length)) === "__" + oldU) {
+                        var newKey = k.slice(0, -oldU.length) + newU;
+                        obj[newKey] = obj[k];
+                        if (obj[newKey] && obj[newKey].username === oldU) obj[newKey].username = newU;
+                        delete obj[k];
+                        hit = true;
+                    }
+                });
+                if (hit) window.tsDB.set(objKey, obj);
+            });
+
+            // 7. Update sesi login jika user yang sedang aktif mengganti username-nya sendiri
+            try {
+                ["sessionStorage", "localStorage"].forEach(function(stName) {
+                    var raw = window[stName].getItem("trika_sentia_session_user");
+                    if (!raw) return;
+                    var parsed = JSON.parse(raw);
+                    if (parsed && parsed.username === oldU) {
+                        parsed.username = newU;
+                        window[stName].setItem("trika_sentia_session_user", JSON.stringify(parsed));
+                    }
+                });
+            } catch (e) {}
+
+            this.logAudit("Ubah Username Login", "Username '" + oldU + "' diubah menjadi '" + newU + "'.");
+            return { ok: true, changed: true, username: newU };
         }
     };
 })();

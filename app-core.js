@@ -15,50 +15,50 @@
 
     var MENU_CONFIG = {
         manager: [
-            { id: "dashboard",     label: "Dashboard",            icon: "🏠", bottom: true },
-            { id: "sesiku",        label: "Sesiku",               icon: "📚", bottom: false },
-            { id: "siswa-mutasi",  label: "Akademik & Jadwal",    icon: "👥", bottom: true },
-            { id: "spp-keuangan",  label: "Keuangan & SPP",       icon: "💳", bottom: true },
-            { id: "brosur-sop",    label: "Brosur & SOP",         icon: "📂", bottom: true },
-            { id: "rapor-siswa",   label: "Rapor",                icon: "📄", bottom: true },
-            { id: "admin-ops",     label: "Tim & Evaluasi",       icon: "📋", bottom: false },
-            { id: "my-files",      label: "My Files",             icon: "🗂️", bottom: false },
-            { id: "bank-soal",     label: "Bank Soal",            icon: "📝", bottom: false },
-            { id: "pre-post-test", label: "Pre-Test & Post-Test", icon: "🎯", bottom: false },
-            { id: "pengaturan",    label: "Pengaturan",           icon: "⚙️", bottom: false }
+            { id: "dashboard",     label: "Beranda",        icon: "🏠", bottom: true },
+            { id: "sesiku",        label: "Sesiku",         icon: "📚", bottom: false },
+            { id: "siswa-mutasi",  label: "Jadwal & Siswa", icon: "👥", bottom: true },
+            { id: "spp-keuangan",  label: "Keuangan",       icon: "💳", bottom: true },
+            { id: "brosur-sop",    label: "Dokumen",        icon: "📂", bottom: true },
+            { id: "rapor-siswa",   label: "Rapor",          icon: "📄", bottom: true },
+            { id: "admin-ops",     label: "Tim",            icon: "📋", bottom: false },
+            { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
+            { id: "bank-soal",     label: "Bank Soal",      icon: "📝", bottom: false },
+            { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false },
+            { id: "pengaturan",    label: "Pengaturan",     icon: "⚙️", bottom: false }
         ],
         admin: [
-            { id: "dashboard",     label: "Dashboard",            icon: "🏠", bottom: true },
-            { id: "sesiku",        label: "Sesiku",               icon: "📚", bottom: true },
-            { id: "siswa-mutasi",  label: "Akademik & Jadwal",    icon: "👥", bottom: true },
-            { id: "spp-keuangan",  label: "Keuangan & SPP",       icon: "💳", bottom: true },
-            { id: "brosur-sop",    label: "Brosur & SOP",         icon: "📂", bottom: true },
-            { id: "rapor-siswa",   label: "Rapor",                icon: "📄", bottom: true },
-            { id: "my-files",      label: "My Files",             icon: "🗂️", bottom: false },
-            { id: "bank-soal",     label: "Bank Soal",            icon: "📝", bottom: false },
-            { id: "pre-post-test", label: "Pre-Test & Post-Test", icon: "🎯", bottom: false },
-            { id: "pengaturan",    label: "Pengaturan",           icon: "⚙️", bottom: false }
+            { id: "dashboard",     label: "Beranda",        icon: "🏠", bottom: true },
+            { id: "sesiku",        label: "Sesiku",         icon: "📚", bottom: true },
+            { id: "siswa-mutasi",  label: "Jadwal & Siswa", icon: "👥", bottom: true },
+            { id: "spp-keuangan",  label: "Keuangan",       icon: "💳", bottom: true },
+            { id: "brosur-sop",    label: "Dokumen",        icon: "📂", bottom: true },
+            { id: "rapor-siswa",   label: "Rapor",          icon: "📄", bottom: true },
+            { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
+            { id: "bank-soal",     label: "Bank Soal",      icon: "📝", bottom: false },
+            { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false },
+            { id: "pengaturan",    label: "Pengaturan",     icon: "⚙️", bottom: false }
         ],
         fulltimer: [
-            { id: "dashboard",     label: "Dashboard",            icon: "🏠", bottom: true },
-            { id: "sesiku",        label: "Sesiku",               icon: "📚", bottom: true },
-            { id: "siswa-mutasi",  label: "Akademik & Jadwal",    icon: "👥", bottom: true },
-            { id: "spp-keuangan",  label: "Keuangan & SPP",       icon: "💳", bottom: true },
-            { id: "brosur-sop",    label: "Brosur & SOP",         icon: "📂", bottom: true },
-            { id: "rapor-siswa",   label: "Rapor",                icon: "📄", bottom: true },
-            { id: "my-files",      label: "My Files",             icon: "🗂️", bottom: false },
-            { id: "bank-soal",     label: "Bank Soal",            icon: "📝", bottom: false },
-            { id: "pre-post-test", label: "Pre-Test & Post-Test", icon: "🎯", bottom: false },
-            { id: "pengaturan",    label: "Pengaturan",           icon: "⚙️", bottom: false }
+            { id: "dashboard",     label: "Beranda",        icon: "🏠", bottom: true },
+            { id: "sesiku",        label: "Sesiku",         icon: "📚", bottom: true },
+            { id: "siswa-mutasi",  label: "Jadwal & Siswa", icon: "👥", bottom: true },
+            { id: "spp-keuangan",  label: "Keuangan",       icon: "💳", bottom: true },
+            { id: "brosur-sop",    label: "Dokumen",        icon: "📂", bottom: true },
+            { id: "rapor-siswa",   label: "Rapor",          icon: "📄", bottom: true },
+            { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
+            { id: "bank-soal",     label: "Bank Soal",      icon: "📝", bottom: false },
+            { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false },
+            { id: "pengaturan",    label: "Pengaturan",     icon: "⚙️", bottom: false }
         ],
         tutor: [
-            { id: "dashboard",     label: "Dashboard",            icon: "🏠", bottom: true },
-            { id: "sesiku",        label: "Sesiku",               icon: "📚", bottom: true },
-            { id: "brosur-sop",    label: "Brosur & SOP",         icon: "📂", bottom: true },
-            { id: "rapor-siswa",   label: "Rapor",                icon: "📄", bottom: true },
-            { id: "my-files",      label: "My Files",             icon: "🗂️", bottom: false },
-            { id: "bank-soal",     label: "Bank Soal",            icon: "📝", bottom: false },
-            { id: "pre-post-test", label: "Pre-Test & Post-Test", icon: "🎯", bottom: false }
+            { id: "dashboard",     label: "Beranda",        icon: "🏠", bottom: true },
+            { id: "sesiku",        label: "Sesiku",         icon: "📚", bottom: true },
+            { id: "brosur-sop",    label: "Dokumen",        icon: "📂", bottom: true },
+            { id: "rapor-siswa",   label: "Rapor",          icon: "📄", bottom: true },
+            { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
+            { id: "bank-soal",     label: "Bank Soal",      icon: "📝", bottom: false },
+            { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false }
         ]
     };
 
@@ -264,7 +264,7 @@
             var isTutor = Boolean(user && user.role === "tutor");
             var esc = window.tsApp.escapeHtml;
 
-            // 0. Permintaan Konfirmasi Pulang Lebih Cepat (Khusus Manager)
+            // 0. Permintaan Konfirmasi Pulang Cepat (Khusus Manager)
             if (user && user.role === "manager") {
                 var checkins = window.tsDB.get("adminCheckins") || [];
                 checkins.forEach(function(c) {
@@ -276,6 +276,40 @@
                             desc: "Check-out jam " + c.checkOut + " WIB (jadwal pulang " + (c.scheduledCheckout || "-") + " WIB). Alasan: " + (c.earlyCheckoutReason || "-"),
                             actionTab: "admin-ops",
                             customBtn: null
+                        });
+                    }
+                });
+            }
+
+            // 0.2. Pengajuan Tukar Jadwal (Persetujuan Manager & Pengingat untuk Tutor Terkait)
+            if (user) {
+                var swaps = window.tsDB.get("scheduleSwaps") || [];
+                swaps.forEach(function(sw) {
+                    if (user.role === "manager" && sw.status === "pending") {
+                        alerts.push({
+                            type: "warning",
+                            icon: "🔄",
+                            title: "Persetujuan Tukar Jadwal: " + sw.fromNama + " ⇄ " + sw.toNama,
+                            desc: (sw.mode === "permanent" ? "[Permanen] " : "[1x Tgl " + window.tsApp.formatTanggalIndo(sw.date) + "] ") + sw.summary + (sw.reason ? " • Alasan: " + sw.reason : ""),
+                            actionTab: "siswa-mutasi",
+                            swapId: sw.id,
+                            customBtn:
+                                '<div style="display:flex; gap:5px;">' +
+                                    '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.reviewSwapRequest(\'' + esc(sw.id) + '\', \'approved\')">✅ Setujui</button>' +
+                                    '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.reviewSwapRequest(\'' + esc(sw.id) + '\', \'rejected\')">❌ Tolak</button>' +
+                                '</div>'
+                        });
+                    } else if (sw.toUsername === user.username && !sw.targetDismissed && (sw.status === "pending" || sw.status === "approved")) {
+                        var isApp = sw.status === "approved";
+                        alerts.push({
+                            type: "info",
+                            icon: isApp ? "✅" : "🔔",
+                            title: isApp
+                                ? "Pengingat Tukar Jadwal Disetujui: dengan " + sw.fromNama
+                                : "Pengingat Info Tukar Jadwal dari " + sw.fromNama,
+                            desc: (sw.mode === "permanent" ? "[Permanen] " : "[1x Tgl " + window.tsApp.formatTanggalIndo(sw.date) + "] ") + sw.summary + (isApp ? " • Sudah disetujui Manager." : " • Info saja (menunggu ACC Manager)."),
+                            actionTab: "dashboard",
+                            customBtn: '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsApp.dismissSwapReminder(\'' + esc(sw.id) + '\')">✓ Mengerti</button>'
                         });
                     }
                 });
@@ -304,6 +338,36 @@
                             });
                         }
                     }
+                });
+
+                // 0.6. Pengingat SPP Bimbel Khusus (Mencapai 11x Pertemuan — Khusus Manager & Admin)
+                allStudents.forEach(function(s) {
+                    if (s.status !== "Aktif" || !s.isBimbelKhusus) return;
+                    if (typeof window.tsDB.getKhususStudentProgress !== "function") return;
+                    var progK = window.tsDB.getKhususStudentProgress(s.id);
+                    if (!progK || !progK.needReminder || !progK.reminderPkg) return;
+
+                    var actPkg = progK.activePkg;
+                    var remPkg = progK.reminderPkg;
+                    var waMsgK = "Halo " + (s.ortuNama || "Bapak/Ibu") + ",\nKami dari *" + (cfg.brandName || "Trika Sentia Learning Centre") + "* mengingatkan dengan hormat bahwa pertemuan Bimbel Khusus ananda *" + s.nama + "* sudah mencapai *" + actPkg.count + " dari 12 pertemuan* (Paket " + actPkg.pkgNum + ": " + actPkg.periodLabel + ").\n\n" +
+                        (progK.isRenewalReminder
+                            ? "Mohon konfirmasi untuk pembayaran perpanjangan *Paket " + remPkg.pkgNum + " (12x Pertemuan)* berikutnya. Terima kasih."
+                            : "Mohon kesediaannya untuk melunasi pembayaran SPP *Paket " + remPkg.pkgNum + " (" + remPkg.periodLabel + ")*. Terima kasih.");
+
+                    alerts.push({
+                        type: "warning",
+                        icon: "⭐",
+                        title: "Pengingat SPP Khusus (" + actPkg.count + "/12): " + s.nama,
+                        desc: (progK.isRenewalReminder
+                            ? "Paket " + actPkg.pkgNum + " (" + actPkg.periodLabel + ") sudah " + actPkg.count + "/12 pertemuan. Siapkan perpanjangan Paket " + remPkg.pkgNum + "."
+                            : "Paket " + remPkg.pkgNum + " (" + remPkg.periodLabel + ") sudah " + actPkg.count + "/12 pertemuan dan belum tercatat lunas."),
+                        actionTab: "spp-keuangan",
+                        customBtn:
+                            '<div style="display:flex; gap:5px;">' +
+                                '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsApp.openWhatsApp(\'' + esc(s.ortuWa) + '\', decodeURIComponent(\'' + encodeURIComponent(waMsgK) + '\'))">💬 WA Ortu</button>' +
+                                '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsApp.openPortalTab(\'spp-keuangan\'); setTimeout(function(){ window.tsSpp && window.tsSpp.setSubTab(\'spp-khusus\'); }, 100);">💳 Cek SPP</button>' +
+                            '</div>'
+                    });
                 });
             }
 
@@ -551,7 +615,103 @@
             this.openMyNotesModal();
         },
 
-        // === PROFIL & GANTI PASSWORD MANDIRI (SEMUA AKUN) ===
+        // === TANDAI PENGINGAT TUKAR JADWAL SUDAH DIBACA ===
+        dismissSwapReminder: function(swapId) {
+            var swaps = window.tsDB.get("scheduleSwaps") || [];
+            var item = swaps.find(function(x) { return x.id === swapId; });
+            if (item) {
+                item.targetDismissed = true;
+                window.tsDB.set("scheduleSwaps", swaps);
+            }
+            this.updateAlertBadge();
+            if (_activeTab === "dashboard") this.openPortalTab("dashboard");
+        },
+
+        // === ONBOARDING OTOMATIS (1x LOGIN PERTAMA) & MANUAL PANDUAN PENGGUNAAN ===
+        checkFirstTimeOnboarding: function() {
+            var user = window.tsAuth.getUser();
+            if (!user) return;
+            var key = "trika_onboarded_v2_" + user.username;
+            if (!localStorage.getItem(key)) {
+                var self = this;
+                setTimeout(function() { self.openGuideModal(true); }, 350);
+            }
+        },
+
+        finishOnboardingGuide: function(dontShowAgain) {
+            var user = window.tsAuth.getUser();
+            if (user && dontShowAgain) {
+                localStorage.setItem("trika_onboarded_v2_" + user.username, "1");
+            }
+            this.closeModal("modal-ts-dynamic");
+        },
+
+        openGuideModal: function(isFirstTime) {
+            var user = window.tsAuth.getUser();
+            var esc = this.escapeHtml;
+            var role = user ? user.role : "tutor";
+            var roleTitle = role === "manager" ? "Manager" : (role === "admin" ? "Admin" : (role === "fulltimer" ? "Full Timer" : "Tutor"));
+            var canManageSiswa = (role === "manager" || role === "admin" || role === "fulltimer");
+
+            var menuGuideItems = [
+                "<b>🏠 Beranda:</b> Check-in/Check-out, Mood Tracker harian, notifikasi prioritas, dan kalender jadwal mengajar.",
+                "<b>📚 Sesiku:</b> Daftar kelas yang Anda ajar, catatan sesi, rencana pembelajaran, dan Room Dokumentasi."
+            ];
+            if (canManageSiswa) {
+                menuGuideItems.push("<b>👥 Jadwal &amp; Siswa:</b> Kelola jadwal sesi, kuota kelas, tambah/edit siswa, Waiting List, cuti, dan mutasi.");
+                menuGuideItems.push("<b>💳 Keuangan:</b> Input pembayaran SPP, diskon, bukti transfer" + (role === "manager" ? ", honor karyawan, dan Buku Besar." : "."));
+            }
+            menuGuideItems.push("<b>📄 Rapor &amp; 📂 Dokumen:</b> Cetak rapor perkembangan otomatis dari presensi serta buka SOP/brosur.");
+            menuGuideItems.push("<b>📝 Bank Soal &amp; 🎯 Pre/Post Test:</b> Kelola bank soal, cetak LJK, dan evaluasi siswa.");
+
+            var html =
+                '<div style="background:linear-gradient(135deg, #FFF9F2, #FCE7CC); border:1.5px solid var(--ts-orange); border-radius:14px; padding:12px 14px; margin-bottom:14px;">' +
+                    '<div style="font-size:15px; font-weight:800; color:var(--ts-brown);">👋 Selamat Datang, ' + esc(user ? user.nama : "Tim Trika") + '! <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + roleTitle + '</span></div>' +
+                    '<div style="font-size:12.5px; color:var(--ts-brown); margin-top:3px;">Panduan singkat fitur Trika Sentia Portal. Anda bisa membuka manual ini kapan saja lewat tombol <b>❓ Panduan</b> di kanan atas.</div>' +
+                '</div>' +
+
+                '<div style="display:flex; flex-direction:column; gap:10px; font-size:12.5px; max-height:52vh; overflow-y:auto; padding-right:4px;">' +
+                    '<div class="ts-card" style="padding:11px 13px;">' +
+                        '<div style="font-weight:800; color:var(--ts-brown); margin-bottom:5px;">1. Navigasi Menu Utama</div>' +
+                        '<ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:4px;">' +
+                            menuGuideItems.map(function(it) { return '<li>' + it + '</li>'; }).join("") +
+                        '</ul>' +
+                    '</div>' +
+
+                    '<div class="ts-card" style="padding:11px 13px;">' +
+                        '<div style="font-weight:800; color:var(--ts-brown); margin-bottom:5px;">2. Aturan Check-in &amp; GPS</div>' +
+                        '<ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:4px;">' +
+                            '<li><b>Tetap bisa Check-in walau lewat jam masuk</b> (misal lewat 09:00); sistem hanya mencatat status keterlambatan, tidak memblokir tombol.</li>' +
+                            '<li><b>Bisa Check-in dari seluruh area &amp; ruang kelas bimbel</b> (tidak harus di satu titik pintu), cukup pastikan GPS HP menyala dan klik <b>📍 Aktifkan GPS</b> bila diminta browser.</li>' +
+                        '</ul>' +
+                    '</div>' +
+
+                    '<div class="ts-card" style="padding:11px 13px;">' +
+                        '<div style="font-weight:800; color:var(--ts-brown); margin-bottom:5px;">3. Tambah Siswa, Kelola Jadwal, &amp; Tukar Jadwal</div>' +
+                        '<ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:4px;">' +
+                            '<li><b>Tambah Siswa:</b> ' + (canManageSiswa ? 'Tersedia untuk <b>Manager, Admin, &amp; Full Timer</b> lewat tombol cepat <b>➕ Tambah Siswa</b> di Beranda atau menu <b>Jadwal &amp; Siswa</b>.' : 'Khusus <b>Manager, Admin, &amp; Full Timer</b>. Tutor dapat melihat data &amp; menulis catatan siswa di menu <b>Sesiku</b>.') + '</li>' +
+                            '<li><b>Jadwal di Beranda:</b> Pilih filter <b>👤 Jadwal Saya</b> untuk melihat kelas Anda sendiri. Klik blok jadwal untuk masuk Presensi' + (canManageSiswa ? ', Edit/Hapus sesi, atau Tukar Jadwal.' : ' atau mengajukan Tukar Jadwal (hapus jadwal permanen khusus Manager/Admin/Full Timer).') + '</li>' +
+                            '<li><b>🔄 Tukar Jadwal:</b> Semua pengajar bisa mengajukan tukar jadwal (1x atau permanen). Persetujuan dilakukan oleh <b>Manager</b>, sedangkan rekan tutor menerima notifikasi pengingat otomatis.</li>' +
+                        '</ul>' +
+                    '</div>' +
+
+                    '<div class="ts-card" style="padding:11px 13px;">' +
+                        '<div style="font-weight:800; color:var(--ts-brown); margin-bottom:5px;">4. Mood Tracker Harian (Senin–Minggu)</div>' +
+                        '<div>Klik tombol <b>🌈 Isi Mood</b> di Beranda atau klik nama akun Anda di pojok kanan atas untuk mencatat mood kapan saja pada hari biasa maupun hari Minggu.</div>' +
+                    '</div>' +
+                '</div>' +
+
+                '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:14px; flex-wrap:wrap;">' +
+                    (isFirstTime
+                        ? '<label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:var(--ts-muted); cursor:pointer;"><input type="checkbox" id="ts-guide-noshow" checked style="accent-color:var(--ts-orange);"> Jangan tampilkan otomatis lagi</label>'
+                        : '<span class="ts-text-muted" style="font-size:11.5px;">💡 Bisa dibuka ulang kapan saja via tombol ❓ Panduan</span>') +
+                    '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsApp.finishOnboardingGuide(' + (isFirstTime ? 'document.getElementById(\'ts-guide-noshow\').checked' : 'true') + ')">✅ Mengerti, Mulai Gunakan</button>' +
+                '</div>';
+
+            this.openDynamicModal("📖 Panduan Penggunaan Trika Sentia", html, 640);
+        },
+
+        // === PROFIL & MOOD TRACKER (SEMUA AKUN) ===
         openProfilePasswordModal: function() {
             var user = window.tsAuth.getUser();
             if (!user) return;
@@ -561,17 +721,20 @@
             var todayIso = this.getTodayISO();
             var myMoods = ((window.tsDB.get("moodLogs") || {})[user.username]) || {};
             var todayMood = myMoods[todayIso] ? MOOD_OPTIONS.find(function(m) { return m.key === myMoods[todayIso].moodKey; }) : null;
-            var isSundayToday = this.getIndonesianDayName(todayIso) === "Minggu";
 
             var html =
                 '<div style="background:var(--ts-cream); border:1px solid var(--ts-border); border-radius:12px; padding:12px 14px; margin-bottom:12px; font-size:13px;">' +
                     '<div><strong>👤 ' + esc(user.nama) + '</strong> <span class="ts-badge ts-badge-brown" style="font-size:10.5px;">' + roleLbl + '</span></div>' +
                     '<div class="ts-text-muted" style="font-size:12px; margin-top:3px;">Username Login: <code>' + esc(user.username) + '</code></div>' +
                 '</div>' +
-                '<div style="margin-bottom:14px;">' +
+                '<div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">' +
+                    '<button type="button" class="ts-btn ts-btn-primary ts-w-full" onclick="window.tsApp.openDailyMoodPicker(\'' + todayIso + '\')" style="justify-content:space-between; padding:11px 16px;">' +
+                        '<span>🌈 ' + (todayMood ? 'Ubah Mood Hari Ini' : 'Isi Mood Hari Ini') + '</span>' +
+                        '<span class="ts-badge ts-badge-brown" style="background:#ffffff;">' + (todayMood ? (todayMood.emoji + ' ' + todayMood.label) : 'Isi Sekarang ➔') + '</span>' +
+                    '</button>' +
                     '<button type="button" class="ts-btn ts-btn-gold ts-w-full" onclick="window.tsApp.openMoodTrackerModal()" style="justify-content:space-between; padding:11px 16px;">' +
-                        '<span>🌈 My Mood Tracker' + (isSundayToday ? ' (Bisa Isi Mood Minggu!)' : '') + '</span>' +
-                        '<span class="ts-badge ts-badge-brown" style="background:#ffffff;">' + (todayMood ? (todayMood.emoji + ' ' + todayMood.label) : 'Lihat Kalender ➔') + '</span>' +
+                        '<span>📅 Kalender Mood Tracker (Senin–Minggu)</span>' +
+                        '<span class="ts-badge ts-badge-brown" style="background:#ffffff;">Lihat Kalender ➔</span>' +
                     '</button>' +
                 '</div>' +
                 '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
@@ -580,7 +743,7 @@
             this.openDynamicModal("👤 Profil Akun", html, 460);
         },
 
-        // === MOOD TRACKER: SEBELUM CHECK-OUT, KALENDER PROFIL, & BEBAS ISI HARI MINGGU ===
+        // === MOOD TRACKER: BISA DIISI SEMUA HARI (SENIN–MINGGU) ===
         getMoodMeta: function(moodKey) {
             return MOOD_OPTIONS.find(function(m) { return m.key === moodKey; }) || null;
         },
@@ -599,18 +762,29 @@
             if (!user) { if (onProceedCheckout) onProceedCheckout(); return; }
             var today = this.getTodayISO();
             var existing = (((window.tsDB.get("moodLogs") || {})[user.username]) || {})[today] || null;
+            // Jika sudah isi mood hari ini secara manual, langsung lanjut Check-out
+            if (existing && existing.moodKey) {
+                if (onProceedCheckout) onProceedCheckout();
+                return;
+            }
             this._openMoodPickerModal(today, existing, true, false, onProceedCheckout);
         },
 
-        openSundayMoodPicker: function(dateISO) {
+        openDailyMoodPicker: function(dateISO, returnToCal) {
             var user = window.tsAuth.getUser();
-            if (!user || !dateISO) return;
-            if (this.getIndonesianDayName(dateISO) !== "Minggu") {
-                this.toast("Pengisian manual dari kalender khusus untuk hari Minggu. Hari kerja diisi otomatis sebelum Check-out.", "");
+            if (!user) return;
+            var target = dateISO || this.getTodayISO();
+            if (target > this.getTodayISO()) {
+                this.toast("Belum bisa mengisi mood untuk tanggal yang akan datang.", "");
                 return;
             }
-            var existing = (((window.tsDB.get("moodLogs") || {})[user.username]) || {})[dateISO] || null;
-            this._openMoodPickerModal(dateISO, existing, false, true, null);
+            var existing = (((window.tsDB.get("moodLogs") || {})[user.username]) || {})[target] || null;
+            this._openMoodPickerModal(target, existing, false, Boolean(returnToCal), null);
+        },
+
+        // Alias agar kompatibel jika ada pemanggilan lama
+        openSundayMoodPicker: function(dateISO) {
+            this.openDailyMoodPicker(dateISO, true);
         },
 
         _openMoodPickerModal: function(targetDateISO, existingRec, isCheckoutFlow, returnToCal, callbackFn) {
@@ -630,11 +804,11 @@
 
             var titleText = isCheckoutFlow
                 ? "🌈 Bagaimana Mood Kamu Hari Ini?"
-                : ("☀️ Isi Mood Hari Minggu — " + this.formatTanggalIndo(targetDateISO));
+                : ("🌈 Isi Mood — " + this.formatTanggalIndo(targetDateISO));
             var subText = isCheckoutFlow
                 ? "Pilih emoji yang paling menggambarkan perasaanmu hari ini sebelum melanjutkan Check-out."
-                : "Hari Minggu bebas diisi kapan saja tanpa perlu Check-in.";
-            var submitText = isCheckoutFlow ? "✅ Simpan Mood &amp; Lanjut Check-out" : "💾 Simpan Mood Minggu";
+                : "Catat perasaanmu hari ini atau perbarui catatan mood pada tanggal terpilih.";
+            var submitText = isCheckoutFlow ? "✅ Simpan Mood &amp; Lanjut Check-out" : "💾 Simpan Mood";
 
             var html =
                 '<div style="background:var(--ts-cream); border:1px solid var(--ts-border); border-radius:12px; padding:10px 14px; font-size:12.5px; color:var(--ts-brown); margin-bottom:10px;">' +
@@ -684,6 +858,7 @@
                 this.openMoodTrackerModal(_moodPickerTargetDate.slice(0, 7));
             } else {
                 this.closeModal("modal-ts-dynamic");
+                if (_activeTab === "dashboard") this.openPortalTab("dashboard");
             }
         },
 
@@ -708,7 +883,7 @@
             var monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
             var monthTitle = (monthNames[monthNum - 1] || mk) + " " + yearNum;
 
-            var firstDayOfWeek = new Date(yearNum, monthNum - 1, 1).getDay(); // 0=Minggu
+            var firstDayOfWeek = new Date(yearNum, monthNum - 1, 1).getDay();
             var daysInMonth = new Date(yearNum, monthNum, 0).getDate();
             var myMoods = ((window.tsDB.get("moodLogs") || {})[user.username]) || {};
             var todayIso = this.getTodayISO();
@@ -722,8 +897,7 @@
             var filledCount = 0;
             for (var day = 1; day <= daysInMonth; day++) {
                 var dateIso = yearNum + "-" + String(monthNum).padStart(2, "0") + "-" + String(day).padStart(2, "0");
-                var dow = new Date(yearNum, monthNum - 1, day).getDay();
-                var isSunday = (dow === 0);
+                var isFuture = (dateIso > todayIso);
                 var rec = myMoods[dateIso] || null;
                 var meta = rec ? this.getMoodMeta(rec.moodKey) : null;
                 if (meta) {
@@ -732,15 +906,15 @@
                 }
 
                 var dotStyle = meta ? ('background:' + meta.bg + '; color:#2B1D12;') : '';
-                var dotInner = meta ? meta.emoji : (isSunday ? '+' : '•');
+                var dotInner = meta ? meta.emoji : (isFuture ? '•' : '+');
                 var tipTitle = meta
-                    ? (this.formatTanggalIndo(dateIso) + ': ' + meta.label + (rec.note ? ' — ' + rec.note : ''))
-                    : (isSunday ? 'Hari Minggu — klik untuk isi mood kapan saja' : 'Diisi saat Check-out');
-                var clickAttr = isSunday ? (' onclick="window.tsApp.openSundayMoodPicker(\'' + dateIso + '\')"') : '';
-                var todayRing = (dateIso === todayIso) ? ' style="box-shadow:0 0 0 2px var(--ts-orange);"' : '';
+                    ? (this.formatTanggalIndo(dateIso) + ': ' + meta.label + (rec.note ? ' — ' + rec.note : '') + ' (klik untuk ubah)')
+                    : (isFuture ? 'Belum waktunya' : 'Klik untuk isi mood tanggal ' + this.formatTanggalIndo(dateIso));
+                var clickAttr = isFuture ? '' : (' onclick="window.tsApp.openDailyMoodPicker(\'' + dateIso + '\', true)"');
+                var cellStyle = (dateIso === todayIso ? 'box-shadow:0 0 0 2px var(--ts-orange); ' : '') + (isFuture ? 'opacity:0.45;' : 'cursor:pointer;');
 
                 cellsHtml +=
-                    '<div class="mood-cal-cell' + (isSunday ? ' is-sunday' : '') + '" title="' + esc(tipTitle) + '"' + clickAttr + todayRing + '>' +
+                    '<div class="mood-cal-cell' + (!isFuture ? ' is-sunday' : '') + '" title="' + esc(tipTitle) + '"' + clickAttr + ' style="' + cellStyle + '">' +
                         '<div class="mood-cal-dot" style="' + dotStyle + '">' + dotInner + '</div>' +
                         '<div class="mood-cal-daynum">' + day + '</div>' +
                     '</div>';
@@ -749,8 +923,6 @@
             var summaryPills = MOOD_OPTIONS.filter(function(m) { return moodCounts[m.key] > 0; }).map(function(m) {
                 return '<span class="ts-badge ts-badge-brown" style="background:' + m.bg + '; border-color:rgba(0,0,0,0.08); color:#2B1D12;">' + m.emoji + ' ' + esc(m.label) + ': ' + moodCounts[m.key] + '</span>';
             }).join(" ");
-
-            var isTodaySunday = this.getIndonesianDayName(todayIso) === "Minggu";
 
             var html =
                 '<div class="mood-cal-shell">' +
@@ -774,12 +946,12 @@
                     '</div>' +
 
                     '<div style="margin-top:12px; padding:9px 12px; background:rgba(255,255,255,0.75); border-radius:10px; font-size:11.5px; color:var(--ts-brown); text-align:center;">' +
-                        '💡 Hari Senin–Sabtu terisi otomatis sebelum <b>Check-out</b>. Khusus kotak <b>Hari Minggu (MIN)</b> bisa diklik dan diisi kapan saja!' +
+                        '💡 Klik tanggal mana saja (<b>Senin–Minggu</b> hingga hari ini) untuk mengisi atau memperbarui mood harian Anda kapan saja.' +
                     '</div>' +
                 '</div>' +
                 '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:12px; flex-wrap:wrap;">' +
-                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.openProfilePasswordModal()">← Kembali ke Profil</button>' +
-                    (isTodaySunday ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsApp.openSundayMoodPicker(\'' + todayIso + '\')">☀️ Isi Mood Minggu Hari Ini</button>' : '<button type="button" class="ts-btn ts-btn-brown ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Tutup</button>') +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.openProfilePasswordModal()">← Kembali</button>' +
+                    '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsApp.openDailyMoodPicker(\'' + todayIso + '\', true)">🌈 Isi / Ubah Mood Hari Ini</button>' +
                 '</div>';
 
             this.openDynamicModal("🌈 My Mood Tracker", html, 540);
@@ -860,10 +1032,10 @@
 
             var menus = MENU_CONFIG[user.role] || MENU_CONFIG.tutor;
             var roleLabelMap = {
-                manager: "Manager (Akses Penuh)",
-                admin: "Admin Operasional",
-                fulltimer: "Full Timer Staff",
-                tutor: "Tutor Pengajar"
+                manager: "Manager",
+                admin: "Admin",
+                fulltimer: "Full Timer",
+                tutor: "Tutor"
             };
 
             document.getElementById("portal-role-badge").textContent = roleLabelMap[user.role] || user.role;
@@ -891,6 +1063,7 @@
             this.updateMyNotesBadge();
             this.refreshNetworkStatusUI();
             this.openPortalTab(_activeTab);
+            this.checkFirstTimeOnboarding();
         },
 
         setDashboardState: function(subTab, scopeVal, modeVal, dateVal) {
@@ -901,7 +1074,93 @@
             this.openPortalTab("dashboard");
         },
 
-        // Klik blok kelas di Kalender Harian -> langsung masuk ke Absensi & Teaching Journal kelas tersebut
+        // Prompt GPS proaktif agar izin lokasi aktif sebelum tombol Check-in ditekan
+        checkAndShowGpsPromptBanner: async function() {
+            var bar = document.getElementById("ts-gps-prompt-bar");
+            if (!bar) return;
+            var cfg = window.tsDB.get("config") || {};
+            if (!cfg.gps || !cfg.gps.enabled) {
+                bar.style.display = "none";
+                return;
+            }
+            if (!window.tsNetwork || typeof window.tsNetwork.getGpsPermissionState !== "function") return;
+            var perm = await window.tsNetwork.getGpsPermissionState();
+            if (perm === "granted") {
+                bar.style.display = "none";
+                return;
+            }
+            bar.style.display = "flex";
+            bar.innerHTML =
+                '<div style="font-size:12px; color:#8A4300;">' +
+                    (perm === "denied"
+                        ? '⚠️ <b>Izin Lokasi (GPS) Diblokir Browser.</b> Nyalakan GPS &amp; ubah izin Lokasi situs ini menjadi <b>Izinkan</b> agar bisa Check-in.'
+                        : '📍 <b>Check-in memerlukan akses GPS.</b> Aktifkan izin lokasi sekarang agar proses Check-in lancar dari ruang kelas.') +
+                '</div>' +
+                '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsApp.requestGpsPermissionNow()">📍 Aktifkan GPS</button>';
+        },
+
+        requestGpsPermissionNow: async function() {
+            this.toast("Meminta izin lokasi GPS ke perangkat...", "");
+            try {
+                var check = await window.tsNetwork.verifyGpsRadius();
+                var bar = document.getElementById("ts-gps-prompt-bar");
+                if (check.allowed) {
+                    if (bar) bar.style.display = "none";
+                    this.toast("✅ GPS aktif! " + (check.label || "Siap Check-in."), "success");
+                } else {
+                    this.dialog("alert", "📍 Info Lokasi GPS", check.message, "");
+                }
+            } catch (err) {
+                this.dialog("alert", "📍 Gagal Mengaktifkan GPS", (err && err.message) ? err.message : "Pastikan GPS menyala.", "");
+            }
+        },
+
+        // Klik blok kelas di Kalender Beranda -> menu pilihan aksi (Presensi / Tukar Jadwal / Edit & Hapus)
+        openDashboardSessionAction: function(slotId, dateStr, overrideId) {
+            var user = window.tsAuth.getUser();
+            if (!user) return;
+            var esc = this.escapeHtml;
+            var targetDate = dateStr || this.getTodayISO();
+            var effList = window.tsDB.getEffectiveSessionsForDate(targetDate);
+            var item = effList.find(function(x) {
+                return overrideId ? (x.overrideId === overrideId) : (x.baseScheduleId === slotId && !x.isOverride);
+            });
+            if (!item) {
+                var raw = (window.tsDB.get("schedules") || []).find(function(s) { return s.id === slotId; });
+                if (!raw) { this.openAbsensiFromSchedule(slotId, targetDate, overrideId); return; }
+                item = Object.assign({}, raw, { baseScheduleId: raw.id, occurrenceDate: targetDate, isOverride: false, overrideId: "" });
+            }
+
+            var staffMap = window.tsDB.getStaffNameMap();
+            var tuts = window.tsDB.getSlotTutors(item);
+            var tNames = tuts.map(function(u) { return staffMap[u] || u; }).join(", ");
+            var isMySlot = tuts.indexOf(user.username) !== -1;
+            var canManage = (user.role === "manager" || user.role === "admin" || user.role === "fulltimer");
+
+            var html =
+                '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">' +
+                    '<span class="ts-badge ts-badge-orange">⭐ ' + esc(window.tsDB.getScheduleLabel(item)) + '</span>' +
+                    '<span class="ts-badge ts-badge-brown">🏠 ' + esc(item.ruangan || "-") + '</span>' +
+                    '<span class="ts-badge ts-badge-blue">⏰ ' + esc(item.jamMulai) + '–' + window.tsDB.getSlotEndTime(item) + '</span>' +
+                '</div>' +
+                '<div style="background:var(--ts-cream); border:1px solid var(--ts-border); border-radius:12px; padding:11px 13px; margin-bottom:14px; font-size:12.5px;">' +
+                    '<div>📅 <b>Hari &amp; Tanggal:</b> ' + esc(item.hari) + ', ' + this.formatTanggalIndo(targetDate) + '</div>' +
+                    '<div>👩‍🏫 <b>Pengajar:</b> ' + esc(tNames) + '</div>' +
+                '</div>' +
+                '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px;">' +
+                    '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsApp.openAbsensiFromSchedule(\'' + esc(item.baseScheduleId) + '\', \'' + esc(targetDate) + '\', \'' + esc(item.overrideId || '') + '\')">📝 Presensi Mengajar</button>' +
+                    ((isMySlot || canManage) ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsSiswaMutasi && window.tsSiswaMutasi.openSwapScheduleModal(\'' + esc(item.baseScheduleId) + '\', \'' + esc(targetDate) + '\')">🔄 Tukar Jadwal</button>' : '') +
+                    (canManage ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsSiswaMutasi && window.tsSiswaMutasi.openFormSlotJadwal(\'' + esc(item.baseScheduleId) + '\')">✏️ Edit / Hapus Sesi</button>' : '') +
+                    (canManage ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsSiswaMutasi && window.tsSiswaMutasi.openRescheduleModal(\'' + esc(item.baseScheduleId) + '\', \'' + esc(targetDate) + '\', \'' + esc(item.overrideId || '') + '\')">📅 Pindah 1x</button>' : '') +
+                '</div>' +
+                (!canManage
+                    ? '<div style="margin-top:12px; padding:9px 11px; background:#FFF7EA; border:1px dashed #F9CEA0; border-radius:10px; font-size:11.5px; color:#8A4300;">💡 Menghapus jadwal permanen hanya bisa dilakukan oleh <b>Manager, Admin, atau Full Timer</b>. Jika jadwal ini bukan milik Anda, pastikan filter kalender di Beranda disetel ke <b>👤 Jadwal Saya</b>.</div>'
+                    : '');
+
+            this.openDynamicModal("📌 Pilihan Aksi Jadwal", html, 540);
+        },
+
+        // Klik blok kelas -> langsung masuk ke Absensi & Teaching Journal kelas tersebut
         openAbsensiFromSchedule: function(classId, dateStr, slotId) {
             if (window.tsAbsensiJurnal && typeof window.tsAbsensiJurnal.openDirectSession === "function") {
                 window.tsAbsensiJurnal.openDirectSession(classId, dateStr || this.getTodayISO(), slotId || "");
@@ -919,16 +1178,17 @@
 
             var isManager = user.role === "manager";
             var isTutor = user.role === "tutor";
+            var canManageAcademic = (user.role === "manager" || user.role === "admin" || user.role === "fulltimer");
             var hasDailyTaskTab = (user.role === "admin" || user.role === "fulltimer");
 
             if (!hasDailyTaskTab && _dashSubTab === "tugas") _dashSubTab = "beranda";
 
-            // Sub-tab khusus Admin & Full Timer (Beranda + Daily Task/Kalender Kosong dalam 1 room Dashboard)
+            // Sub-tab khusus Admin & Full Timer (label singkat & jelas)
             var subTabsHtml = hasDailyTaskTab
                 ? '<div class="portal-subtabs">' +
-                    '<button type="button" class="portal-subtab-btn' + (_dashSubTab === "beranda" ? " active" : "") + '" onclick="window.tsApp.setDashboardState(\'beranda\', null, null, null)">🏠 Beranda, Check-in &amp; Jadwal</button>' +
-                    '<button type="button" class="portal-subtab-btn' + (_dashSubTab === "tugas" ? " active" : "") + '" onclick="window.tsApp.setDashboardState(\'tugas\', null, null, null)">✅ Daily Task &amp; Daily Report</button>' +
-                    '<button type="button" class="portal-subtab-btn" onclick="window.tsApp.openPortalTab(\'absensi-tutor\')">📝 Presensi Mengajar</button>' +
+                    '<button type="button" class="portal-subtab-btn' + (_dashSubTab === "beranda" ? " active" : "") + '" onclick="window.tsApp.setDashboardState(\'beranda\', null, null, null)">🏠 Beranda</button>' +
+                    '<button type="button" class="portal-subtab-btn' + (_dashSubTab === "tugas" ? " active" : "") + '" onclick="window.tsApp.setDashboardState(\'tugas\', null, null, null)">✅ Tugas Harian</button>' +
+                    '<button type="button" class="portal-subtab-btn" onclick="window.tsApp.openPortalTab(\'absensi-tutor\')">📝 Presensi</button>' +
                   '</div>'
                 : '';
 
@@ -941,12 +1201,14 @@
                 return;
             }
 
-            // 1. KARTU CHECK-IN & CHECK-OUT (BERLAKU UNTUK SEMUA PERAN)
+            // 1. KARTU CHECK-IN, CHECK-OUT, & MOOD HARIAN (BERLAKU UNTUK SEMUA PERAN)
             var todayDayName = this.getIndonesianDayName(today);
             var checkins = window.tsDB.get("adminCheckins") || [];
             var myRec = checkins.find(function(x) { return x.date === today && x.username === user.username; });
             var hasIn = Boolean(myRec && myRec.checkIn);
             var hasOut = Boolean(myRec && myRec.checkOut && myRec.earlyCheckoutStatus !== "rejected");
+            var myMoodTodayRec = (((window.tsDB.get("moodLogs") || {})[user.username]) || {})[today] || null;
+            var myMoodToday = myMoodTodayRec ? this.getMoodMeta(myMoodTodayRec.moodKey) : null;
 
             var earlyBadge = "";
             if (myRec && myRec.earlyCheckoutStatus === "pending") {
@@ -964,13 +1226,13 @@
             if (isTutor) {
                 var win = window.tsDB.getTutorDayWindow(user.username, today);
                 ruleInfo = win.hasSchedule
-                    ? 'Part-Time • Paling lambat Check-in: <b>' + esc(win.firstStart) + ' WIB</b> • Paling cepat Pulang: <b>' + esc(win.lastEnd) + ' WIB</b>'
-                    : 'Hari ' + esc(todayDayName) + ' tidak ada jadwal mengajar aktif (bisa check-in untuk kelas pengganti).';
+                    ? 'Part-Time • Jam mulai: <b>' + esc(win.firstStart) + ' WIB</b> • Pulang: <b>' + esc(win.lastEnd) + ' WIB</b>'
+                    : 'Hari ' + esc(todayDayName) + ' tidak ada jadwal mengajar aktif (tetap bisa check-in untuk kelas pengganti).';
             } else {
                 var shiftNow = window.tsDB.getUserWorkShiftForDay(user, today);
                 ruleInfo = shiftNow.active
-                    ? 'Jadwal Hari ' + esc(todayDayName) + ': <b>' + esc(shiftNow.start) + '–' + esc(shiftNow.end) + ' WIB</b> • Terkunci GPS 100m'
-                    : 'Hari ' + esc(todayDayName) + ': <b>Hari Libur Kerja</b> (Check-in tetap bisa jika lembur) • Terkunci GPS 100m';
+                    ? 'Shift ' + esc(todayDayName) + ': <b>' + esc(shiftNow.start) + '–' + esc(shiftNow.end) + ' WIB</b>'
+                    : 'Hari ' + esc(todayDayName) + ': <b>Hari Libur Kerja</b> (tetap bisa check-in jika lembur)';
             }
 
             var checkinCardHtml =
@@ -985,19 +1247,30 @@
                             '<h3 style="margin:0 0 3px; font-size:19px;">Halo, ' + esc(user.nama) + '!</h3>' +
                             '<div style="font-size:12.5px; color:var(--ts-brown);">' + ruleInfo + '</div>' +
                             '<div style="font-size:12.5px; color:var(--ts-muted); margin-top:4px;">Check-in: <b>' + (hasIn ? esc(myRec.checkIn) + ' WIB' : 'Belum') + '</b> • Check-out: <b>' + (myRec && myRec.checkOut ? esc(myRec.checkOut) + ' WIB' : 'Belum') + '</b></div>' +
+                            '<div style="font-size:11px; color:var(--ts-muted); margin-top:4px;">ℹ️ Check-in tetap bisa dilakukan meski lewat jam masuk &amp; dari ruang kelas selama GPS aktif.</div>' +
                         '</div>' +
                         '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
                             '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" ' + (hasIn ? "disabled" : "") + ' onclick="' + checkInAction + '">🟢 Check-in</button>' +
                             '<button type="button" class="ts-btn ts-btn-danger ts-btn-sm" ' + (!hasIn || hasOut ? "disabled" : "") + ' onclick="' + checkOutAction + '">🔴 Check-out</button>' +
-                            (window.tsAuth.canTriggerEmergency() ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsApp.triggerEmergencyMode()">⚡ Mode Darurat</button>' : '') +
+                            '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsApp.openDailyMoodPicker(\'' + today + '\', false)" title="Isi atau ubah mood hari ini">' + (myMoodToday ? (myMoodToday.emoji + ' Mood: ' + esc(myMoodToday.label)) : '🌈 Isi Mood') + '</button>' +
                         '</div>' +
                     '</div>' +
+                    '<div id="ts-gps-prompt-bar" style="display:none; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px; padding:8px 12px; background:#FFFBEB; border:1px dashed #F59E0B; border-radius:10px;"></div>' +
                 '</div>';
 
-            // 2. PANEL PEMBERITAHUAN PRIORITAS (+ PERSETUJUAN PULANG CEPAT KHUSUS MANAGER)
+            // 1.5 PINTASAN AKSI CEPAT (TAMBAH SISWA, TUKAR JADWAL, PRESENSI)
+            var quickActionsHtml =
+                '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">' +
+                    (canManageAcademic ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.openFormSiswa()">➕ Tambah Siswa</button>' : '') +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.openSwapScheduleModal()">🔄 Tukar Jadwal</button>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsAbsensiJurnal && window.tsAbsensiJurnal.openPresensiHub()">📝 Presensi Mengajar</button>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.openMoodTrackerModal()">📅 Kalender Mood</button>' +
+                '</div>';
+
+            // 2. PANEL PEMBERITAHUAN PRIORITAS (+ PERSETUJUAN PULANG CEPAT & TUKAR JADWAL)
             var alerts = this.getPriorityAlerts();
             var visibleAlerts = isTutor
-                ? alerts.filter(function(a) { return a.type === "danger"; })
+                ? alerts.filter(function(a) { return a.type === "danger" || a.title.indexOf("Tukar Jadwal") !== -1; })
                 : alerts;
 
             var pendingEarly = isManager ? checkins.filter(function(c) { return c.earlyCheckoutStatus === "pending"; }) : [];
@@ -1014,7 +1287,7 @@
                     '</div>';
             });
 
-            visibleAlerts.filter(function(a) { return a.title.indexOf("Pulang Cepat") === -1; }).slice(0, 4).forEach(function(a) {
+            visibleAlerts.filter(function(a) { return a.title.indexOf("Pulang Cepat") === -1; }).slice(0, 5).forEach(function(a) {
                 var bg = a.type === "danger" ? "var(--ts-coral-soft)" : (a.type === "warning" ? "#FFF7EA" : "var(--ts-blue-soft)");
                 notifItemsHtml +=
                     '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 12px; background:' + bg + '; border-radius:10px; font-size:12.5px; flex-wrap:wrap;">' +
@@ -1026,18 +1299,18 @@
             var notifCardHtml =
                 '<div class="ts-card" style="margin-bottom:16px; padding:14px 16px;">' +
                     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">' +
-                        '<strong style="font-size:14.5px; color:var(--ts-brown);">🔔 Pemberitahuan Hari Ini</strong>' +
-                        '<span class="ts-badge ' + (visibleAlerts.length > 0 ? "ts-badge-red" : "ts-badge-green") + '">' + (visibleAlerts.length > 0 ? visibleAlerts.length + ' Info Tindak Lanjut' : 'Semua Aman Terkendali') + '</span>' +
+                        '<strong style="font-size:14.5px; color:var(--ts-brown);">🔔 Info Hari Ini</strong>' +
+                        '<span class="ts-badge ' + (visibleAlerts.length > 0 ? "ts-badge-red" : "ts-badge-green") + '">' + (visibleAlerts.length > 0 ? visibleAlerts.length + ' Info' : 'Semua Aman') + '</span>' +
                     '</div>' +
                     '<div style="display:flex; flex-direction:column; gap:7px;">' +
-                        (notifItemsHtml || '<div class="ts-text-muted">✅ Tidak ada pemberitahuan mendesak hari ini. Semua operasional berjalan normal.</div>') +
+                        (notifItemsHtml || '<div class="ts-text-muted">✅ Tidak ada pemberitahuan mendesak hari ini.</div>') +
                     '</div>' +
                 '</div>';
 
-            // 3. KALENDER JADWAL MENGAJAR (SINKRON V5: VIVARA, FLORIA, SEMAYA, AKARA & SESI PENGGANTI)
+            // 3. KALENDER JADWAL MENGAJAR
             var calHtml = this.buildDashboardScheduleCalendar(user);
 
-            // 4. RINGKASAN KPI KHUSUS MANAGER DI BAGIAN BAWAH DASHBOARD
+            // 4. RINGKASAN KPI KHUSUS MANAGER DI BAGIAN BAWAH BERANDA
             var managerSummaryHtml = "";
             if (isManager) {
                 var monthKey = this.getMonthKey();
@@ -1058,7 +1331,8 @@
                     '</div>';
             }
 
-            container.innerHTML = subTabsHtml + checkinCardHtml + notifCardHtml + calHtml + managerSummaryHtml;
+            container.innerHTML = subTabsHtml + checkinCardHtml + quickActionsHtml + notifCardHtml + calHtml + managerSummaryHtml;
+            this.checkAndShowGpsPromptBanner();
         },
 
         getActiveTab: function() {
@@ -1211,8 +1485,8 @@
                             ? '<span class="cancel-pill-tag">' + esc(ev.cancelBadge) + '</span>'
                             : (ev.isOverride ? '<span class="override-pill-tag">' + esc(ev.overrideBadge) + '</span>' : '📝 Presensi');
                         return '<div class="sched-event-block ' + colorCls + '" style="top:' + topPx + 'px; height:' + heightPx + 'px; left:calc(' + lPct + '% + 3px); width:calc(' + wPct + '% - 6px);" ' +
-                            'onclick="event.stopPropagation(); window.tsApp.openAbsensiFromSchedule(\'' + esc(ev.baseScheduleId) + '\', \'' + esc(ev.occurrenceDate) + '\', \'' + esc(ev.overrideId || '') + '\')" ' +
-                            'title="Klik untuk masuk ke Presensi Mengajar sesi ini">' +
+                            'onclick="event.stopPropagation(); window.tsApp.openDashboardSessionAction(\'' + esc(ev.baseScheduleId) + '\', \'' + esc(ev.occurrenceDate) + '\', \'' + esc(ev.overrideId || '') + '\')" ' +
+                            'title="Klik untuk Presensi, Tukar Jadwal, atau Kelola Sesi">' +
                             '<div class="sched-ev-time"><span>⏰ ' + esc(ev.jamMulai) + '–' + window.tsDB.getSlotEndTime(ev) + '</span><span>' + rightTag + '</span></div>' +
                             '<div class="sched-ev-title">' + esc(window.tsDB.getScheduleLabel(ev)) + '</div>' +
                             '<div class="sched-ev-meta">👩‍🏫 ' + esc(tNames) + '</div>' +
@@ -1420,54 +1694,31 @@
     // INIT FIREBASE PUSH NOTIFICATION (MINTA IZIN KE USER)
     // =====================================================================
     function initPushNotification(swRegistration) {
-        // Suntikkan script Firebase secara dinamis
-        var scriptApp = document.createElement('script');
-        scriptApp.src = "https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js";
-        document.head.appendChild(scriptApp);
-
-        scriptApp.onload = function() {
-            var scriptMsg = document.createElement('script');
-            scriptMsg.src = "https://www.gstatic.com/firebasejs/8.10.1/firebase-messaging.js";
-            document.head.appendChild(scriptMsg);
-
-            scriptMsg.onload = function() {
-                // Cegah inisialisasi ganda jika Firebase sudah aktif
-                if (!firebase.apps.length) {
-                    firebase.initializeApp({
-                        apiKey: "AIzaSyCQB1IfInDdd82PmcTeirG_uBrcTUSMZYY",
-                        projectId: "trika-sentia",
-                        messagingSenderId: "394389832173",
-                        appId: "1:394389832173:web:128fed31b943261064e7e4"
-                    });
+        try {
+            if (typeof window.firebase === "undefined" || typeof firebase.messaging !== "function") return;
+            if (!firebase.apps.length) {
+                var cfgFb = (window.tsDB.get("config") || {}).firebase || {};
+                if (!cfgFb.apiKey) return;
+                firebase.initializeApp({
+                    apiKey: cfgFb.apiKey,
+                    authDomain: cfgFb.authDomain || (cfgFb.projectId + ".firebaseapp.com"),
+                    databaseURL: cfgFb.databaseURL,
+                    projectId: cfgFb.projectId,
+                    messagingSenderId: cfgFb.messagingSenderId || "394389832173",
+                    appId: cfgFb.appId || "1:394389832173:web:128fed31b943261064e7e4"
+                });
+            }
+            var messaging = firebase.messaging();
+            if ("Notification" in window && Notification.permission === "default") {
+                Notification.requestPermission().catch(function() {});
+            }
+            messaging.onMessage(function(payload) {
+                if (payload && payload.notification && window.tsApp && window.tsApp.toast) {
+                    window.tsApp.toast("🔔 " + payload.notification.title + ": " + payload.notification.body, "success");
                 }
-                
-                const messaging = firebase.messaging();
-                
-                // Minta izin ke HP / Laptop user untuk menampilkan notifikasi
-                Notification.requestPermission().then(function(permission) {
-                    if (permission === 'granted') {
-                        console.log('✅ Izin notifikasi Push diberikan!');
-                        
-                        /* 
-                           Catatan: Untuk nantinya benar-benar bisa MENGIRIM pesan, 
-                           kamu perlu membuat VAPID Key Web Push di:
-                           Firebase Console -> Project Settings -> Cloud Messaging -> Web configuration -> Generate Key Pair
-                        */
-                        // messaging.getToken({ vapidKey: "ISI_VAPID_KEY_KAMU", serviceWorkerRegistration: swRegistration })
-                        //   .then(function(currentToken) {
-                        //       if (currentToken) console.log("Token Unik Perangkat Ini:", currentToken);
-                        //   });
-                    }
-                });
-
-                // Menangkap & menampilkan notifikasi saat aplikasi sedang DIBUKA (Foreground)
-                messaging.onMessage(function(payload) {
-                    console.log('Notifikasi masuk saat app dibuka: ', payload);
-                    if (window.tsApp && window.tsApp.toast) {
-                        window.tsApp.toast("🔔 " + payload.notification.title + ": " + payload.notification.body, "success");
-                    }
-                });
-            };
-        };
+            });
+        } catch (e) {
+            console.warn("FCM Messaging dilewati:", e);
+        }
     }
 })();

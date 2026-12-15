@@ -477,8 +477,8 @@
 
         var subTabs =
             '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_bankSubMode === "reguler" ? " active" : "") + '" onclick="window.tsBankSoal.setFilter(null,null,\'reguler\')">📚 Arsip Bank Soal (LOTS • MOTS • HOTS)</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_bankSubMode === "prepost" ? " active" : "") + '" onclick="window.tsBankSoal.setFilter(null,null,\'prepost\')">🎯 Paket Soal Pre-Test &amp; Post-Test</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_bankSubMode === "reguler" ? " active" : "") + '" onclick="window.tsBankSoal.setFilter(null,null,\'reguler\')">📚 Bank Soal</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_bankSubMode === "prepost" ? " active" : "") + '" onclick="window.tsBankSoal.setFilter(null,null,\'prepost\')">🎯 Soal Pre/Post</button>' +
             '</div>';
 
         var toolbar =
@@ -808,9 +808,9 @@
 
         var subTabs =
             '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_ppSubTab === "mulai" ? " active" : "") + '" onclick="window.tsPrePost.setSubTab(\'mulai\')">🚀 Mulai Pre-Test / Post-Test</button>' +
-                (_activeTestSession ? '<button type="button" class="portal-subtab-btn' + (_ppSubTab === "pengerjaan" ? " active" : "") + '" onclick="window.tsPrePost.setSubTab(\'pengerjaan\')">✍️ Lembar Pengerjaan Aktif</button>' : '') +
-                '<button type="button" class="portal-subtab-btn' + (_ppSubTab === "rekap" ? " active" : "") + '" onclick="window.tsPrePost.setSubTab(\'rekap\')">📊 Rekap &amp; 3 Analisis (' + results.length + ')</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_ppSubTab === "mulai" ? " active" : "") + '" onclick="window.tsPrePost.setSubTab(\'mulai\')">🚀 Mulai Tes</button>' +
+                (_activeTestSession ? '<button type="button" class="portal-subtab-btn' + (_ppSubTab === "pengerjaan" ? " active" : "") + '" onclick="window.tsPrePost.setSubTab(\'pengerjaan\')">✍️ Pengerjaan</button>' : '') +
+                '<button type="button" class="portal-subtab-btn' + (_ppSubTab === "rekap" ? " active" : "") + '" onclick="window.tsPrePost.setSubTab(\'rekap\')">📊 Rekap (' + results.length + ')</button>' +
             '</div>';
 
         if (_ppSubTab === "pengerjaan" && _activeTestSession) {

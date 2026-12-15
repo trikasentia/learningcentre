@@ -284,8 +284,8 @@
 
         var subTabsHtml =
             '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "sesi" ? " active" : "") + '" onclick="window.tsSesiku.setSubTab(\'sesi\')">👨‍🎓 Siswa &amp; Catatan Sesi <span class="portal-subtab-count">' + mySlots.length + '</span></button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "rencana" ? " active" : "") + '" onclick="window.tsSesiku.setSubTab(\'rencana\')">🗓️ Rencana Pembelajaran</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "sesi" ? " active" : "") + '" onclick="window.tsSesiku.setSubTab(\'sesi\')">👨‍🎓 Sesi &amp; Siswa <span class="portal-subtab-count">' + mySlots.length + '</span></button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "rencana" ? " active" : "") + '" onclick="window.tsSesiku.setSubTab(\'rencana\')">🗓️ Rencana Belajar</button>' +
             '</div>';
 
         if (mySlots.length === 0) {
@@ -393,8 +393,9 @@
                     '<input type="text" id="ts-sesiku-search-inp" class="ts-input" placeholder="🔍 Cari nama siswa / sekolah..." value="' + esc(_searchStudent) + '" oninput="window.tsSesiku.onSearchLive(this.value)">' +
                 '</div>' +
                 '<div class="portal-toolbar-actions">' +
-                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsSesiku.openLessonPlanModal(\'' + esc(activeSlot.id) + '\')">🗓️ Rencana Sesi Ini</button>' +
-                    '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsSesiku.openPresensiForSelected()">📝 Presensi Mengajar</button>' +
+                    '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.openSwapScheduleModal(\'' + esc(activeSlot.id) + '\')">🔄 Tukar Jadwal</button>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsSesiku.openLessonPlanModal(\'' + esc(activeSlot.id) + '\')">🗓️ Rencana</button>' +
+                    '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsSesiku.openPresensiForSelected()">📝 Presensi</button>' +
                 '</div>' +
             '</div>' +
 

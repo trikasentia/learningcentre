@@ -22,6 +22,8 @@
         
         .mf-grid .mf-name { font-size: 12.5px; font-weight: 700; color: var(--ts-brown-dark); word-break: break-word; line-height: 1.35; padding: 0 4px; }
         .mf-list .mf-name { font-size: 13.5px; font-weight: 700; color: var(--ts-brown-dark); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .mf-item.is-link .mf-name { color: #2563EB; text-decoration: underline; text-underline-offset: 3px; }
+        .mf-item.is-link:hover .mf-name { color: #1D4ED8; }
         
         .mf-grid .mf-meta { font-size: 10px; font-weight: 600; color: var(--ts-muted); margin-top: 6px; }
         .mf-list .mf-meta { font-size: 11.5px; font-weight: 600; color: var(--ts-muted); width: 100px; text-align: right; flex-shrink: 0; }
@@ -51,6 +53,7 @@
 
     function getFileIcon(type, name) {
         if (type === "folder") return "📁";
+        if (type === "link") return "🔗";
         var ext = name.split('.').pop().toLowerCase();
         if (["pdf"].includes(ext)) return "📕";
         if (["doc", "docx"].includes(ext)) return "📘";
@@ -113,20 +116,26 @@
 
         var gridHtml = items.map(f => {
             var isFolder = f.type === 'folder';
+            var isLink = f.type === 'link';
             var icon = getFileIcon(f.type, f.name);
-            var metaTxt = isFolder ? (allFiles.filter(x => x.parentId === f.id).length + ' items') : formatBytes(f.size);
+            var metaTxt = isFolder
+                ? (allFiles.filter(x => x.parentId === f.id).length + ' items')
+                : (isLink ? 'Hyperlink' : formatBytes(f.size));
             
             var actionClick = isFolder 
                 ? 'window.tsMyFiles.openFolder(\'' + esc(f.id) + '\')' 
-                : 'window.tsMyFiles.previewFile(\'' + esc(f.id) + '\')';
+                : (isLink ? 'window.tsMyFiles.openLink(\'' + esc(f.id) + '\')' : 'window.tsMyFiles.previewFile(\'' + esc(f.id) + '\')');
+            var editClick = isLink
+                ? 'window.tsMyFiles.addLink(\'' + esc(f.id) + '\')'
+                : 'window.tsMyFiles.renameItem(\'' + esc(f.id) + '\')';
 
             return `
-            <div class="mf-item" onclick="${actionClick}" title="${esc(f.name)}">
+            <div class="mf-item${isLink ? ' is-link' : ''}" onclick="${actionClick}" title="${esc(isLink ? (f.name + ' — ' + f.url) : f.name)}">
                 <div class="mf-icon">${icon}</div>
                 <div class="mf-name">${esc(f.name)}</div>
                 <div class="mf-meta">${metaTxt}</div>
                 <div class="mf-actions">
-                    <div class="mf-btn" title="Ganti Nama" onclick="event.stopPropagation(); window.tsMyFiles.renameItem('${esc(f.id)}')">✏️</div>
+                    <div class="mf-btn" title="${isLink ? 'Edit Judul & Link' : 'Ganti Nama'}" onclick="event.stopPropagation(); ${editClick}">✏️</div>
                     <div class="mf-btn mf-btn-danger" title="Hapus" onclick="event.stopPropagation(); window.tsMyFiles.deleteItem('${esc(f.id)}')">🗑️</div>
                     ${!isFolder ? `<div class="mf-btn" title="Copy Link URL" onclick="event.stopPropagation(); window.tsMyFiles.shareFile('${esc(f.url)}')">🔗</div>` : ''}
                 </div>
@@ -144,11 +153,12 @@
             <div class="portal-toolbar">
                 <div class="portal-toolbar-filters">
                     <strong style="color:var(--ts-brown); font-size:16px;">🗂️ My Files (Drive Interaktif)</strong>
-                    <input type="text" id="mf-search" class="ts-input" placeholder="🔍 Cari nama file / folder..." value="${esc(_searchQuery)}" oninput="window.tsMyFiles.onSearch(this.value)" style="width:250px;">
+                    <input type="text" id="mf-search" class="ts-input" placeholder="🔍 Cari nama file / folder / link..." value="${esc(_searchQuery)}" oninput="window.tsMyFiles.onSearch(this.value)" style="width:250px;">
                 </div>
                 <div class="portal-toolbar-actions">
                     <button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsMyFiles.toggleViewMode()">${viewBtnIcon}</button>
                     <button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsMyFiles.newFolder()">📁 Folder Baru</button>
+                    <button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsMyFiles.addLink()">🔗 Tambah Link</button>
                     <button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsMyFiles.uploadFile()">📤 Upload File</button>
                 </div>
             </div>
@@ -196,6 +206,66 @@
                 var cont = document.getElementById("portal-main-content");
                 if (cont) window.renderTabMyFiles(cont);
             });
+        },
+        addLink: function(editId) {
+            var files = getFiles();
+            var item = editId ? files.find(x => x.id === editId) : null;
+            var esc = window.tsApp.escapeHtml;
+            var html = `
+            <form onsubmit="window.tsMyFiles.saveLink(event, '${esc(editId || '')}')">
+                <div class="ts-form-group">
+                    <label class="ts-label">Judul / Teks Hyperlink *</label>
+                    <input type="text" id="mf-link-name" class="ts-input" value="${esc(item ? item.name : '')}" placeholder="Contoh: Materi Canva Kelas 5 / Video Pembahasan" required>
+                </div>
+                <div class="ts-form-group">
+                    <label class="ts-label">Alamat Link (URL) *</label>
+                    <input type="url" id="mf-link-url" class="ts-input" value="${esc(item ? item.url : '')}" placeholder="https://..." required>
+                    <div class="ts-text-muted" style="font-size:11px; margin-top:4px;">💡 Teks akan tampil berwarna biru di My Files dan langsung membuka tautan saat diklik.</div>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal('modal-ts-dynamic')">Batal</button>
+                    <button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 ${item ? 'Simpan Perubahan' : 'Simpan Link'}</button>
+                </div>
+            </form>`;
+            window.tsApp.openDynamicModal(item ? "✏️ Edit Hyperlink" : "🔗 Tambah Hyperlink Baru", html, 480);
+        },
+        saveLink: function(e, editId) {
+            e.preventDefault();
+            var name = document.getElementById("mf-link-name").value.trim();
+            var url = document.getElementById("mf-link-url").value.trim();
+            if (!name || !url) return;
+            if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+
+            var files = getFiles();
+            if (editId) {
+                var target = files.find(x => x.id === editId);
+                if (target) {
+                    target.name = name;
+                    target.url = url;
+                    target.updatedAt = window.tsApp.getTodayISO();
+                }
+            } else {
+                files.push({
+                    id: "lnk_" + Date.now(),
+                    parentId: _currentFolderId,
+                    type: "link",
+                    name: name,
+                    url: url,
+                    size: 0,
+                    updatedAt: window.tsApp.getTodayISO()
+                });
+            }
+            saveFiles(files);
+            window.tsApp.closeModal("modal-ts-dynamic");
+            window.tsApp.toast(editId ? "Hyperlink diperbarui!" : "Hyperlink berhasil ditambahkan!", "success");
+            var cont = document.getElementById("portal-main-content");
+            if (cont) window.renderTabMyFiles(cont);
+        },
+        openLink: function(id) {
+            var files = getFiles();
+            var f = files.find(x => x.id === id);
+            if (!f || !f.url) return;
+            window.open(f.url, "_blank", "noopener");
         },
         uploadFile: function() {
             var html = `

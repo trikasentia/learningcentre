@@ -909,14 +909,14 @@
 
         var subTabsHtml = isManager
             ? '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "pantau" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'pantau\')">👥 Pantau Karyawan</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "riwayat" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'riwayat\')">📋 Kehadiran &amp; Keterlambatan' + (pendingEarlyList.length > 0 ? ' <span class="portal-subtab-count danger">' + pendingEarlyList.length + '</span>' : '') + '</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "evaluasi" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'evaluasi\')">⭐ Evaluasi Kinerja</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "harian" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'harian\')">☑️ Template Daily Task</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "pantau" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'pantau\')">👥 Pantau Tim</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "riwayat" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'riwayat\')">📋 Kehadiran' + (pendingEarlyList.length > 0 ? ' <span class="portal-subtab-count danger">' + pendingEarlyList.length + '</span>' : '') + '</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "evaluasi" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'evaluasi\')">⭐ Evaluasi</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "harian" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'harian\')">☑️ Daily Task</button>' +
               '</div>'
             : '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "harian" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'harian\')">☑️ Daily Task &amp; Daily Report</button>' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "riwayat" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'riwayat\')">🕒 Riwayat Kerja Saya</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "harian" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'harian\')">☑️ Tugas &amp; Report</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "riwayat" ? " active" : "") + '" onclick="window.tsAdminOps.setSubTab(\'riwayat\')">🕒 Riwayat Kerja</button>' +
               '</div>';
 
         var bodyHtml = "";
