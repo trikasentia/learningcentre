@@ -1011,6 +1011,8 @@
             var curUserKey = (t && t.username) || (uObj && uObj.username) || "";
             var curRole = (uObj && uObj.role) ? uObj.role : "tutor";
             var curNama = (t && t.nama) || (uObj && uObj.nama) || "";
+            var curNick = (uObj && uObj.nickname) || (t && t.nickname) || "";
+            var curGender = (uObj && uObj.gender) || (t && t.gender) || (/^(?:mr\.?|tc\.?|pak|bapak)\s+/i.test(curNama) ? "L" : "P");
             var curSpes = (t && t.spesialisasi) || (curRole === "admin" ? "Administrasi & Pengajar" : (curRole === "fulltimer" ? "Full Timer & Pengajar" : ""));
             var curWa = (t && t.phone) || (uObj && uObj.phone) || "";
             var curMulai = (t && t.tglMulai) || window.tsApp.getTodayISO();
@@ -1088,6 +1090,13 @@
                     '<div class="portal-form-grid">' +
                         '<div class="ts-form-group"><label class="ts-label">Nama Lengkap *</label><input type="text" id="f-tut-nama" class="ts-input" value="' + esc(curNama) + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Username Login *</label><input type="text" id="f-tut-user" class="ts-input" value="' + esc(curUserKey) + '" required placeholder="huruf kecil tanpa spasi">' + (isEdit ? '<div class="ts-text-muted" style="font-size:10.5px; margin-top:2px;">💡 Bisa diubah; jadwal &amp; riwayat otomatis ikut pindah.</div>' : '') + '</div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Nama Panggilan (Nickname) *</label><input type="text" id="f-tut-nick" class="ts-input" value="' + esc(curNick) + '" required placeholder="Misal: Alifa (tanpa Miss/Tc.)"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Jenis Kelamin (Sapaan) *</label>' +
+                            '<select id="f-tut-gender" class="ts-select" required>' +
+                                '<option value="P"' + (curGender === "P" ? " selected" : "") + '>👩 Perempuan (Dipanggil: Miss)</option>' +
+                                '<option value="L"' + (curGender === "L" ? " selected" : "") + '>👨 Laki-laki (Dipanggil: Tc.)</option>' +
+                            '</select>' +
+                        '</div>' +
                         roleFieldHtml +
                         '<div class="ts-form-group"><label class="ts-label">Spesialisasi *</label><input type="text" id="f-tut-spes" class="ts-input" value="' + esc(curSpes) + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">WhatsApp</label><input type="tel" id="f-tut-wa" class="ts-input" value="' + esc(curWa) + '"></div>' +
@@ -1182,12 +1191,17 @@
                 }
                 : (oldU.honorRates || oldT.honorRates || { Reguler: 35000, Privat: 50000, Intensif: 45000 });
 
+            var nickVal = ((document.getElementById("f-tut-nick") || {}).value || "").trim().replace(/^(?:miss|ms\.?|mr\.?|tc\.?)\s+/i, "") || nama.split(/\s+/)[0];
+            var genderVal = ((document.getElementById("f-tut-gender") || {}).value || "P") === "L" ? "L" : "P";
+
             // 1. Sinkron ke tabel tutors
             var tIdx = tutors.findIndex(function(x) { return x.username === rawUser; });
             var tutPayload = {
                 id: tIdx !== -1 ? tutors[tIdx].id : ("tut_" + Date.now()),
                 username: rawUser,
                 nama: nama,
+                nickname: nickVal,
+                gender: genderVal,
                 role: roleVal,
                 spesialisasi: document.getElementById("f-tut-spes").value.trim(),
                 phone: document.getElementById("f-tut-wa").value.trim(),
@@ -1199,12 +1213,14 @@
             if (tIdx !== -1) tutors[tIdx] = tutPayload;
             else tutors.push(tutPayload);
 
-            // 2. Sinkron penuh ke users
+            // 2. Sinkron penuh ke users (Akun Tim Manager)
             var passVal = existingUsername ? (oldU.password || "trika123") : ((document.getElementById("f-tut-pass") || {}).value || "trika123");
             users[rawUser] = Object.assign({}, oldU, {
                 username: rawUser,
                 password: passVal,
                 nama: nama,
+                nickname: nickVal,
+                gender: genderVal,
                 role: roleVal,
                 canEmergency: roleVal === "admin" ? Boolean(oldU.canEmergency) : false,
                 workSchedule: isFullOrAdmin ? workSchedule : null,
@@ -1219,9 +1235,31 @@
 
             window.tsDB.set("tutors", tutors);
             window.tsDB.set("users", users);
+
+            // 3. Perbarui sesi login jika yang diubah adalah akun yang sedang dipakai
+            var curSession = window.tsAuth.getUser();
+            var isSelfEdit = Boolean(curSession && (curSession.username === existingUsername || curSession.username === rawUser));
+            if (isSelfEdit) {
+                try {
+                    ["sessionStorage", "localStorage"].forEach(function(stName) {
+                        var raw = window[stName].getItem("trika_sentia_session_user");
+                        if (!raw) return;
+                        var parsed = JSON.parse(raw);
+                        if (parsed && (parsed.username === existingUsername || parsed.username === rawUser)) {
+                            parsed.nama = nama;
+                            parsed.nickname = nickVal;
+                            parsed.gender = genderVal;
+                            window[stName].setItem("trika_sentia_session_user", JSON.stringify(parsed));
+                        }
+                    });
+                } catch (errSess) {}
+            }
+
             window.tsApp.closeModal("modal-ts-dynamic");
-            window.tsApp.toast("Data " + nama + " (" + rawUser + ") tersimpan & tersinkron!", "success");
-            rerender();
+            var greetLabel = typeof window.tsDB.getStaffGreetingName === "function" ? window.tsDB.getStaffGreetingName(users[rawUser]) : nama;
+            window.tsApp.toast("Data " + greetLabel + " (" + rawUser + ") tersimpan & tersinkron!", "success");
+            if (isSelfEdit) window.tsApp.renderPortalShell();
+            else rerender();
         },
 
         deleteTutor: function(username) {
@@ -2550,6 +2588,8 @@
                 displayStaff.push({
                     username: k,
                     nama: u.nama || tRec.nama || k,
+                    nickname: u.nickname || tRec.nickname || "",
+                    gender: u.gender || tRec.gender || "P",
                     role: u.role || "tutor",
                     spesialisasi: tRec.spesialisasi || (u.role === "admin" ? "Administrasi & Pengajar" : (u.role === "fulltimer" ? "Full Timer & Pengajar" : "-")),
                     phone: tRec.phone || u.phone || "-",
@@ -2580,9 +2620,10 @@
                     : '<span class="ts-text-muted" style="font-size:11.5px;">Part-Time (' + jmlSlot + ' sesi/mgg)</span>';
                 var canDelThis = !(meNow && meNow.username === t.username);
 
+                var greetBadge = typeof window.tsDB.getStaffGreetingName === "function" ? window.tsDB.getStaffGreetingName(t) : t.nama;
                 return '<tr>' +
                     '<td>' + (idx + 1) + '</td>' +
-                    '<td><strong>' + esc(t.nama) + '</strong> <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + roleLabel + '</span><div class="ts-text-muted" style="font-size:11.5px;">User: <code>' + esc(t.username) + '</code> • WA: ' + esc(t.phone) + '</div></td>' +
+                    '<td><strong>' + esc(t.nama) + '</strong> <span class="ts-badge ts-badge-orange" style="font-size:10px;">' + esc(greetBadge) + '</span> <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + roleLabel + '</span><div class="ts-text-muted" style="font-size:11.5px;">User: <code>' + esc(t.username) + '</code> • ' + (t.gender === "L" ? "Laki-laki" : "Perempuan") + ' • WA: ' + esc(t.phone) + '</div></td>' +
                     '<td>' + esc(t.spesialisasi) + '</td>' +
                     '<td>' + jamKerjaHtml + '</td>' +
                     '<td>' + (t.tglMulai !== "-" ? window.tsApp.formatTanggalIndo(t.tglMulai) : "-") + (t.tglOff ? '<div class="ts-text-muted" style="font-size:10.5px;">Off: ' + window.tsApp.formatTanggalIndo(t.tglOff) + '</div>' : '') + '</td>' +

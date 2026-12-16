@@ -211,9 +211,9 @@
 
             /* AREA KERTAS A4 LANDSCAPE (1123 x 794 PX, MARGIN 1.5 CM = 56.7 PX) */
             ".rb-paper-stage { position:relative; width:100%; }" +
-            ".rb-sheet-shell.is-a4 .rb-a4-body { width:1123px; min-height:794px; padding:56.7px; box-sizing:border-box; position:relative; font-size:18pt; line-height:1.5; }" +
+            ".rb-sheet-shell.is-a4 .rb-a4-body { width:1123px; min-height:794px; padding:56.7px; box-sizing:border-box; position:relative; font-size:12pt; line-height:1.5; }" +
             ".rb-sheet-shell.is-a4.is-edit-guides .rb-a4-body:not(.pat-lines):not(.pat-grid):not(.pat-dots) { background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1123' height='794' viewBox='0 0 1123 794'%3E%3Cpath d='M 36 56.7 L 56.7 56.7 L 56.7 36' fill='none' stroke='%23cbd5e1' stroke-width='1.5'/%3E%3Cpath d='M 1087 56.7 L 1066.3 56.7 L 1066.3 36' fill='none' stroke='%23cbd5e1' stroke-width='1.5'/%3E%3Cpath d='M 36 737.3 L 56.7 737.3 L 56.7 758' fill='none' stroke='%23cbd5e1' stroke-width='1.5'/%3E%3Cpath d='M 1087 737.3 L 1066.3 737.3 L 1066.3 758' fill='none' stroke='%23cbd5e1' stroke-width='1.5'/%3E%3C/svg%3E\"); background-repeat:no-repeat; background-position:top center; }" +
-            ".rb-sheet-shell.is-media .rb-a4-body { width:100%; min-height:120px; padding:22px 26px; box-sizing:border-box; font-size:15px; line-height:1.65; }" +
+            ".rb-sheet-shell.is-media .rb-a4-body { width:100%; min-height:120px; padding:22px 26px; box-sizing:border-box; font-size:12pt; line-height:1.6; }" +
 
             /* POLA KERTAS */
             ".pat-lines { background-image:repeating-linear-gradient(0deg, transparent, transparent 31px, #E2E8F0 31px, #E2E8F0 32px) !important; }" +
@@ -223,6 +223,10 @@
             ".rb-cols-grid { display:grid; gap:28px; width:100%; }" +
             ".rb-cols-grid.cols-2 { grid-template-columns:1fr 1fr; }" +
             ".rb-a4-editable { min-height:140px; outline:none; word-break:break-word; }" +
+            ".rb-a4-editable > :first-child { margin-top:0 !important; padding-top:0 !important; }" +
+            ".rb-a4-editable p, .rb-a4-editable div { margin-top:0; margin-bottom:0.45em; }" +
+            ".rb-a4-editable h1, .rb-a4-editable h2, .rb-a4-editable h3 { margin:0.5em 0 0.3em 0; }" +
+            ".rb-a4-editable ul, .rb-a4-editable ol { margin:0 0 0.45em 0; padding-left:1.5em; }" +
             ".rb-a4-editable.col-2 { border-left:2px dashed #CBD5E1; padding-left:22px; }" +
             ".rb-a4-editable img { max-width:100%; height:auto; border-radius:8px; margin:8px 0; }" +
             ".rb-a4-editable table { width:100%; border-collapse:collapse; margin:10px 0; }" +
@@ -593,8 +597,8 @@
     window.tsRbBlocks = {
         renderToolbarHtml: function() {
             injectBlockStyles();
-            var fontSizes = [10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48];
-            var sizeOpts = '<option value="">18pt</option>' + fontSizes.map(function(sz) { return '<option value="' + sz + '">' + sz + ' pt</option>'; }).join("");
+            var fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48];
+            var sizeOpts = '<option value="">12pt</option>' + fontSizes.map(function(sz) { return '<option value="' + sz + '">' + sz + ' pt</option>'; }).join("");
 
             var drawBar = _drawMode
                 ? '<div class="rb-draw-subbar">' +
@@ -904,7 +908,7 @@
         stepFontSize: function(delta) {
             var ed = restoreEditorSelection();
             if (!ed) return;
-            var cur = parseFloat(getComputedStyle(ed).fontSize) * 0.75 || 18;
+            var cur = parseFloat(getComputedStyle(ed).fontSize) * 0.75 || 12;
             this.applyFontPt(Math.max(8, Math.min(72, Math.round(cur + delta))));
         },
 
@@ -1348,17 +1352,140 @@
             rerenderPage();
         },
 
+        getQuizFormatTemplate: function() {
+            return [
+                "Soal: Bagian tumbuhan yang berfungsi menyerap air dan mineral dari dalam tanah adalah...",
+                "A. Daun",
+                "B. Batang",
+                "C. Akar",
+                "D. Bunga",
+                "Kunci: C",
+                "Pembahasan: Akar memiliki rambut akar yang menyerap air serta zat hara dari tanah.",
+                "---",
+                "Soal: Manakah pernyataan yang benar tentang proses fotosintesis? (Pilih lebih dari satu)",
+                "A. Membutuhkan cahaya matahari (benar)",
+                "B. Menghasilkan gas oksigen (benar)",
+                "C. Terjadi terutama di bagian akar (salah)",
+                "D. Memerlukan karbon dioksida dan air (benar)",
+                "Pembahasan: Fotosintesis terjadi di daun yang berklorofil menggunakan cahaya, air, dan CO2 menghasilkan glukosa serta oksigen.",
+                "---",
+                "Soal: Zat hijau daun yang berperan menangkap energi cahaya matahari disebut ...",
+                "Tipe: IS",
+                "Kunci: klorofil | chlorophyll",
+                "Pembahasan: Klorofil adalah pigmen hijau di kloroplas yang menyerap cahaya untuk fotosintesis.",
+                "---",
+                "Soal: Jelaskan mengapa keberadaan tumbuhan sangat penting bagi kehidupan manusia dan hewan di Bumi!",
+                "Tipe: Essay",
+                "Kunci: Tumbuhan menghasilkan oksigen untuk bernapas dan menyediakan sumber makanan sebagai produsen utama.",
+                "Pembahasan: Melalui fotosintesis, tumbuhan memasok oksigen dan energi kimia bagi seluruh rantai makanan."
+            ].join("\n");
+        },
+
+        copyQuizBulkFormat: function() {
+            var tpl = this.getQuizFormatTemplate();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(tpl).then(function() {
+                    window.tsApp.toast("📋 Format kuis (PG, PGK, IS, Essay) berhasil disalin!", "success");
+                }).catch(function() {
+                    window.tsApp.toast("Gagal menyalin format otomatis.", "error");
+                });
+            }
+        },
+
+        fillQuizBulkTemplate: function() {
+            var ta = document.getElementById("rb-bulk-raw");
+            if (!ta) return;
+            var tpl = this.getQuizFormatTemplate();
+            ta.value = ta.value.trim() ? (ta.value.trim() + "\n---\n" + tpl) : tpl;
+            ta.focus();
+            window.tsApp.toast("📥 Contoh format soal dimasukkan ke editor.", "success");
+        },
+
+        copyQuizAiPrompt: function(bIdx) {
+            var ctx = window.tsRuangBelajar.getActivePageContext();
+            var b = ctx ? getBlocksForSlug(ctx.page.slug)[bIdx] : null;
+            var tpObj = (ctx && b && b.tpKode) ? (ctx.tpList || []).find(function(t) { return t.kode === b.tpKode; }) : null;
+            var kelas = (ctx && ctx.kelas && ctx.kelas !== "Umum") ? ctx.kelas : (ctx && ctx.rootPage ? ctx.rootPage.title : "Calistung / SD / SMP / SMA");
+            var mapel = (ctx && ctx.mapel && ctx.mapel !== "Umum") ? ctx.mapel : "Umum";
+            var level = (b && b.tpLevel) ? b.tpLevel : "LOTS";
+            var infoMateri = [
+                ctx && ctx.babTitle ? ("Bab: " + ctx.babTitle) : "",
+                tpObj ? ("Fokus TP: [" + tpObj.kode + "] " + tpObj.teks) : ""
+            ].filter(Boolean).join("\n");
+
+            var promptTxt = [
+                "Kamu adalah pembuat soal profesional di Trika Sentia Learning Centre.",
+                "Buatkan soal latihan untuk siswa jenjang/kelas " + kelas + ", mata pelajaran " + mapel + ", dengan tingkat kesulitan " + level + ".",
+                "",
+                "PENYESUAIAN JENJANG (WAJIB DIPERHATIKAN):",
+                "Sesuaikan gaya bahasa, tingkat kedalaman konsep, konteks cerita, dan jumlah opsi Pilihan Ganda sesuai jenjang siswa di atas:",
+                "- Calistung (PAUD / SD Awal): kalimat sangat pendek, kosakata dasar sehari-hari, konkret, dan Pilihan Ganda 3 opsi (A–C).",
+                "- SD (Kelas 1–6): bahasa ramah anak, jelas, dekat dengan keseharian, dan Pilihan Ganda 4 opsi (A–D).",
+                "- SMP (Kelas 7–9): bahasa komunikatif dan logis, mulai melibatkan penalaran/aplikasi, dan Pilihan Ganda 4 opsi (A–D).",
+                "- SMA (Kelas 10–12): bahasa akademis yang presisi, analisis konsep mendalam, dan Pilihan Ganda 5 opsi (A–E).",
+                "",
+                "FORMAT OUTPUT WAJIB:",
+                "Ikuti format persis di bawah ini (JANGAN beri nomor di depan kata \"Soal:\", pisahkan setiap soal dengan baris ---). Contoh berikut HANYA acuan struktur format, BUKAN materi soal:",
+                "",
+                this.getQuizFormatTemplate(),
+                "",
+                "ATURAN WAJIB KUALITAS SOAL:",
+                "1. Jumlah opsi Pilihan Ganda mengikuti aturan jenjang di atas (3 opsi untuk Calistung, 4 opsi untuk SD/SMP, 5 opsi untuk SMA).",
+                "2. Kunci jawaban Pilihan Ganda harus tersebar acak, merata, dan tidak berpola.",
+                "3. Panjang teks setiap opsi harus seimbang — jangan membuat kunci jawaban selalu paling panjang atau paling pendek.",
+                "4. Untuk Isian Singkat (IS), berikan banyak kunci jawaban alternatif yang wajar (dipisahkan tanda |, mencakup variasi ejaan, spasi, atau sinonim).",
+                "5. Untuk PG Kompleks (PGK), jumlah pernyataan benar harus bervariasi (jangan selalu 2 benar atau selalu 3 benar).",
+                "6. Langsung tampilkan daftar soal siap salin tanpa kata pembuka atau penutup.",
+                "",
+                "Buatkan soal-soal tersebut sesuai jenjang, tingkat kesulitan, dan seluruh aturan di atas berdasarkan materi yang saya masukkan di bawah ini:",
+                infoMateri ? (infoMateri + "\n") : ""
+            ].join("\n");
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(promptTxt).then(function() {
+                    window.tsApp.toast("🤖 Prompt AI disalin! Paste ke AI lalu tambahkan materi di baris paling bawah.", "success");
+                }).catch(function() {});
+            }
+        },
+
         openBulkEditQuizModal: function(bIdx) {
             var ctx = window.tsRuangBelajar.getActivePageContext(); if (!ctx) return;
             var b = getBlocksForSlug(ctx.page.slug)[bIdx]; if (!b) return;
             var raw = window.tsRuangBelajar.serializeQuestions(b.questions || []);
+            var placeholderEx =
+                "Soal: Tulis pertanyaan di sini...\n" +
+                "A. Pilihan A\n" +
+                "B. Pilihan B\n" +
+                "C. Pilihan C\n" +
+                "D. Pilihan D\n" +
+                "Kunci: A\n" +
+                "Pembahasan: Penjelasan singkat jawaban...\n" +
+                "---";
+
             var html =
                 '<form onsubmit="window.tsRbBlocks.saveBulkEditQuiz(event,' + bIdx + ')">' +
-                    '<div class="ts-text-muted" style="font-size:12px; margin-bottom:8px;">Format: <code>Soal:</code>, <code>A.-E.</code>, <code>Tipe: IS/Essay</code>, <code>Kunci:</code>, <code>Pembahasan:</code>. Pisahkan dengan <code>---</code>.</div>' +
-                    '<textarea id="rb-bulk-raw" class="ts-textarea" rows="13" style="font-family:monospace; font-size:12px;">' + esc(raw) + '</textarea>' +
-                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-success ts-btn-sm">💾 Simpan &amp; Sync Bank Soal</button></div>' +
+                    '<div style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:11.5px; line-height:1.55; color:#334155;">' +
+                        '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">' +
+                            '<b style="color:#072531; font-size:12px;">📋 Panduan Format Kuis Inline</b>' +
+                            '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+                                '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsRbBlocks.copyQuizBulkFormat()">📋 Salin Format</button>' +
+                                '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsRbBlocks.copyQuizAiPrompt(' + bIdx + ')">🤖 Prompt AI</button>' +
+                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsRbBlocks.fillQuizBulkTemplate()">📥 Isi Contoh</button>' +
+                            '</div>' +
+                        '</div>' +
+                        '• <b>PG:</b> <code>Soal:</code> → opsi <code>A.</code>–<code>E.</code> → <code>Kunci: A</code> → <code>Pembahasan:</code><br>' +
+                        '• <b>PGK:</b> beri akhiran <code>(benar)</code> / <code>(salah)</code> di tiap opsi, atau <code>Kunci: A, C</code><br>' +
+                        '• <b>Isian (IS):</b> tambahkan <code>Tipe: IS</code> dan <code>Kunci: jawaban1 | jawaban2</code><br>' +
+                        '• <b>Uraian (Essay):</b> tambahkan <code>Tipe: Essay</code> dan <code>Kunci: pedoman jawaban</code><br>' +
+                        '• Pisahkan setiap nomor soal dengan baris <code>---</code>' +
+                    '</div>' +
+                    '<textarea id="rb-bulk-raw" class="ts-textarea" rows="13" style="font-family:monospace; font-size:12px; line-height:1.5;" placeholder="' + esc(placeholderEx) + '">' + esc(raw) + '</textarea>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
+                        '<button type="submit" class="ts-btn ts-btn-success ts-btn-sm">💾 Simpan &amp; Sync Bank Soal</button>' +
+                    '</div>' +
                 '</form>';
-            window.tsApp.openDynamicModal("✏️ Edit Massal Soal Kuis", html, 680);
+            window.tsApp.openDynamicModal("✏️ Edit Massal Soal Kuis", html, 720);
         },
 
         saveBulkEditQuiz: function(e, bIdx) {
@@ -1530,8 +1657,8 @@
                   (b.drawing ? '<img src="' + esc(b.drawing) + '" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">' : '');
 
             var sheetStyle = isA4
-                ? ('width:' + A4_W + 'px; min-height:' + A4_H + 'px; padding:' + A4_MARGIN + 'px; zoom:' + presScale.toFixed(4) + '; font-size:18pt; line-height:1.5; background:' + esc(b.bg || "#fff") + '; color:' + esc(b.color || "#1e293b") + '; border-radius:6px; box-shadow:0 18px 46px rgba(0,0,0,0.55); position:relative; box-sizing:border-box;')
-                : ('width:min(940px, 94vw); padding:28px; background:#fff; border-radius:12px; position:relative;');
+                ? ('width:' + A4_W + 'px; min-height:' + A4_H + 'px; padding:' + A4_MARGIN + 'px; zoom:' + presScale.toFixed(4) + '; font-size:12pt; line-height:1.5; background:' + esc(b.bg || "#fff") + '; color:' + esc(b.color || "#1e293b") + '; border-radius:6px; box-shadow:0 18px 46px rgba(0,0,0,0.55); position:relative; box-sizing:border-box;')
+                : ('width:min(940px, 94vw); padding:28px; font-size:12pt; background:#fff; border-radius:12px; position:relative;');
 
             ov.innerHTML =
                 '<div class="rb-fr-top">' +
@@ -1558,7 +1685,7 @@
                     var body = b.cols === 2 ? '<table style="width:100%; border:none;"><tr><td style="width:50%; border:none; vertical-align:top; padding-right:12pt;">' + (b.html || "") + '</td><td style="width:50%; border:none; vertical-align:top; padding-left:12pt;">' + (b.html2 || "") + '</td></tr></table>' : (b.html || "");
                     return '<div class="SectionA4">' + body + '<div style="margin-top:14pt; border-top:1px solid #94a3b8; padding-top:4pt; font-size:9pt; color:#475569;">' + esc(judul) + ' — Halaman ' + (i + 1) + '</div></div>' + (i < blocks.length - 1 ? '<br clear="all" style="page-break-before:always; mso-break-type:section-break">' : '');
                 }).join("");
-                var wordHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>' + esc(judul) + '</title><style>@page SectionA4 { size:297mm 210mm; mso-page-orientation:landscape; margin:15mm; } div.SectionA4 { page:SectionA4; font-family:"Times New Roman",serif; font-size:18pt; line-height:1.5; } table { width:100%; border-collapse:collapse; } th, td { border:1px solid #333; padding:5pt; }</style></head><body lang="ID">' + wSheets + '</body></html>';
+                var wordHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>' + esc(judul) + '</title><style>@page SectionA4 { size:297mm 210mm; mso-page-orientation:landscape; margin:15mm; } div.SectionA4 { page:SectionA4; font-family:"Times New Roman",serif; font-size:12pt; line-height:1.5; } p { margin:0 0 6pt 0; } table { width:100%; border-collapse:collapse; } th, td { border:1px solid #333; padding:5pt; }</style></head><body lang="ID">' + wSheets + '</body></html>';
                 var blob = new Blob(["\ufeff", wordHtml], { type: "application/msword" });
                 var url = URL.createObjectURL(blob);
                 var a = document.createElement("a"); a.href = url; a.download = "A4_Landscape_" + sanitizeKey(judul) + ".doc";
@@ -1581,7 +1708,7 @@
             win.document.open();
             win.document.write(
                 '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Print A4 Landscape - ' + esc(judul) + '</title>' +
-                '<style>@page { size:A4 landscape; margin:0; } * { box-sizing:border-box; -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; } body { margin:0; background:#cbd5e1; font-family:"Plus Jakarta Sans",Arial,sans-serif; font-size:18pt; line-height:1.5; color:#111; } .bar { position:sticky; top:0; z-index:99; background:#072531; color:#fff; padding:10px 18px; display:flex; justify-content:space-between; align-items:center; font-size:13px; } .bar button { border:none; border-radius:20px; padding:7px 14px; font-weight:700; cursor:pointer; margin-left:6px; } .a4-sheet { width:297mm; height:209.5mm; padding:15mm 15mm 9mm 15mm; margin:16px auto; background:#fff; box-shadow:0 6px 24px rgba(0,0,0,0.18); page-break-after:always; display:flex; flex-direction:column; justify-content:space-between; } .a4-sheet.last { page-break-after:auto; } .a4-body { flex:1; overflow:hidden; } .a4-foot { display:flex; justify-content:space-between; padding-top:4pt; border-top:1px solid #cbd5e1; font-size:10.5pt; color:#475569; font-weight:700; } table { width:100%; border-collapse:collapse; margin:8pt 0; } th, td { border:1px solid #475569; padding:5pt 7pt; } img { max-width:100%; height:auto; } @media print { body { background:#fff; } .bar { display:none !important; } .a4-sheet { margin:0; box-shadow:none; } }</style></head><body>' +
+                '<style>@page { size:A4 landscape; margin:0; } * { box-sizing:border-box; -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; } body { margin:0; background:#cbd5e1; font-family:"Plus Jakarta Sans",Arial,sans-serif; font-size:12pt; line-height:1.5; color:#111; } .bar { position:sticky; top:0; z-index:99; background:#072531; color:#fff; padding:10px 18px; display:flex; justify-content:space-between; align-items:center; font-size:13px; } .bar button { border:none; border-radius:20px; padding:7px 14px; font-weight:700; cursor:pointer; margin-left:6px; } .a4-sheet { width:297mm; height:209.5mm; padding:15mm 15mm 9mm 15mm; margin:16px auto; background:#fff; box-shadow:0 6px 24px rgba(0,0,0,0.18); page-break-after:always; display:flex; flex-direction:column; justify-content:space-between; } .a4-sheet.last { page-break-after:auto; } .a4-body { flex:1; overflow:hidden; } .a4-body > :first-child { margin-top:0 !important; padding-top:0 !important; } .a4-body p { margin:0 0 0.45em 0; } .a4-foot { display:flex; justify-content:space-between; padding-top:4pt; border-top:1px solid #cbd5e1; font-size:9.5pt; color:#475569; font-weight:700; } table { width:100%; border-collapse:collapse; margin:8pt 0; } th, td { border:1px solid #475569; padding:5pt 7pt; } img { max-width:100%; height:auto; } @media print { body { background:#fff; } .bar { display:none !important; } .a4-sheet { margin:0; box-shadow:none; } }</style></head><body>' +
                 '<div class="bar"><b>🖨️ Materi A4 Landscape (Margin 1,5 cm) — ' + blocks.length + ' Lembar</b><div><button style="background:#FBC02D; color:#072531;" onclick="window.print()">🖨️ Cetak / Save PDF</button><button style="background:#38BDF8; color:#072531;" onclick="window.opener && window.opener.tsRbBlocks.printActivePage(\'word\')">📄 Export Word</button><button style="background:#EA5B4F; color:#fff;" onclick="window.close()">✕ Tutup</button></div></div>' +
                 sheetsHtml + '</body></html>'
             );

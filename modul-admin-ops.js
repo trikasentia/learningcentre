@@ -31,17 +31,46 @@
         var today = window.tsApp.getTodayISO();
         var logs = window.tsDB.get("adminDailyLogs") || {};
         var key = getLogKey(today, user.username);
+        var changed = false;
         if (!logs[key]) {
             logs[key] = {
                 date: today,
                 username: user.username,
                 nama: user.nama,
                 tasks: {},
+                customTasks: [],
+                routineHydrated: false,
                 dailyReport: "",
                 reportSavedAt: ""
             };
-            window.tsDB.set("adminDailyLogs", logs);
+            changed = true;
         }
+        if (!Array.isArray(logs[key].customTasks)) {
+            logs[key].customTasks = [];
+            changed = true;
+        }
+        if (!logs[key].routineHydrated) {
+            var users = window.tsDB.get("users") || {};
+            var myTemplates = (users[user.username] && Array.isArray(users[user.username].customTaskTemplates))
+                ? users[user.username].customTaskTemplates
+                : [];
+            myTemplates.forEach(function(txt, i) {
+                var exists = logs[key].customTasks.some(function(ct) { return ct && ct.text === txt; });
+                if (!exists) {
+                    logs[key].customTasks.push({
+                        id: "ct_" + Date.now() + "_" + i,
+                        text: txt,
+                        done: false,
+                        photo: "",
+                        doneAt: "",
+                        isRoutine: true
+                    });
+                }
+            });
+            logs[key].routineHydrated = true;
+            changed = true;
+        }
+        if (changed) window.tsDB.set("adminDailyLogs", logs);
         return { key: key, logs: logs, current: logs[key] };
     }
 
@@ -72,6 +101,72 @@
         };
         reader.onerror = function() { cb(""); };
         reader.readAsDataURL(file);
+    }
+
+    function compressTaskProofMax(file) {
+        return new Promise(function(resolve, reject) {
+            if (!file) return reject(new Error("File foto tidak ditemukan."));
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                var img = new Image();
+                img.onload = function() {
+                    var w = img.width || 1;
+                    var h = img.height || 1;
+                    var maxDim = 380;
+                    if (w > maxDim || h > maxDim) {
+                        var ratio = Math.min(maxDim / w, maxDim / h);
+                        w = Math.max(1, Math.round(w * ratio));
+                        h = Math.max(1, Math.round(h * ratio));
+                    }
+                    var canvas = document.createElement("canvas");
+                    canvas.width = w;
+                    canvas.height = h;
+                    var ctx = canvas.getContext("2d");
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillRect(0, 0, w, h);
+                    ctx.drawImage(img, 0, 0, w, h);
+
+                    if (canvas.toBlob) {
+                        canvas.toBlob(function(blob) {
+                            if (blob) resolve(blob);
+                            else resolve(canvas.toDataURL("image/jpeg", 0.30));
+                        }, "image/jpeg", 0.30);
+                    } else {
+                        resolve(canvas.toDataURL("image/jpeg", 0.30));
+                    }
+                };
+                img.onerror = function() { reject(new Error("File gambar tidak valid.")); };
+                img.src = e.target.result;
+            };
+            reader.onerror = function() { reject(new Error("Gagal membaca file foto.")); };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function uploadTaskProofToCloudinary(file) {
+        var compressed = await compressTaskProofMax(file);
+        var cfg = (window.tsDB && window.tsDB.get("config")) || {};
+        var cl = cfg.cloudinary || {};
+        var cloudName = cl.cloudName || "gftacjon";
+        var uploadPreset = cl.uploadPreset || "trika_preset";
+
+        var fd = new FormData();
+        if (typeof compressed === "string") {
+            fd.append("file", compressed);
+        } else {
+            fd.append("file", compressed, "bukti_task_" + Date.now() + ".jpg");
+        }
+        fd.append("upload_preset", uploadPreset);
+
+        var res = await fetch("https://api.cloudinary.com/v1_1/" + cloudName + "/image/upload", {
+            method: "POST",
+            body: fd
+        });
+        var data = await res.json().catch(function() { return {}; });
+        if (!res.ok || !data || !data.secure_url) {
+            throw new Error((data && data.error && data.error.message) ? data.error.message : ("HTTP " + res.status));
+        }
+        return data.secure_url;
     }
 
     function build15MinOptions(selectedVal) {
@@ -357,11 +452,83 @@
             rerender();
         },
 
-        // === DAILY TASK CHECKLIST + UPLOAD FOTO BUKTI ===
-        toggleTaskDone: function(taskIdx) {
+        // === POP-UP PANDUAN KHUSUS RUANG TUGAS HARIAN ===
+        maybeShowDailyTaskGuide: function() {
+            var user = window.tsAuth.getUser();
+            if (!user) return;
+            var storageKey = "trika_daily_task_guide_v1_" + user.username;
+            if (localStorage.getItem(storageKey) === "1") return;
+            if (window._tsDailyTaskGuideShownSession) return;
+            var dynModal = document.getElementById("modal-ts-dynamic");
+            if (dynModal && dynModal.style.display === "flex") return;
+
+            window._tsDailyTaskGuideShownSession = true;
+            var self = this;
+            setTimeout(function() { self.openDailyTaskGuideModal(true); }, 180);
+        },
+
+        finishDailyTaskGuide: function(dontShowAgain) {
+            var user = window.tsAuth.getUser();
+            if (user && dontShowAgain) {
+                localStorage.setItem("trika_daily_task_guide_v1_" + user.username, "1");
+            }
+            window.tsApp.closeModal("modal-ts-dynamic");
+        },
+
+        openDailyTaskGuideModal: function(isAuto) {
+            var esc = window.tsApp.escapeHtml;
+            var user = window.tsAuth.getUser();
+            var greet = (window.tsDB && typeof window.tsDB.getStaffGreetingName === "function")
+                ? window.tsDB.getStaffGreetingName(user)
+                : (user ? user.nama : "Tim Trika");
+
+            var html =
+                '<div style="background:linear-gradient(135deg, #FFF9F2, #FCE7CC); border:1.5px solid var(--ts-orange); border-radius:14px; padding:12px 14px; margin-bottom:14px;">' +
+                    '<div style="font-size:15px; font-weight:800; color:var(--ts-brown);">☑️ Panduan Ruang Tugas Harian — ' + esc(greet) + '</div>' +
+                    '<div style="font-size:12px; color:var(--ts-brown); margin-top:3px;">Baca aturan singkat berikut sebelum mencentang tugas harian Anda.</div>' +
+                '</div>' +
+                '<div style="display:flex; flex-direction:column; gap:8px; font-size:12.5px;">' +
+                    '<div class="ts-card" style="padding:10px 13px; border-left:4px solid var(--ts-orange);">' +
+                        '<b>1. Wajib Foto Bukti Sebelum Centang:</b><br>' +
+                        'Setiap tugas <b>hanya bisa dicentang</b> setelah menyertakan foto bukti. Jika Anda mengklik kotak centang saat belum ada foto, kamera/galeri akan otomatis terbuka.' +
+                    '</div>' +
+                    '<div class="ts-card" style="padding:10px 13px; border-left:4px solid var(--ts-teal);">' +
+                        '<b>2. Kompresi Maksimal ke Cloud (Hemat &amp; Cepat):</b><br>' +
+                        'Foto bukti otomatis dikompresi maksimal sebelum dikirim ke Cloudinary—cukup pastikan objek bukti terlihat (tidak perlu resolusi tinggi).' +
+                    '</div>' +
+                    '<div class="ts-card" style="padding:10px 13px; border-left:4px solid var(--ts-blue);">' +
+                        '<b>3. Tugas Tambahan Pribadi (➕ Tugas Tambahan):</b><br>' +
+                        'Anda dapat menambahkan pekerjaan khusus milik Anda sendiri (sekali jalan atau rutin tiap hari) di luar daftar wajib dari Manager.' +
+                    '</div>' +
+                    '<div class="ts-card" style="padding:10px 13px; border-left:4px solid var(--ts-brown);">' +
+                        '<b>4. Daily Report &amp; Sinkron Riwayat Kerja:</b><br>' +
+                        'Jangan lupa isi &amp; simpan <b>Daily Report</b> sebelum pulang. Seluruh checklist, foto bukti, dan laporan langsung tersinkron ke <b>Riwayat Kerja</b> &amp; pantauan Manager.' +
+                    '</div>' +
+                '</div>' +
+                '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:14px; flex-wrap:wrap;">' +
+                    (isAuto
+                        ? '<label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:var(--ts-muted); cursor:pointer;"><input type="checkbox" id="ts-dtask-guide-noshow" checked style="accent-color:var(--ts-orange);"> Jangan tampilkan otomatis lagi</label>'
+                        : '<span class="ts-text-muted" style="font-size:11.5px;">💡 Dapat dibuka ulang kapan saja lewat tombol ℹ️ Panduan</span>') +
+                    '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsAdminOps.finishDailyTaskGuide(' + (isAuto ? 'document.getElementById(\'ts-dtask-guide-noshow\').checked' : 'false') + ')">✅ Mengerti</button>' +
+                '</div>';
+
+            window.tsApp.openDynamicModal("📘 Penjelasan Ruang Tugas Harian", html, 580);
+        },
+
+        // === DAILY TASK CHECKLIST + WAJIB FOTO BUKTI KE CLOUDINARY ===
+        toggleTaskDone: function(taskIdx, chkEl) {
             var user = window.tsAuth.getUser();
             var pack = ensureTodayLog(user);
             var existing = pack.current.tasks[taskIdx] || { done: false, photo: "", doneAt: "" };
+
+            if (!existing.done && !existing.photo) {
+                if (chkEl) chkEl.checked = false;
+                window.tsApp.toast("📷 Wajib sertakan foto bukti terlebih dahulu untuk mencentang tugas ini!", "error");
+                var fileInp = document.getElementById("adm-proof-" + taskIdx);
+                if (fileInp) fileInp.click();
+                return;
+            }
+
             existing.done = !existing.done;
             existing.doneAt = existing.done ? getNowHHMM() : "";
             pack.current.tasks[taskIdx] = existing;
@@ -369,25 +536,27 @@
             rerender();
         },
 
-        uploadTaskProof: function(taskIdx, inputEl) {
-            var file = inputEl.files && inputEl.files[0];
+        uploadTaskProof: async function(taskIdx, inputEl) {
+            var file = inputEl && inputEl.files && inputEl.files[0];
             if (!file) return;
             var user = window.tsAuth.getUser();
-            compressProofImage(file, function(dataUrl) {
-                if (!dataUrl) {
-                    window.tsApp.toast("Gagal memproses foto bukti.", "error");
-                    return;
-                }
+            window.tsApp.toast("⏳ Mengompres & mengunggah foto bukti ke Cloudinary...", "");
+            try {
+                var cloudUrl = await uploadTaskProofToCloudinary(file);
                 var pack = ensureTodayLog(user);
                 var existing = pack.current.tasks[taskIdx] || { done: false, photo: "", doneAt: "" };
-                existing.photo = dataUrl;
+                existing.photo = cloudUrl;
                 existing.done = true;
-                existing.doneAt = existing.doneAt || getNowHHMM();
+                existing.doneAt = getNowHHMM();
                 pack.current.tasks[taskIdx] = existing;
                 window.tsDB.set("adminDailyLogs", pack.logs);
-                window.tsApp.toast("Foto bukti tugas tersimpan!", "success");
+                window.tsApp.toast("✅ Foto bukti tersimpan di Cloudinary & tugas selesai!", "success");
                 rerender();
-            });
+            } catch (err) {
+                window.tsApp.toast("❌ Gagal unggah foto bukti ke Cloudinary: " + (err ? err.message : "Cek koneksi internet."), "error");
+            } finally {
+                if (inputEl) inputEl.value = "";
+            }
         },
 
         saveDailyReport: function() {
@@ -422,6 +591,130 @@
                 if (!ok) return;
                 templates.splice(idx, 1);
                 window.tsDB.set("adminTaskTemplates", templates);
+                rerender();
+            });
+        },
+
+        // === TUGAS HARIAN TAMBAHAN PRIBADI PER TUTOR/STAF (TERSINKRON) ===
+        openAddPersonalTaskModal: function() {
+            var html =
+                '<form onsubmit="window.tsAdminOps.savePersonalTask(event)">' +
+                    '<div class="ts-form-group">' +
+                        '<label class="ts-label">Nama Tugas Tambahan Saya *</label>' +
+                        '<input type="text" id="f-ptask-text" class="ts-input" required placeholder="Misal: Siapkan soal kuis pecahan / koreksi PR kelas 5">' +
+                    '</div>' +
+                    '<label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:var(--ts-brown); margin-bottom:14px; cursor:pointer;">' +
+                        '<input type="checkbox" id="f-ptask-routine" style="width:16px; height:16px; accent-color:var(--ts-orange);">' +
+                        '<span>🔁 Jadikan tugas rutin harian saya (otomatis muncul setiap hari)</span>' +
+                    '</label>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
+                        '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">➕ Tambahkan ke Checklist</button>' +
+                    '</div>' +
+                '</form>';
+            window.tsApp.openDynamicModal("➕ Tambah Tugas Harian Saya", html, 480);
+            setTimeout(function() {
+                var inp = document.getElementById("f-ptask-text");
+                if (inp) inp.focus();
+            }, 60);
+        },
+
+        savePersonalTask: function(e) {
+            e.preventDefault();
+            var user = window.tsAuth.getUser();
+            if (!user) return;
+            var txt = ((document.getElementById("f-ptask-text") || {}).value || "").trim();
+            var isRoutine = Boolean((document.getElementById("f-ptask-routine") || {}).checked);
+            if (!txt) return;
+
+            var pack = ensureTodayLog(user);
+            pack.current.customTasks.push({
+                id: "ct_" + Date.now() + "_" + Math.floor(Math.random() * 999),
+                text: txt,
+                done: false,
+                photo: "",
+                doneAt: "",
+                isRoutine: isRoutine
+            });
+            window.tsDB.set("adminDailyLogs", pack.logs);
+
+            if (isRoutine) {
+                var users = window.tsDB.get("users") || {};
+                if (users[user.username]) {
+                    if (!Array.isArray(users[user.username].customTaskTemplates)) users[user.username].customTaskTemplates = [];
+                    if (users[user.username].customTaskTemplates.indexOf(txt) === -1) {
+                        users[user.username].customTaskTemplates.push(txt);
+                        window.tsDB.set("users", users);
+                    }
+                }
+            }
+
+            window.tsApp.closeModal("modal-ts-dynamic");
+            window.tsApp.toast("Tugas tambahan berhasil ditambahkan & tersinkron!", "success");
+            rerender();
+        },
+
+        toggleCustomTaskDone: function(taskId, chkEl) {
+            var user = window.tsAuth.getUser();
+            if (!user) return;
+            var pack = ensureTodayLog(user);
+            var item = pack.current.customTasks.find(function(x) { return x && x.id === taskId; });
+            if (!item) return;
+
+            if (!item.done && !item.photo) {
+                if (chkEl) chkEl.checked = false;
+                window.tsApp.toast("📷 Wajib sertakan foto bukti terlebih dahulu untuk mencentang tugas ini!", "error");
+                var fileInp = document.getElementById("adm-cproof-" + taskId);
+                if (fileInp) fileInp.click();
+                return;
+            }
+
+            item.done = !item.done;
+            item.doneAt = item.done ? getNowHHMM() : "";
+            window.tsDB.set("adminDailyLogs", pack.logs);
+            rerender();
+        },
+
+        uploadCustomTaskProof: async function(taskId, inputEl) {
+            var file = inputEl && inputEl.files && inputEl.files[0];
+            if (!file) return;
+            var user = window.tsAuth.getUser();
+            window.tsApp.toast("⏳ Mengompres & mengunggah foto bukti ke Cloudinary...", "");
+            try {
+                var cloudUrl = await uploadTaskProofToCloudinary(file);
+                var pack = ensureTodayLog(user);
+                var item = pack.current.customTasks.find(function(x) { return x && x.id === taskId; });
+                if (!item) return;
+                item.photo = cloudUrl;
+                item.done = true;
+                item.doneAt = getNowHHMM();
+                window.tsDB.set("adminDailyLogs", pack.logs);
+                window.tsApp.toast("✅ Foto bukti tugas tambahan tersimpan di Cloudinary!", "success");
+                rerender();
+            } catch (err) {
+                window.tsApp.toast("❌ Gagal unggah foto bukti ke Cloudinary: " + (err ? err.message : "Cek koneksi internet."), "error");
+            } finally {
+                if (inputEl) inputEl.value = "";
+            }
+        },
+
+        removeCustomTask: function(taskId) {
+            var user = window.tsAuth.getUser();
+            if (!user) return;
+            var pack = ensureTodayLog(user);
+            var target = pack.current.customTasks.find(function(x) { return x && x.id === taskId; });
+            if (!target) return;
+            window.tsApp.dialog("confirm", "Hapus Tugas Tambahan?", "Hapus tugas \"" + target.text + "\" dari daftar Anda?", "", function(ok) {
+                if (!ok) return;
+                pack.current.customTasks = pack.current.customTasks.filter(function(x) { return x && x.id !== taskId; });
+                window.tsDB.set("adminDailyLogs", pack.logs);
+                if (target.isRoutine) {
+                    var users = window.tsDB.get("users") || {};
+                    if (users[user.username] && Array.isArray(users[user.username].customTaskTemplates)) {
+                        users[user.username].customTaskTemplates = users[user.username].customTaskTemplates.filter(function(t) { return t !== target.text; });
+                        window.tsDB.set("users", users);
+                    }
+                }
                 rerender();
             });
         },
@@ -648,11 +941,22 @@
                 var st = (log && log.tasks && log.tasks[idx]) ? log.tasks[idx] : { done: false, photo: "", doneAt: "" };
                 tasksHtml +=
                     '<div class="task-check-card' + (st.done ? " done" : "") + '">' +
-                        '<div style="flex:1;">' +
+                        '<div style="flex:1; min-width:0;">' +
                             '<div style="font-weight:700; font-size:13px;">' + (st.done ? "✅" : "⬜") + ' ' + esc(tpl) + '</div>' +
                             '<div class="ts-text-muted" style="font-size:11px;">' + (st.done ? "Selesai jam " + esc(st.doneAt || "-") + " WIB" : "Belum dikerjakan") + '</div>' +
                         '</div>' +
                         (st.photo ? '<img src="' + esc(st.photo) + '" class="task-thumb-img" alt="Bukti" onclick="window.tsAdminOps.viewProofPhoto(\'' + esc(st.photo) + '\')">' : '<span class="ts-badge ts-badge-brown">Tanpa Foto</span>') +
+                    '</div>';
+            });
+            var customListModal = (log && Array.isArray(log.customTasks)) ? log.customTasks : [];
+            customListModal.forEach(function(ct) {
+                tasksHtml +=
+                    '<div class="task-check-card' + (ct.done ? " done" : "") + '" style="border-style:dashed;">' +
+                        '<div style="flex:1; min-width:0;">' +
+                            '<div style="font-weight:700; font-size:13px;">' + (ct.done ? "✅" : "⬜") + ' ' + esc(ct.text) + ' <span class="ts-badge ts-badge-blue" style="font-size:9.5px;">' + (ct.isRoutine ? "🔁 Rutin Staf" : "➕ Tambahan") + '</span></div>' +
+                            '<div class="ts-text-muted" style="font-size:11px;">' + (ct.done ? "Selesai jam " + esc(ct.doneAt || "-") + " WIB" : "Belum dikerjakan") + '</div>' +
+                        '</div>' +
+                        (ct.photo ? '<img src="' + esc(ct.photo) + '" class="task-thumb-img" alt="Bukti" onclick="window.tsAdminOps.viewProofPhoto(\'' + esc(ct.photo) + '\')">' : '<span class="ts-badge ts-badge-brown">Tanpa Foto</span>') +
                     '</div>';
             });
             tasksHtml += '</div>';
@@ -942,29 +1246,57 @@
         } else if (_subTab === "harian") {
             var pack = ensureTodayLog(user);
             var myLog = pack.current;
+            var myCustomTasks = Array.isArray(myLog.customTasks) ? myLog.customTasks : [];
             var doneCount = 0;
+            var totalTasks = templates.length + myCustomTasks.length;
 
-            var tasksHtml = '<div style="display:flex; flex-direction:column; gap:10px;">' + templates.map(function(tpl, idx) {
+            var stdTasksHtml = templates.map(function(tpl, idx) {
                 var st = (myLog.tasks && myLog.tasks[idx]) ? myLog.tasks[idx] : { done: false, photo: "", doneAt: "" };
                 if (st.done) doneCount++;
                 return '<div class="task-check-card' + (st.done ? " done" : "") + '">' +
-                    '<label style="display:flex; align-items:flex-start; gap:10px; flex:1; cursor:pointer; min-width:220px;">' +
-                        '<input type="checkbox" ' + (st.done ? "checked" : "") + ' style="width:20px; height:20px; accent-color:var(--ts-teal); margin-top:2px; cursor:pointer;" onchange="window.tsAdminOps.toggleTaskDone(' + idx + ')">' +
-                        '<div><div style="font-weight:700; font-size:13.5px;' + (st.done ? " text-decoration:line-through; opacity:0.8;" : "") + '">' + esc(tpl) + '</div><div class="ts-text-muted" style="font-size:11.5px;">' + (st.done ? "✅ Selesai pukul " + esc(st.doneAt || "-") + " WIB" : "Belum dikerjakan") + '</div></div>' +
+                    '<label style="display:flex; align-items:flex-start; gap:10px; flex:1; cursor:pointer; min-width:0;">' +
+                        '<input type="checkbox" ' + (st.done ? "checked" : "") + ' style="width:20px; height:20px; accent-color:var(--ts-teal); margin-top:2px; cursor:pointer; flex-shrink:0;" onchange="window.tsAdminOps.toggleTaskDone(' + idx + ', this)">' +
+                        '<div style="min-width:0;"><div style="font-weight:700; font-size:13.5px;' + (st.done ? " text-decoration:line-through; opacity:0.8;" : "") + '">' + esc(tpl) + '</div><div class="ts-text-muted" style="font-size:11.5px;">' + (st.done ? "✅ Selesai pukul " + esc(st.doneAt || "-") + " WIB" : (st.photo ? "📷 Foto siap — klik untuk centang" : "📷 Wajib unggah foto bukti untuk mencentang")) + '</div></div>' +
                     '</label>' +
-                    '<div style="display:flex; align-items:center; gap:8px;">' +
+                    '<div class="task-card-actions" style="display:flex; align-items:center; gap:6px; flex-shrink:0;">' +
                         (st.photo ? '<img src="' + esc(st.photo) + '" class="task-thumb-img" alt="Bukti" onclick="window.tsAdminOps.viewProofPhoto(\'' + esc(st.photo) + '\')">' : '') +
                         '<input type="file" id="adm-proof-' + idx + '" accept="image/*" style="display:none;" onchange="window.tsAdminOps.uploadTaskProof(' + idx + ', this)">' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'adm-proof-' + idx + '\').click()">📷 ' + (st.photo ? "Ganti" : "Bukti") + '</button>' +
                         (isManager ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsAdminOps.removeTaskTemplate(' + idx + ')">✕</button>' : '') +
                     '</div>' +
                 '</div>';
-            }).join("") + '</div>';
+            }).join("");
+
+            var customTasksHtml = myCustomTasks.map(function(ct) {
+                if (ct.done) doneCount++;
+                var cid = esc(ct.id);
+                return '<div class="task-check-card' + (ct.done ? " done" : "") + '" style="border-style:dashed; border-color:' + (ct.done ? "#1D9A78" : "#F58A1F") + ';">' +
+                    '<label style="display:flex; align-items:flex-start; gap:10px; flex:1; cursor:pointer; min-width:0;">' +
+                        '<input type="checkbox" ' + (ct.done ? "checked" : "") + ' style="width:20px; height:20px; accent-color:var(--ts-teal); margin-top:2px; cursor:pointer; flex-shrink:0;" onchange="window.tsAdminOps.toggleCustomTaskDone(\'' + cid + '\', this)">' +
+                        '<div style="min-width:0;">' +
+                            '<div style="font-weight:700; font-size:13.5px;' + (ct.done ? " text-decoration:line-through; opacity:0.8;" : "") + '">' + esc(ct.text) + ' <span class="ts-badge ts-badge-blue" style="font-size:10px; margin-left:4px;">' + (ct.isRoutine ? "🔁 Rutin Saya" : "➕ Tambahan") + '</span></div>' +
+                            '<div class="ts-text-muted" style="font-size:11.5px;">' + (ct.done ? "✅ Selesai pukul " + esc(ct.doneAt || "-") + " WIB" : (ct.photo ? "📷 Foto siap — klik untuk centang" : "📷 Wajib unggah foto bukti untuk mencentang")) + '</div>' +
+                        '</div>' +
+                    '</label>' +
+                    '<div class="task-card-actions" style="display:flex; align-items:center; gap:6px; flex-shrink:0;">' +
+                        (ct.photo ? '<img src="' + esc(ct.photo) + '" class="task-thumb-img" alt="Bukti" onclick="window.tsAdminOps.viewProofPhoto(\'' + esc(ct.photo) + '\')">' : '') +
+                        '<input type="file" id="adm-cproof-' + cid + '" accept="image/*" style="display:none;" onchange="window.tsAdminOps.uploadCustomTaskProof(\'' + cid + '\', this)">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'adm-cproof-' + cid + '\').click()">📷 ' + (ct.photo ? "Ganti" : "Bukti") + '</button>' +
+                        '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsAdminOps.removeCustomTask(\'' + cid + '\')" title="Hapus tugas tambahan">✕</button>' +
+                    '</div>' +
+                '</div>';
+            }).join("");
+
+            var tasksHtml = '<div style="display:flex; flex-direction:column; gap:10px;">' + stdTasksHtml + customTasksHtml + '</div>';
 
             bodyHtml =
                 '<div class="portal-toolbar">' +
-                    '<div><strong>☑️ Daily Task Checklist (+ Upload Foto Bukti)</strong><div class="ts-text-muted" style="font-size:12px;">Progres hari ini: <b>' + doneCount + ' / ' + templates.length + ' tugas selesai</b></div></div>' +
-                    (isManager ? '<button type="button" class="ts-btn ts-btn-brown ts-btn-sm" onclick="window.tsAdminOps.addTaskTemplate()">➕ Tambah Item Tugas</button>' : '') +
+                    '<div><strong>☑️ Daily Task Checklist (Wajib Foto Bukti)</strong><div class="ts-text-muted" style="font-size:12px;">Progres hari ini: <b>' + doneCount + ' / ' + totalTasks + ' tugas selesai</b></div></div>' +
+                    '<div class="portal-toolbar-actions">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsAdminOps.openDailyTaskGuideModal(false)" title="Buka panduan ruang Tugas Harian">ℹ️ Panduan</button>' +
+                        '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsAdminOps.openAddPersonalTaskModal()" title="Tambah tugas tambahan khusus untuk akun saya">➕ Tugas Tambahan</button>' +
+                        (isManager ? '<button type="button" class="ts-btn ts-btn-brown ts-btn-sm" onclick="window.tsAdminOps.addTaskTemplate()">➕ Tugas Wajib Tim</button>' : '') +
+                    '</div>' +
                 '</div>' +
                 tasksHtml +
                 '<div class="ts-card" style="margin-top:16px;">' +
@@ -976,35 +1308,123 @@
             var weekMap = window.tsDB.getWeekDateMap(_riwayatOpsDate);
             var weekStart = weekMap["Senin"];
             var weekEnd = weekMap["Minggu"];
-            
-            var filteredCheckins = checkins.filter(function(c) {
-                if (!isManager && c.username !== user.username) return false;
-                if (_riwayatOpsMode === "day") return c.date === _riwayatOpsDate;
-                if (_riwayatOpsMode === "week") return c.date >= weekStart && c.date <= weekEnd;
-                return String(c.date).indexOf(_riwayatOpsMonth) === 0;
+            var usersMap = window.tsDB.get("users") || {};
+            var calLogsAll = window.tsDB.get("staffCalendarLogs") || {};
+
+            // Gabungkan seluruh sumber: Check-in, Daily Task/Report, dan Aktivitas Kalender
+            var mergedMap = {};
+            function inPeriod(dStr) {
+                if (!dStr) return false;
+                if (_riwayatOpsMode === "day") return dStr === _riwayatOpsDate;
+                if (_riwayatOpsMode === "week") return dStr >= weekStart && dStr <= weekEnd;
+                return String(dStr).indexOf(_riwayatOpsMonth) === 0;
+            }
+            function ensureEntry(dateStr, uname, fallbackNama, fallbackRole) {
+                if (!isManager && uname !== user.username) return null;
+                if (!inPeriod(dateStr)) return null;
+                var k = getLogKey(dateStr, uname);
+                if (!mergedMap[k]) {
+                    var uObj = usersMap[uname] || {};
+                    mergedMap[k] = {
+                        id: "admchk_" + dateStr + "_" + uname,
+                        date: dateStr,
+                        username: uname,
+                        nama: fallbackNama || uObj.nama || uname,
+                        role: fallbackRole || uObj.role || "staff",
+                        checkIn: "",
+                        checkOut: "",
+                        lateMinutes: 0,
+                        earlyCheckoutStatus: "",
+                        earlyCheckoutReason: "",
+                        calCount: 0
+                    };
+                }
+                return mergedMap[k];
+            }
+
+            checkins.forEach(function(c) {
+                if (!c || !c.date || !c.username) return;
+                var row = ensureEntry(c.date, c.username, c.nama, c.role);
+                if (!row) return;
+                row.id = c.id || row.id;
+                row.checkIn = c.checkIn || "";
+                row.checkOut = c.checkOut || "";
+                row.lateMinutes = Number(c.lateMinutes) || 0;
+                row.earlyCheckoutStatus = c.earlyCheckoutStatus || "";
+                row.earlyCheckoutReason = c.earlyCheckoutReason || "";
             });
 
-            var rowsHtml = filteredCheckins.map(function(c, idx) {
+            Object.keys(logs).forEach(function(lk) {
+                var lg = logs[lk];
+                if (!lg) return;
+                var parts = lk.split("__");
+                var dStr = lg.date || parts[0];
+                var uStr = lg.username || parts[1];
+                if (!dStr || !uStr) return;
+
+                var hasAnyDone = false;
+                if (lg.tasks) Object.keys(lg.tasks).forEach(function(tk) { if (lg.tasks[tk] && (lg.tasks[tk].done || lg.tasks[tk].photo)) hasAnyDone = true; });
+                if (Array.isArray(lg.customTasks) && lg.customTasks.length > 0) hasAnyDone = true;
+                var hasRep = Boolean(lg.dailyReport && lg.dailyReport.trim());
+                if (!hasAnyDone && !hasRep) return;
+
+                ensureEntry(dStr, uStr, lg.nama, "");
+            });
+
+            Object.keys(calLogsAll).forEach(function(ck) {
+                var arr = Array.isArray(calLogsAll[ck]) ? calLogsAll[ck] : [];
+                if (arr.length === 0) return;
+                var parts = ck.split("__");
+                if (parts.length !== 2) return;
+                var row = ensureEntry(parts[0], parts[1], "", "");
+                if (row) row.calCount = arr.length;
+            });
+
+            var mergedRows = Object.keys(mergedMap).map(function(k) { return mergedMap[k]; }).sort(function(a, b) {
+                var cmp = String(b.date).localeCompare(String(a.date));
+                return cmp !== 0 ? cmp : String(a.nama).localeCompare(String(b.nama));
+            });
+
+            var rowsHtml = mergedRows.map(function(c, idx) {
                 var log = logs[getLogKey(c.date, c.username)];
+                var customArr = (log && Array.isArray(log.customTasks)) ? log.customTasks : [];
                 var taskDone = 0, photoCount = 0;
-                if (log && log.tasks) Object.keys(log.tasks).forEach(function(k) { if (log.tasks[k] && log.tasks[k].done) taskDone++; if (log.tasks[k] && log.tasks[k].photo) photoCount++; });
+                if (log && log.tasks) {
+                    Object.keys(log.tasks).forEach(function(k) {
+                        if (log.tasks[k] && log.tasks[k].done) taskDone++;
+                        if (log.tasks[k] && log.tasks[k].photo) photoCount++;
+                    });
+                }
+                customArr.forEach(function(ct) {
+                    if (ct && ct.done) taskDone++;
+                    if (ct && ct.photo) photoCount++;
+                });
+                var totalTaskItem = templates.length + customArr.length;
                 var hasReport = Boolean(log && log.dailyReport && log.dailyReport.trim());
-                var lateBadge = (Number(c.lateMinutes) > 0) 
-                    ? '<div style="margin-top:4px;"><span class="ts-badge ts-badge-red" style="font-size:10px;">⚠️ Terlambat ' + c.lateMinutes + ' mnt</span></div>' 
-                    : '<div style="margin-top:4px;"><span class="ts-badge ts-badge-green" style="font-size:10px;">✅ Tepat Waktu</span></div>';
+
+                var checkInHtml = c.checkIn
+                    ? '<span class="ts-badge ts-badge-green">' + esc(c.checkIn) + '</span>' +
+                      (Number(c.lateMinutes) > 0
+                          ? '<div style="margin-top:4px;"><span class="ts-badge ts-badge-red" style="font-size:10px;">⚠️ Telat ' + c.lateMinutes + ' mnt</span></div>'
+                          : '<div style="margin-top:4px;"><span class="ts-badge ts-badge-green" style="font-size:10px;">✅ Tepat Waktu</span></div>')
+                    : '<span class="ts-badge ts-badge-brown" style="font-size:10.5px;">Belum Check-in</span>';
+
+                var checkOutHtml = c.checkIn
+                    ? '<span class="ts-badge ' + (c.checkOut ? "ts-badge-brown" : "ts-badge-orange") + '">' + esc(c.checkOut || "Aktif") + '</span><div style="margin-top:4px;">' + renderEarlyBadge(c) + '</div>' + (c.earlyCheckoutReason ? '<div class="ts-text-muted" style="font-size:11px;">Alasan: ' + esc(c.earlyCheckoutReason) + '</div>' : '')
+                    : '<span class="ts-text-muted">-</span>';
 
                 return '<tr>' +
                     '<td>' + (idx + 1) + '</td>' +
                     '<td><strong>' + window.tsApp.formatTanggalIndo(c.date) + '</strong></td>' +
                     '<td><strong>' + esc(c.nama) + '</strong> <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + esc(c.role || "staff") + '</span></td>' +
-                    '<td><span class="ts-badge ts-badge-green">' + esc(c.checkIn || "-") + '</span>' + lateBadge + '</td>' +
-                    '<td><span class="ts-badge ' + (c.checkOut ? "ts-badge-brown" : "ts-badge-orange") + '">' + esc(c.checkOut || "Aktif") + '</span><div style="margin-top:4px;">' + renderEarlyBadge(c) + '</div>' + (c.earlyCheckoutReason ? '<div class="ts-text-muted" style="font-size:11px;">Alasan: ' + esc(c.earlyCheckoutReason) + '</div>' : '') + '</td>' +
-                    '<td><b>' + taskDone + '/' + templates.length + '</b> tugas • 📷 ' + photoCount + ' foto</td>' +
+                    '<td>' + checkInHtml + '</td>' +
+                    '<td>' + checkOutHtml + '</td>' +
+                    '<td><b>' + taskDone + '/' + totalTaskItem + '</b> tugas • 📷 ' + photoCount + ' foto' + (c.calCount > 0 ? ' • 📅 ' + c.calCount : '') + '</td>' +
                     '<td><span class="ts-badge ' + (hasReport ? "ts-badge-green" : "ts-badge-red") + '">' + (hasReport ? "✓ Sudah" : "Belum") + '</span></td>' +
                     '<td><div style="display:flex; gap:5px; flex-wrap:wrap;"><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsAdminOps.openDetailLogModal(\'' + esc(c.date) + '\', \'' + esc(c.username) + '\')">🔍 Bukti</button>' + (isManager && c.earlyCheckoutStatus === "pending" ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsAdminOps.reviewEarlyCheckout(\'' + esc(c.id) + '\', \'approved\')">✅ ACC</button><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsAdminOps.reviewEarlyCheckout(\'' + esc(c.id) + '\', \'rejected\')">❌</button>' : '') + '</div></td>' +
                 '</tr>';
             }).join("");
-            
+
             var periodPickerHtml = _riwayatOpsMode === "month"
                 ? '<input type="month" class="ts-input" value="' + esc(_riwayatOpsMonth) + '" onchange="window.tsAdminOps.setRiwayatFilter(null, null, this.value)">'
                 : '<input type="date" class="ts-input" value="' + esc(_riwayatOpsDate) + '" onchange="window.tsAdminOps.setRiwayatFilter(null, this.value, null)">';
@@ -1022,9 +1442,12 @@
                     '</div>' +
                 '</div>' +
                 '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Tanggal</th><th>Nama Staf</th><th>Check-in</th><th>Check-out &amp; Status</th><th>Checklist</th><th>Report</th><th>Aksi</th></tr></thead><tbody>' +
-                (rowsHtml || '<tr><td colspan="8" class="ts-text-center" style="padding:24px;">Belum ada riwayat kehadiran pada periode ini.</td></tr>') + '</tbody></table></div>';
+                (rowsHtml || '<tr><td colspan="8" class="ts-text-center" style="padding:24px;">Belum ada riwayat kerja pada periode ini.</td></tr>') + '</tbody></table></div>';
         }
 
         container.innerHTML = subTabsHtml + bodyHtml;
+        if (_subTab === "harian") {
+            window.tsAdminOps.maybeShowDailyTaskGuide();
+        }
     };
 })();

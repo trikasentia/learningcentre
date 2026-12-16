@@ -136,16 +136,17 @@
             tip: "Gunakan tombol '← Kembali ke Portal' di pojok kanan atas kapan saja Anda ingin kembali ke menu utama Trika Sentia."
         },
         "pre-post-test": {
-            icon: "🎯",
-            title: "Pre/Post Test",
-            tagline: "Ruang evaluasi untuk mengukur kemampuan awal siswa (Pre-Test) dan hasil peningkatannya (Post-Test).",
-            who: "Semua Karyawan",
+            icon: "📝",
+            title: "Bank Soal",
+            tagline: "Pusat kumpulan soal latihan serta evaluasi Pre-Test & Post-Test siswa dalam satu tempat.",
+            who: "Semua Karyawan (Tutor, Fulltimer, Admin, & Manager)",
             points: [
-                { bold: "Kelola Paket Soal Tes:", text: "Menyiapkan dan memilih paket soal Pre-Test (sebelum belajar) dan Post-Test (sesudah belajar) sesuai jenjang." },
-                { bold: "Ukur Kemajuan Secara Objektif:", text: "Membandingkan skor sebelum dan sesudah bimbingan sehingga peningkatan kemampuan siswa terlihat jelas dengan angka." },
-                { bold: "Riwayat Hasil Tes Siswa:", text: "Menyimpan seluruh catatan skor tes siswa sebagai bahan evaluasi tutor maupun laporan perkembangan kepada orang tua." }
+                { bold: "Ruang Bank Soal Latihan:", text: "Menyimpan, mengelola, dan menyusun koleksi soal latihan berdasarkan kelas, mapel, bab, topik, dan tingkat kesulitan (LOTS, MOTS, HOTS), lengkap dengan cetak LJK dan paket soal." },
+                { bold: "Ruang Pre-Test & Post-Test:", text: "Menjalankan tes kemampuan awal (Pre-Test) dan tes akhir (Post-Test) untuk mengukur peningkatan pemahaman siswa secara objektif." },
+                { bold: "Antrean Siap Post-Test Otomatis:", text: "Menampilkan daftar siswa yang sudah menyelesaikan Pre-Test sehingga tutor bisa langsung mengarahkan ke Post-Test dengan 1 klik." },
+                { bold: "Tersinkron dengan Ruang Belajar:", text: "Soal yang dibuat di sini dapat ditarik ke kuis Ruang Belajar, dan sebaliknya soal dari TP Ruang Belajar otomatis tersimpan di Bank Soal." }
             ],
-            tip: "Gunakan hasil Pre-Test untuk memetakan bagian materi mana yang masih lemah agar pendampingan di kelas lebih tepat sasaran."
+            tip: "Pindah antara ruang Bank Soal Latihan dan Pre-Test & Post-Test lewat dua tombol di bagian paling atas halaman."
         },
         "pengaturan": {
             icon: "⚙️",
@@ -172,6 +173,7 @@
         "trika stars": "trika-stars",
         "my files": "my-files",
         "ruang belajar": "bank-soal",
+        "bank soal": "pre-post-test",
         "pre/post test": "pre-post-test",
         "pengaturan": "pengaturan"
     };

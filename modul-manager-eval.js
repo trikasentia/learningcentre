@@ -409,18 +409,26 @@
             var users = window.tsDB.get("users") || {};
             var u = existingUserKey ? users[existingUserKey] : null;
             var esc = window.tsApp.escapeHtml;
+            var curGender = (u && u.gender) ? u.gender : "P";
 
             var html =
                 '<form onsubmit="window.tsManager.saveAkunStaf(event, \'' + esc(existingUserKey || '') + '\')">' +
                     '<div class="portal-form-grid">' +
-                        '<div class="ts-form-group"><label class="ts-label">Nama Lengkap *</label><input type="text" id="f-usr-nama" class="ts-input" value="' + esc(u ? u.nama : '') + '" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Nama Lengkap *</label><input type="text" id="f-usr-nama" class="ts-input" value="' + esc(u ? u.nama : '') + '" required placeholder="Misal: Alifa Rahmauli Siregar"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Nama Panggilan (Nickname) *</label><input type="text" id="f-usr-nick" class="ts-input" value="' + esc(u ? (u.nickname || '') : '') + '" required placeholder="Misal: Alifa (tanpa Miss/Tc.)"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Jenis Kelamin (Sapaan) *</label>' +
+                            '<select id="f-usr-gender" class="ts-select">' +
+                                '<option value="P"' + (curGender === "P" ? " selected" : "") + '>👩 Perempuan (Dipanggil: Miss)</option>' +
+                                '<option value="L"' + (curGender === "L" ? " selected" : "") + '>👨 Laki-laki (Dipanggil: Tc.)</option>' +
+                            '</select>' +
+                        '</div>' +
                         '<div class="ts-form-group"><label class="ts-label">Peran (Role) *</label><select id="f-usr-role" class="ts-select"><option value="fulltimer"' + (u && u.role === "fulltimer" ? " selected" : "") + '>Full Timer</option><option value="admin"' + (u && u.role === "admin" ? " selected" : "") + '>Admin</option><option value="tutor"' + (u && u.role === "tutor" ? " selected" : "") + '>Tutor</option><option value="manager"' + (u && u.role === "manager" ? " selected" : "") + '>Manager</option></select></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Username Login *</label><input type="text" id="f-usr-user" class="ts-input" value="' + esc(u ? u.username : '') + '" required placeholder="huruf kecil tanpa spasi">' + (u ? '<div class="ts-text-muted" style="font-size:10.5px; margin-top:2px;">💡 Bisa diubah; jadwal &amp; riwayat otomatis ikut pindah.</div>' : '') + '</div>' +
                         '<div class="ts-form-group"><label class="ts-label">Password Login *</label><input type="text" id="f-usr-pass" class="ts-input" value="' + esc(u ? u.password : 'trika123') + '" required></div>' +
                     '</div>' +
                     '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 ' + (u ? 'Simpan Perubahan' : 'Buat Akun') + '</button></div>' +
                 '</form>';
-            window.tsApp.openDynamicModal(u ? "✏️ Edit Akun Tim & Sandi" : "🔑 Tambah Akun Tim Trika", html, 560);
+            window.tsApp.openDynamicModal(u ? "✏️ Edit Akun Tim & Sandi" : "🔑 Tambah Akun Tim Trika", html, 580);
         },
 
         saveAkunStaf: function(e, existingUserKey) {
@@ -451,6 +459,8 @@
 
             var roleVal = document.getElementById("f-usr-role").value;
             var fullNama = document.getElementById("f-usr-nama").value.trim();
+            var nickVal = ((document.getElementById("f-usr-nick") || {}).value || "").trim().replace(/^(?:miss|ms\.?|mr\.?|tc\.?)\s+/i, "") || fullNama.split(/\s+/)[0];
+            var genderVal = ((document.getElementById("f-usr-gender") || {}).value || "P") === "L" ? "L" : "P";
             var isFixedShift = (roleVal === "admin" || roleVal === "fulltimer");
             var oldData = users[uKey] || {};
 
@@ -458,6 +468,8 @@
                 username: uKey,
                 password: document.getElementById("f-usr-pass").value.trim(),
                 nama: fullNama,
+                nickname: nickVal,
+                gender: genderVal,
                 role: roleVal,
                 canEmergency: roleVal === "admin" ? Boolean(oldData.canEmergency) : false,
                 workDays: oldData.workDays && oldData.workDays.length > 0 ? oldData.workDays : (isFixedShift ? ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"] : []),
@@ -475,6 +487,8 @@
                         id: "tut_" + Date.now(),
                         username: uKey,
                         nama: fullNama,
+                        nickname: nickVal,
+                        gender: genderVal,
                         role: roleVal,
                         spesialisasi: roleVal === "admin" ? "Administrasi & Pengajar" : (roleVal === "fulltimer" ? "Full Timer & Pengajar" : "Pengajar"),
                         phone: oldData.phone || "",
@@ -485,14 +499,33 @@
                 } else {
                     tutors[tIdx].username = uKey;
                     tutors[tIdx].nama = fullNama;
+                    tutors[tIdx].nickname = nickVal;
+                    tutors[tIdx].gender = genderVal;
                     tutors[tIdx].role = roleVal;
                 }
                 window.tsDB.set("tutors", tutors);
             }
 
+            // Perbarui sesi jika mengedit akun yang sedang dipakai login
+            try {
+                if (currentUserBefore && currentUserBefore.username === uKey) {
+                    ["sessionStorage", "localStorage"].forEach(function(stName) {
+                        var raw = window[stName].getItem("trika_sentia_session_user");
+                        if (!raw) return;
+                        var p = JSON.parse(raw);
+                        if (p && p.username === uKey) {
+                            p.nama = fullNama;
+                            p.nickname = nickVal;
+                            p.gender = genderVal;
+                            window[stName].setItem("trika_sentia_session_user", JSON.stringify(p));
+                        }
+                    });
+                }
+            } catch (errS) {}
+
             window.tsApp.closeModal("modal-ts-dynamic");
-            window.tsApp.toast("Data akun tim (" + uKey + ") berhasil disimpan!", "success");
-            if (isSelfRename) window.tsApp.renderPortalShell();
+            window.tsApp.toast("Data akun tim (" + window.tsDB.getStaffGreetingName(users[uKey]) + ") berhasil disimpan!", "success");
+            if (isSelfRename || (currentUserBefore && currentUserBefore.username === uKey)) window.tsApp.renderPortalShell();
             else rerenderSet();
         },
 
@@ -1474,9 +1507,10 @@
         } else if (_setSubTab === "akun" && isManager) {
             var uRows = Object.keys(users).map(function(k, idx) {
                 var u = users[k], isAct = u.active !== false;
+                var greetLbl = window.tsDB.getStaffGreetingName(u);
                 return '<tr>' +
                     '<td>' + (idx + 1) + '</td>' +
-                    '<td><strong>' + esc(u.nama) + '</strong><div class="ts-text-muted" style="font-size:11px;"><code>' + esc(u.username) + '</code></div></td>' +
+                    '<td><strong>' + esc(u.nama) + '</strong> <span class="ts-badge ts-badge-orange" style="font-size:10px;">' + esc(greetLbl) + '</span><div class="ts-text-muted" style="font-size:11px;"><code>' + esc(u.username) + '</code> • ' + (u.gender === "L" ? "Laki-laki" : "Perempuan") + '</div></td>' +
                     '<td><span class="ts-badge ts-badge-brown">' + esc(u.role.toUpperCase()) + '</span></td>' +
                     '<td><span class="ts-badge ' + (isAct ? "ts-badge-green" : "ts-badge-red") + '">' + (isAct ? "Aktif" : "Nonaktif") + '</span></td>' +
                     '<td><div style="display:flex; gap:5px; flex-wrap:wrap;">' +

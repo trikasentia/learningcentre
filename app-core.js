@@ -25,7 +25,7 @@
             { id: "trika-stars",   label: "Trika Stars",    icon: "⭐", bottom: false },
             { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
             { id: "bank-soal",     label: "Ruang Belajar",  icon: "📖", bottom: false },
-            { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false },
+            { id: "pre-post-test", label: "Bank Soal",      icon: "📝", bottom: false },
             { id: "pengaturan",    label: "Pengaturan",     icon: "⚙️", bottom: false }
         ],
         admin: [
@@ -38,7 +38,7 @@
             { id: "trika-stars",   label: "Trika Stars",    icon: "⭐", bottom: false },
             { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
             { id: "bank-soal",     label: "Ruang Belajar",  icon: "📖", bottom: false },
-            { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false },
+            { id: "pre-post-test", label: "Bank Soal",      icon: "📝", bottom: false },
             { id: "pengaturan",    label: "Pengaturan",     icon: "⚙️", bottom: false }
         ],
         fulltimer: [
@@ -51,7 +51,7 @@
             { id: "trika-stars",   label: "Trika Stars",    icon: "⭐", bottom: false },
             { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
             { id: "bank-soal",     label: "Ruang Belajar",  icon: "📖", bottom: false },
-            { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false },
+            { id: "pre-post-test", label: "Bank Soal",      icon: "📝", bottom: false },
             { id: "pengaturan",    label: "Pengaturan",     icon: "⚙️", bottom: false }
         ],
         tutor: [
@@ -62,7 +62,7 @@
             { id: "trika-stars",   label: "Trika Stars",    icon: "⭐", bottom: false },
             { id: "my-files",      label: "My Files",       icon: "🗂️", bottom: false },
             { id: "bank-soal",     label: "Ruang Belajar",  icon: "📖", bottom: false },
-            { id: "pre-post-test", label: "Pre/Post Test",  icon: "🎯", bottom: false }
+            { id: "pre-post-test", label: "Bank Soal",      icon: "📝", bottom: false }
         ]
     };
 
@@ -979,7 +979,7 @@
                 return;
             }
             this.closeModal("modal-login-staf");
-            this.toast("Selamat datang, " + res.user.nama + "!", "success");
+            this.toast("Selamat datang, " + window.tsDB.getStaffGreetingName(res.user) + "!", "success");
             this.switchView("portal");
             if (typeof window.tsApp.checkResetVerificationHash === "function") {
                 window.tsApp.checkResetVerificationHash();
@@ -1187,7 +1187,7 @@
             var isManager = user.role === "manager";
             var isTutor = user.role === "tutor";
             var canManageAcademic = (user.role === "manager" || user.role === "admin" || user.role === "fulltimer");
-            var hasDailyTaskTab = (user.role === "admin" || user.role === "fulltimer");
+            var hasDailyTaskTab = (user.role === "admin" || user.role === "fulltimer" || user.role === "tutor");
 
             if (!hasDailyTaskTab && _dashSubTab === "tugas") _dashSubTab = "beranda";
 
@@ -1252,15 +1252,15 @@
                                 (myRec && Number(myRec.lateMinutes) > 0 ? '<span class="ts-badge ts-badge-red">⚠️ Terlambat ' + myRec.lateMinutes + ' mnt</span>' : '') +
                                 earlyBadge +
                             '</div>' +
-                            '<h3 style="margin:0 0 3px; font-size:19px;">Halo, ' + esc(user.nama) + '!</h3>' +
+                            '<h3 style="margin:0 0 3px; font-size:19px;">Halo, ' + esc(window.tsDB.getStaffGreetingName(user)) + '!</h3>' +
                             '<div style="font-size:12.5px; color:var(--ts-brown);">' + ruleInfo + '</div>' +
                             '<div style="font-size:12.5px; color:var(--ts-muted); margin-top:4px;">Check-in: <b>' + (hasIn ? esc(myRec.checkIn) + ' WIB' : 'Belum') + '</b> • Check-out: <b>' + (myRec && myRec.checkOut ? esc(myRec.checkOut) + ' WIB' : 'Belum') + '</b></div>' +
-                            '<div style="font-size:11px; color:var(--ts-muted); margin-top:4px;">ℹ️ Check-in tetap bisa dilakukan meski lewat jam masuk &amp; dari ruang kelas selama GPS aktif.</div>' +
+                            '<div class="ts-dash-gps-hint" style="font-size:11px; color:var(--ts-muted); margin-top:4px;">ℹ️ Check-in tetap bisa dilakukan meski lewat jam masuk &amp; dari ruang kelas selama GPS aktif.</div>' +
                         '</div>' +
-                        '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                        '<div class="ts-dash-checkin-btns" style="display:flex; gap:8px; flex-wrap:wrap;">' +
                             '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" ' + (hasIn ? "disabled" : "") + ' onclick="' + checkInAction + '">🟢 Check-in</button>' +
                             '<button type="button" class="ts-btn ts-btn-danger ts-btn-sm" ' + (!hasIn || hasOut ? "disabled" : "") + ' onclick="' + checkOutAction + '">🔴 Check-out</button>' +
-                            '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsApp.openDailyMoodPicker(\'' + today + '\', false)" title="Isi atau ubah mood hari ini">' + (myMoodToday ? (myMoodToday.emoji + ' Mood: ' + esc(myMoodToday.label)) : '🌈 Isi Mood') + '</button>' +
+                            '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsApp.openDailyMoodPicker(\'' + today + '\', false)" title="Isi atau ubah mood hari ini">' + (myMoodToday ? (myMoodToday.emoji + ' ' + esc(myMoodToday.label)) : '🌈 Isi Mood') + '</button>' +
                         '</div>' +
                     '</div>' +
                     '<div id="ts-gps-prompt-bar" style="display:none; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px; padding:8px 12px; background:#FFFBEB; border:1px dashed #F59E0B; border-radius:10px;"></div>' +
@@ -1268,7 +1268,7 @@
 
             // 1.5 PINTASAN AKSI CEPAT (TAMBAH SISWA, TUKAR JADWAL, PRESENSI)
             var quickActionsHtml =
-                '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">' +
+                '<div class="ts-dash-quick-bar" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">' +
                     (canManageAcademic ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.openFormSiswa()">➕ Tambah Siswa</button>' : '') +
                     '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.openSwapScheduleModal()">🔄 Tukar Jadwal</button>' +
                     '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsAbsensiJurnal && window.tsAbsensiJurnal.openPresensiHub()">📝 Presensi Mengajar</button>' +
@@ -1587,7 +1587,7 @@
                     "my-files": window.renderTabMyFiles,
                     "trika-stars": window.renderTabTrikaStars,
                     "bank-soal": window.renderTabRuangBelajar || window.renderTabBankSoal,
-                    "pre-post-test": window.renderTabPrePostTest
+                    "pre-post-test": window.renderTabBankSoalHub || window.renderTabPrePostTest
                 };
                 var renderFn = dispatchMap[tabId];
                 if (typeof renderFn === "function") renderFn(container);

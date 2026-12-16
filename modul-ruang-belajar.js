@@ -11,7 +11,7 @@
     var _viewMode = "page";        // "page" | "daftar-isi" | "daftar-tp" | "bank-soal" | "pre-post"
     var _activeSlug = "";
     var _isPreviewMode = false;
-    var _showTpCard = false;       // Default rapi tertutup; klik tombol "Kartu TP" untuk membuka
+    var _showTpCard = true;        // Default terbuka otomatis di setiap halaman Bab & Sub-Bab
     var _drawerOpen = false;
     var _drawerSearch = "";
     var _expandedDrawerSlugs = {};
@@ -517,6 +517,9 @@
             ".rb-tp-code:hover { background:#0284C7; color:#ffffff; border-color:#0284C7; }" +
             ".rb-tp-inp { flex:1; min-width:0; padding:6px 10px; border:1.5px solid #CBD5E1; border-radius:7px; font-family:var(--ts-font-body); font-size:12.5px; font-weight:600; color:#0F172A; outline:none; }" +
             ".rb-tp-inp:focus { border-color:#0284C7; }" +
+            ".rb-tp-prompt-btn { border:1px solid #BAE6FD; background:#F0F9FF; color:#0369A1; border-radius:6px; padding:4px 9px; font-family:var(--ts-font-body); font-size:11px; font-weight:800; cursor:pointer; flex-shrink:0; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; transition:0.15s; }" +
+            ".rb-tp-prompt-btn:hover { background:#0284C7; border-color:#0284C7; color:#FFFFFF; }" +
+            ".rb-tp-prompt-btn.copied { background:#10B981; border-color:#10B981; color:#FFFFFF; }" +
             ".rb-tp-soal-btn { border:1px solid #C4B5FD; background:#F5F3FF; color:#6D28D9; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:800; cursor:pointer; flex-shrink:0; white-space:nowrap; }" +
             ".rb-tp-soal-btn:hover { background:#7C3AED; color:#ffffff; }" +
             ".rb-tp-soal-btn.has-soal { background:#DCFCE7; border-color:#86EFAC; color:#15803D; }" +
@@ -822,6 +825,7 @@
                 '<input type="text" class="rb-tp-inp" data-tp-slug="' + esc(slug) + '" data-tp-idx="' + i + '" value="' + esc(txt) + '" placeholder="Tulis poin TP (tekan Enter untuk tambah poin)..." ' +
                     'oninput="window.tsRuangBelajar.onEditTpBullet(\'' + escJs(slug) + '\',' + i + ',this.value)" ' +
                     'onkeydown="window.tsRuangBelajar.onKeyTpBullet(event,\'' + escJs(slug) + '\',' + i + ')">' +
+                '<button type="button" class="rb-tp-prompt-btn" title="Salin Prompt Materi AI untuk TP ini (dengan konteks 1 Bab penuh)" onclick="window.tsRuangBelajar.copyTpAiPrompt(\'' + escJs(slug) + '\',' + i + ',\'' + escJs(cd) + '\',this)">📋 Salin Prompt</button>' +
                 '<button type="button" class="rb-tp-soal-btn' + (stok.total > 0 ? ' has-soal' : '') + '" title="Input / Edit Soal Bank Soal untuk TP ini" onclick="window.tsRuangBelajar.openInputSoalForTp(\'' + escJs(slug) + '\',' + i + ',\'' + escJs(cd) + '\')">📝' + (stok.total > 0 ? ' ' + stok.total : '') + '</button>' +
                 '<button type="button" class="rb-tp-del-btn" title="Hapus poin TP" onclick="window.tsRuangBelajar.deleteTpBullet(\'' + escJs(slug) + '\',' + i + ')">✕</button>' +
             '</div>';
@@ -1624,6 +1628,124 @@
         copyTpCode: function(kode) {
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(kode).then(function() { window.tsApp.toast("📋 Kode TP \"" + kode + "\" disalin!", "success"); }).catch(function() {});
+            }
+        },
+
+        copyTpAiPrompt: function(slug, idx, kode, btnEl) {
+            var draft = getPageBulletsDraft(slug);
+            var targetText = cleanBullet(draft[idx] || "");
+            if (!targetText) {
+                window.tsApp.toast("⚠️ Isi dulu teks Tujuan Pembelajaran (TP) pada baris ini.", "error");
+                return;
+            }
+
+            var ctx = getActivePageContext();
+            if (!ctx || !ctx.babTpMap) return;
+
+            var mapel = (ctx.mapel && ctx.mapel !== "Umum") ? ctx.mapel : (ctx.page.title || "Umum");
+            var tingkat = (ctx.kelas && ctx.kelas !== "Umum") ? ctx.kelas : (ctx.rootPage ? ctx.rootPage.title : "Umum");
+            var babTitle = ctx.babTitle || ctx.page.title;
+            var babMap = ctx.babTpMap;
+            var targetSubTitle = babTitle;
+            var blokPetaTP = [];
+
+            if (babMap.subNodes && babMap.subNodes.length > 0) {
+                babMap.subNodes.forEach(function(sn) {
+                    if (sn.slug === slug) targetSubTitle = sn.title;
+                    var prefix = (Number(sn.level) || 2) >= 4 ? "  • " : "- ";
+                    blokPetaTP.push(prefix + "Sub Bab: " + sn.title);
+                    var items = babMap.allItems.filter(function(it) { return it.slug === sn.slug; });
+                    if (items.length === 0) {
+                        blokPetaTP.push("    (Belum ada TP)");
+                    } else {
+                        items.forEach(function(it) {
+                            var isTarget = (it.slug === slug && it.kode === kode);
+                            blokPetaTP.push("    [" + it.kode + "] " + it.teks + (isTarget ? "  <-- [FOKUS MATERI SAAT INI]" : ""));
+                        });
+                    }
+                });
+            } else {
+                var all = babMap.allItems || [];
+                if (all.length === 0) {
+                    blokPetaTP.push("    [" + kode + "] " + targetText + "  <-- [FOKUS MATERI SAAT INI]");
+                } else {
+                    all.forEach(function(it) {
+                        var isTarget = (it.kode === kode);
+                        blokPetaTP.push("    [" + it.kode + "] " + it.teks + (isTarget ? "  <-- [FOKUS MATERI SAAT INI]" : ""));
+                    });
+                }
+            }
+
+            var daftarTPBab = blokPetaTP.join("\n");
+            var promptFinal = [
+                "Kamu adalah guru dan penulis bahan ajar " + mapel + " (" + tingkat + ") yang ahli menyusun materi konseptual, menarik, akurat secara ilmiah, dan mudah dipahami siswa.",
+                "",
+                "Buatkan materi pembelajaran lengkap yang berfokus HANYA pada satu Tujuan Pembelajaran (TP) target di bawah ini.",
+                "",
+                "=== IDENTITAS & FOKUS MATERI ===",
+                "- Mata Pelajaran : " + mapel,
+                "- Jenjang / Kelas: " + tingkat,
+                "- Bab            : " + babTitle,
+                "- Sub Bab        : " + targetSubTitle,
+                "- TP FOKUS       : [" + kode + "] " + targetText,
+                "",
+                "=== KONTEKS KESELURUHAN TP DALAM BAB INI ===",
+                "(Gunakan daftar berikut semata-mata sebagai peta cakupan keseluruhan bab agar kamu tahu konsep apa yang menjadi prasyarat dari TP sebelumnya dan konsep apa yang menjadi jatah TP berikutnya—JANGAN melebar atau membocorkan pembahasan mendalam yang menjadi fokus TP lain):",
+                daftarTPBab,
+                "",
+                "=== STRUKTUR MATERI YANG WAJIB DIIKUTI (BERURUTAN) ===",
+                "",
+                "1. PERTANYAAN PEMANTIK",
+                "   - Buat 1–2 pertanyaan pemantik singkat, sederhana, dan dekat dengan pengalaman sehari-hari atau fenomena nyata, tetapi harus dijawab dengan berpikir kritis dan konsep ilmiah dari TP fokus ini.",
+                "   - Contoh gaya yang diinginkan (sekadar acuan gaya, buat yang relevan dengan TP fokus ini):",
+                "     • \"Saat sedang makan sambil tertawa atau mengobrol seru, mengapa kita bisa tersedak hingga makanan terkadang keluar lewat hidung?\"",
+                "     • \"Mengapa kaki kita sering terasa kesemutan atau kebas setelah duduk bersila terlalu lama?\"",
+                "   - PENTING: JANGAN jawab pertanyaan pemantik di bagian ini. Biarkan menggantung untuk memancing rasa ingin tahu siswa.",
+                "",
+                "2. KATA-KATA KUNCI",
+                "   - Perkenalkan 4–8 istilah/kata kunci terpenting yang akan dipakai dalam TP fokus ini beserta penjelasan singkat dan mudah dicerna sebagai bekal awal siswa.",
+                "",
+                "3. PENJELASAN MATERI INTI",
+                "   - Jelaskan materi inti TP [" + kode + "] secara runtut, mendalam namun tetap ramah dibaca siswa, akurat secara ilmiah, menggunakan analogi atau contoh nyata bila membantu, dan tetap fokus pada batas cakupan TP ini saja.",
+                "   - Gunakan subjudul, poin, atau tabel perbandingan jika memang memperjelas konsep.",
+                "",
+                "4. PERTANYAAN PENDEK & PEMBAHASAN (MENGAPA & BAGAIMANA)",
+                "   - Berikan 3–4 pertanyaan pendek bertipe \"Mengapa...\" dan \"Bagaimana...\" yang menguji pemahaman sebab-akibat dan mekanisme (bukan sekadar hafalan definisi).",
+                "   - Sertakan langsung **Pembahasan** yang ringkas, tajam, dan berbasis konsep ilmiah di bawah setiap pertanyaan.",
+                "",
+                "5. PEMBAHASAN PERTANYAAN PEMANTIK",
+                "   - Tutup materi dengan menjawab tuntas Pertanyaan Pemantik yang diajukan di Bagian 1 secara runtut, mengaitkannya langsung dengan kata-kata kunci dan konsep inti yang baru saja dipelajari.",
+                "",
+                "=== ATURAN PENULISAN ===",
+                "- Langsung mulai dari Judul Materi dan Bagian 1 tanpa kalimat pembuka/penutup basa-basi.",
+                "- Gunakan bahasa Indonesia yang baku namun luwes, komunikatif, dan siap langsung dipakai sebagai bacaan belajar siswa."
+            ].join("\n");
+
+            var onCopied = function() {
+                if (btnEl) {
+                    btnEl.classList.add("copied");
+                    btnEl.textContent = "✓ Tersalin";
+                    setTimeout(function() {
+                        btnEl.classList.remove("copied");
+                        btnEl.textContent = "📋 Salin Prompt";
+                    }, 1600);
+                }
+                var totalTP = (babMap.allItems || []).length || 1;
+                window.tsApp.toast("✅ Prompt materi TP " + kode + " disalin (konteks " + totalTP + " TP dalam " + babTitle + ")", "success");
+            };
+
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                navigator.clipboard.writeText(promptFinal).then(onCopied).catch(function() {
+                    window.tsApp.toast("⚠️ Gagal menyalin otomatis. Cek izin clipboard browser.", "error");
+                });
+            } else {
+                var ta = document.createElement("textarea");
+                ta.value = promptFinal;
+                ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
+                document.body.appendChild(ta);
+                ta.select();
+                try { document.execCommand("copy"); onCopied(); } catch (e) {}
+                ta.remove();
             }
         },
 

@@ -4,12 +4,14 @@
 
 (function() {
     var KELAS_LIST = [
+        "Calistung",
         "SD Kelas 1", "SD Kelas 2", "SD Kelas 3", "SD Kelas 4", "SD Kelas 5", "SD Kelas 6",
-        "SMP Kelas 7", "SMP Kelas 8", "SMP Kelas 9"
+        "SMP Kelas 7", "SMP Kelas 8", "SMP Kelas 9",
+        "SMA Kelas 10", "SMA Kelas 11", "SMA Kelas 12"
     ];
 
     var MAPEL_LIST = [
-        "IPAS (SD)", "MTK", "B. Indonesia", "Seni Budaya", "PJOK",
+        "IPAS (SD)", "MTK", "Math", "Science", "B. Indonesia", "Seni Budaya", "PJOK",
         "B. Inggris", "PKN", "IPA (SMP)", "IPS (SMP)"
     ];
 
@@ -179,44 +181,72 @@
         },
 
         copyAiPrompt: function(kelasId, mapelId, babId, levelId) {
-            var kls = (document.getElementById(kelasId) || {}).value || "SD/SMP";
+            var kls = (document.getElementById(kelasId) || {}).value || "Calistung / SD / SMP / SMA";
             var mpl = (document.getElementById(mapelId) || {}).value || "Mata Pelajaran";
-            var bab = (document.getElementById(babId) || {}).value || "Materi Pokok";
+            var babRaw = ((document.getElementById(babId) || {}).value || "").trim();
+            var bab = /^materi pokok$/i.test(babRaw) ? "" : babRaw;
             var lvl = (levelId && document.getElementById(levelId)) ? document.getElementById(levelId).value : "LOTS, MOTS, dan HOTS";
 
-            var promptText =
-                "Buatkan soal latihan untuk siswa " + kls + " mata pelajaran " + mpl + " materi \"" + bab + "\" dengan tingkat kesulitan " + lvl + ".\n" +
-                "Wajib gunakan format persis seperti di bawah ini (soal tidak perlu diberi nomor dan setiap soal dipisahkan dengan garis ---):\n\n" +
-                "Format Pilihan Ganda\n" +
-                "Soal: Apa organel yang berfungsi mensintesis protein?\n" +
-                "A. Mitokondria\nB. Ribosom\nC. Nukleus\nD. Lisosom\nE. Badan Golgi\n" +
-                "Kunci: B\n" +
-                "Pembahasan: Ribosom adalah tempat perakitan asam amino menjadi protein.\n" +
-                "---\n" +
-                "Format Isian\n" +
-                "Soal: Alat untuk mengukur kuat arus listrik disebut...\n" +
-                "Tipe: IS\n" +
-                "Kunci: Amperemeter | Ampere meter\n" +
-                "Pembahasan: Amperemeter dipasang secara seri.\n" +
-                "---\n" +
-                "Format Essay\n" +
-                "Soal: Jelaskan proses terjadinya fotosintesis pada tumbuhan hijau!\n" +
-                "Tipe: Essay\n" +
-                "Kunci: Klorofil menyerap cahaya matahari untuk mengubah air dan CO2 menjadi glukosa dan oksigen.\n" +
-                "Pembahasan: Terjadi di kloroplas melalui reaksi terang dan gelap.\n" +
-                "---\n" +
-                "Format PG Kompleks\n" +
-                "Soal: Dibawah ini yang termasuk organel sel adalah....\n" +
-                "A. ribosom (benar)\nB. hati (salah)\nC. nukleus (benar)\nD. lisosom (benar)\nE. lambung (salah)\n" +
-                "Pembahasan: Organel sel berada di dalam sitoplasma sel.\n\n" +
-                "ATURAN WAJIB:\n" +
-                "Soal pilihan ganda 5 opsi, kunci jawaban tersebar acak, merata, dan tidak berpola. jangan kunci jawabannya paling panjang atau paling pendek\n" +
-                "berikan banyak kunci jawaban alternatif untuk isian singkat\n" +
-                "PGK jangan selalu 3 jawaban benar atau 2 Jawaban benar";
+            var promptText = [
+                "Kamu adalah pembuat soal profesional di Trika Sentia Learning Centre.",
+                "Buatkan soal latihan untuk siswa jenjang/kelas " + kls + ", mata pelajaran " + mpl + ", dengan tingkat kesulitan " + lvl + ".",
+                "",
+                "PENYESUAIAN JENJANG (WAJIB DIPERHATIKAN):",
+                "Sesuaikan gaya bahasa, tingkat kedalaman konsep, konteks cerita, dan jumlah opsi Pilihan Ganda sesuai jenjang siswa di atas:",
+                "- Calistung (PAUD / SD Awal): kalimat sangat pendek, kosakata dasar sehari-hari, konkret, dan Pilihan Ganda 3 opsi (A–C).",
+                "- SD (Kelas 1–6): bahasa ramah anak, jelas, dekat dengan keseharian, dan Pilihan Ganda 4 opsi (A–D).",
+                "- SMP (Kelas 7–9): bahasa komunikatif dan logis, mulai melibatkan penalaran/aplikasi, dan Pilihan Ganda 4 opsi (A–D).",
+                "- SMA (Kelas 10–12): bahasa akademis yang presisi, analisis konsep mendalam, dan Pilihan Ganda 5 opsi (A–E).",
+                "",
+                "FORMAT OUTPUT WAJIB:",
+                "Ikuti format persis di bawah ini (JANGAN beri nomor di depan kata \"Soal:\", pisahkan setiap soal dengan baris ---). Contoh berikut HANYA acuan struktur format, BUKAN materi soal:",
+                "",
+                "Format Pilihan Ganda",
+                "Soal: Apa organel yang berfungsi mensintesis protein?",
+                "A. Mitokondria",
+                "B. Ribosom",
+                "C. Nukleus",
+                "D. Lisosom",
+                "E. Badan Golgi",
+                "Kunci: B",
+                "Pembahasan: Ribosom adalah tempat perakitan asam amino menjadi protein.",
+                "---",
+                "Format Isian Singkat",
+                "Soal: Alat untuk mengukur kuat arus listrik disebut...",
+                "Tipe: IS",
+                "Kunci: Amperemeter | Ampere meter | ampermeter",
+                "Pembahasan: Amperemeter dipasang secara seri untuk mengukur kuat arus listrik.",
+                "---",
+                "Format Essay",
+                "Soal: Jelaskan proses terjadinya fotosintesis pada tumbuhan hijau!",
+                "Tipe: Essay",
+                "Kunci: Klorofil menyerap cahaya matahari untuk mengubah air dan CO2 menjadi glukosa dan oksigen.",
+                "Pembahasan: Terjadi di kloroplas melalui reaksi terang dan gelap.",
+                "---",
+                "Format PG Kompleks (PGK)",
+                "Soal: Di bawah ini yang termasuk organel sel adalah...",
+                "A. Ribosom (benar)",
+                "B. Hati (salah)",
+                "C. Nukleus (benar)",
+                "D. Lisosom (benar)",
+                "E. Lambung (salah)",
+                "Pembahasan: Organel sel berada di dalam sitoplasma sel.",
+                "",
+                "ATURAN WAJIB KUALITAS SOAL:",
+                "1. Jumlah opsi Pilihan Ganda mengikuti aturan jenjang di atas (3 opsi untuk Calistung, 4 opsi untuk SD/SMP, 5 opsi untuk SMA).",
+                "2. Kunci jawaban Pilihan Ganda harus tersebar acak, merata, dan tidak berpola.",
+                "3. Panjang teks setiap opsi harus seimbang — jangan membuat kunci jawaban selalu paling panjang atau paling pendek.",
+                "4. Untuk Isian Singkat (IS), berikan banyak kunci jawaban alternatif yang wajar (dipisahkan tanda |, mencakup variasi ejaan, spasi, atau sinonim).",
+                "5. Untuk PG Kompleks (PGK), jumlah pernyataan benar harus bervariasi (jangan selalu 2 benar atau selalu 3 benar).",
+                "6. Langsung tampilkan daftar soal siap salin tanpa kata pembuka atau penutup.",
+                "",
+                "Buatkan soal-soal tersebut sesuai jenjang, tingkat kesulitan, dan seluruh aturan di atas berdasarkan materi yang saya masukkan di bawah ini:",
+                bab ? ("Materi / Bab: " + bab + "\n") : ""
+            ].join("\n");
 
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(promptText).then(function() {
-                    window.tsApp.toast("📋 Prompt AI berhasil disalin! Silakan paste ke ChatGPT/Gemini.", "success");
+                    window.tsApp.toast("📋 Prompt AI disalin! Paste ke AI lalu tambahkan materi di baris paling bawah.", "success");
                 });
             } else {
                 window.tsApp.dialog("prompt", "📋 Salin Prompt AI", "Copy teks prompt berikut:", promptText, function() {});
@@ -945,5 +975,407 @@
                     '<button type="submit" class="ts-btn ts-btn-primary ts-w-full" style="padding:12px; font-size:14px;">🚀 Mulai Kerjakan Sekarang ➔</button>' +
                 '</form>' +
             '</div>';
+    };
+})();
+
+/* =========================================================================
+   TRIKA SENTIA — HUB BANK SOAL (2 RUANG: BANK SOAL LATIHAN & PRE/POST TEST)
+   + PANEL ANTREAN POST-TEST ANTI-NYANGKUT
+   ========================================================================= */
+(function() {
+    var _hubTab = "latihan"; // "latihan" | "prepost"
+
+    function esc(s) {
+        return window.tsApp ? window.tsApp.escapeHtml(s) : String(s || "");
+    }
+
+    function escJs(s) {
+        return window.tsApp ? window.tsApp.escapeJsStr(s) : String(s || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
+    function norm(s) {
+        return String(s || "").trim().toLowerCase();
+    }
+
+    function extractPrePostPendingList() {
+        var results = (window.tsDB && window.tsDB.get("prePostResults")) || [];
+        if (!Array.isArray(results)) results = Object.values(results || {});
+
+        var bankPP = (window.tsDB && window.tsDB.get("bankPrePost")) || {};
+        var students = (window.tsDB && window.tsDB.get("students")) || [];
+        var byPair = {};
+
+        results.forEach(function(r, idx) {
+            if (!r || typeof r !== "object") return;
+
+            var sId = String(r.studentId || r.siswaId || r.idSiswa || "").trim();
+            var sName = String(r.studentName || r.namaSiswa || r.siswaNama || r.nama || "").trim();
+            if (!sName && sId && Array.isArray(students)) {
+                var foundS = students.find(function(st) { return st && String(st.id) === sId; });
+                if (foundS) sName = foundS.nama || foundS.name || "";
+            }
+            if (!sName) sName = sId || "Siswa";
+
+            var pId = String(r.paketId || r.packageId || r.paketKey || r.quizId || r.bankId || "").trim();
+            var pTitle = String(r.paketJudul || r.paketName || r.packageName || r.judulPaket || r.judul || "").trim();
+            if (!pTitle && pId && bankPP[pId]) {
+                pTitle = bankPP[pId].judul || bankPP[pId].title || bankPP[pId].topik || bankPP[pId].bab || pId;
+            }
+            if (!pTitle) {
+                pTitle = [r.kelas, r.mapel, r.bab || r.topik].filter(Boolean).join(" • ") || pId || "Paket Evaluasi";
+            }
+
+            var rawType = norm(r.jenisTes || r.jenis || r.type || r.tipe || r.evaluasi || r.mode || r.testType || "");
+            var isPost = rawType.indexOf("post") !== -1;
+            var isPre = !isPost && (rawType.indexOf("pre") !== -1 || rawType === "awal");
+            if (!isPre && !isPost) return;
+
+            var score = r.skor !== undefined ? r.skor : (r.score !== undefined ? r.score : (r.nilai !== undefined ? r.nilai : "-"));
+            var tgl = String(r.tanggal || r.date || "").trim() || "-";
+            var idTs = Number(String(r.id || "").replace(/^ppr_/, "")) || 0;
+            var ts = Number(r.timestamp || r.createdAt || idTs || 0) || (results.length - idx);
+
+            var pairKey = norm(sId || sName) + "__" + norm(pId || pTitle);
+            if (!byPair[pairKey]) {
+                byPair[pairKey] = {
+                    pairKey: pairKey,
+                    studentId: sId,
+                    studentName: sName,
+                    paketId: pId,
+                    paketTitle: pTitle,
+                    lastPre: null,
+                    lastPost: null
+                };
+            }
+            if (isPre) {
+                if (!byPair[pairKey].lastPre || ts >= byPair[pairKey].lastPre.ts) {
+                    byPair[pairKey].lastPre = { score: score, tanggal: tgl, ts: ts };
+                }
+            } else if (isPost) {
+                if (!byPair[pairKey].lastPost || ts >= byPair[pairKey].lastPost.ts) {
+                    byPair[pairKey].lastPost = { score: score, tanggal: tgl, ts: ts };
+                }
+            }
+        });
+
+        var waitingPost = [];
+        var completedBoth = [];
+        Object.keys(byPair).forEach(function(k) {
+            var item = byPair[k];
+            if (!item.lastPre) return;
+            if (!item.lastPost || item.lastPre.ts > item.lastPost.ts) waitingPost.push(item);
+            else completedBoth.push(item);
+        });
+        waitingPost.sort(function(a, b) { return (b.lastPre.ts || 0) - (a.lastPre.ts || 0); });
+        return { waitingPost: waitingPost, completedBoth: completedBoth };
+    }
+
+    // Cari secara spesifik kartu form Pre-Test & Post-Test (TIDAK PERNAH menyentuh toolbar Ruang Belajar)
+    function findPrePostFormCard(hostEl) {
+        if (!hostEl) return null;
+        if (hostEl.querySelector("#rb-room-root") && hostEl.id !== "rb-prepost-host") return null;
+
+        var cards = hostEl.querySelectorAll(".ts-card");
+        for (var i = 0; i < cards.length; i++) {
+            var card = cards[i];
+            if (card.id === "ts-pp-waiting-post-panel") continue;
+            if (card.closest(".rb-toolbar-wrap") || card.closest("#rb-blocks-host")) continue;
+            var sels = card.querySelectorAll("select");
+            var txt = norm(card.textContent || "");
+            if (sels.length >= 3 && (txt.indexOf("mulai sesi pre-test") !== -1 || txt.indexOf("pilih jenis evaluasi") !== -1)) {
+                return card;
+            }
+        }
+        return null;
+    }
+
+    function selectBestOption(selEl, idVal, labelVal, keyword) {
+        if (!selEl || !selEl.options) return false;
+        var opts = Array.from(selEl.options);
+        var idLow = norm(idVal), lblLow = norm(labelVal), kwLow = norm(keyword);
+        var matched = null;
+
+        if (idLow) matched = opts.find(function(o) { return norm(o.value) === idLow; });
+        if (!matched && lblLow) {
+            matched = opts.find(function(o) {
+                var t = norm(o.textContent);
+                return t === lblLow || t.indexOf(lblLow) !== -1 || (t.length > 3 && lblLow.indexOf(t) !== -1);
+            });
+        }
+        if (!matched && kwLow) {
+            matched = opts.find(function(o) {
+                return norm(o.value).indexOf(kwLow) !== -1 || norm(o.textContent).indexOf(kwLow) !== -1;
+            });
+        }
+        if (matched) {
+            selEl.value = matched.value;
+            selEl.dispatchEvent(new Event("change", { bubbles: true }));
+            return true;
+        }
+        return false;
+    }
+
+    function injectPrePostFollowupPanel(hostEl) {
+        if (!hostEl) return;
+        var oldPanel = hostEl.querySelector("#ts-pp-waiting-post-panel");
+        if (oldPanel) oldPanel.remove();
+
+        var formCard = findPrePostFormCard(hostEl);
+        if (!formCard || !formCard.parentNode) return;
+
+        var data = extractPrePostPendingList();
+        var waiting = data.waitingPost;
+        var doneCnt = data.completedBoth.length;
+
+        var panel = document.createElement("div");
+        panel.id = "ts-pp-waiting-post-panel";
+        panel.className = "ts-card";
+        panel.style.cssText = "max-width:760px; margin:0 auto 16px auto; border:1.5px solid #F59E0B; background:#FFFDF7;";
+
+        var rowsHtml = "";
+        if (waiting.length === 0) {
+            rowsHtml =
+                '<div style="font-size:12.5px; color:#15803D; background:#E6F7F1; border:1px solid #9EE0CB; border-radius:10px; padding:10px 12px; font-weight:700;">' +
+                    '✅ Tidak ada antrean tertunda. Semua siswa yang sudah Pre-Test telah menyelesaikan Post-Test' +
+                    (doneCnt > 0 ? (' (' + doneCnt + ' sesi Pre &amp; Post tuntas).') : '.') +
+                '</div>';
+        } else {
+            rowsHtml = waiting.map(function(it) {
+                return '<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:#FFFFFF; border:1px solid var(--ts-border); border-left:4px solid var(--ts-orange); border-radius:10px; padding:10px 12px; margin-bottom:8px;">' +
+                    '<div style="flex:1; min-width:210px;">' +
+                        '<div style="font-weight:800; font-size:13.5px; color:var(--ts-brown-dark);">👤 ' + esc(it.studentName) + '</div>' +
+                        '<div style="font-size:12px; color:var(--ts-muted); margin-top:2px;">📦 Paket: <b>' + esc(it.paketTitle) + '</b></div>' +
+                        '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">' +
+                            '<span class="ts-badge ts-badge-orange" style="font-size:10.5px;">Skor Pre-Test: ' + esc(String(it.lastPre.score)) + '</span>' +
+                            '<span class="ts-badge ts-badge-brown" style="font-size:10.5px;">📅 ' + esc(it.lastPre.tanggal) + '</span>' +
+                            '<span class="ts-badge ts-badge-red" style="font-size:10.5px;">⏳ Belum Post-Test</span>' +
+                        '</div>' +
+                    '</div>' +
+                    '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsPrePostFollowup.directToPostTest(\'' + escJs(it.studentId) + '\',\'' + escJs(it.studentName) + '\',\'' + escJs(it.paketId) + '\',\'' + escJs(it.paketTitle) + '\')">🎯 Arahkan ke Post-Test →</button>' +
+                '</div>';
+            }).join("");
+        }
+
+        panel.innerHTML =
+            '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">' +
+                '<div>' +
+                    '<h3 style="margin:0; font-size:15.5px; color:var(--ts-brown-dark);">⏳ Siswa Sudah Pre-Test — Siap Diarahkan ke Post-Test</h3>' +
+                    '<div class="ts-text-muted" style="font-size:12px; margin-top:2px;">Klik tombol <b>Arahkan ke Post-Test</b> untuk mengisi form evaluasi Post-Test siswa secara otomatis.</div>' +
+                '</div>' +
+                '<span class="ts-badge ' + (waiting.length > 0 ? 'ts-badge-orange' : 'ts-badge-green') + '" style="font-size:11.5px;">' + waiting.length + ' Menunggu Post-Test</span>' +
+            '</div>' +
+            rowsHtml;
+
+        formCard.parentNode.insertBefore(panel, formCard);
+    }
+
+    window.tsPrePostFollowup = {
+        directToPostTest: function(studentId, studentName, paketId, paketTitle) {
+            var host = document.getElementById("ts-bshub-body") || document.getElementById("rb-prepost-host") || document.getElementById("portal-main-content");
+            var formCard = findPrePostFormCard(host);
+            if (!formCard) return;
+            var selects = formCard.querySelectorAll("select");
+            if (selects.length < 3) return;
+
+            selectBestOption(selects[0], studentId, studentName, "");
+            selectBestOption(selects[1], "post", "Post-Test", "post");
+            selectBestOption(selects[2], paketId, paketTitle, "");
+
+            formCard.style.boxShadow = "0 0 0 3px rgba(29,154,120,0.45)";
+            formCard.scrollIntoView({ behavior: "smooth", block: "center" });
+            setTimeout(function() { formCard.style.boxShadow = ""; }, 2200);
+
+            if (window.tsApp && typeof window.tsApp.toast === "function") {
+                window.tsApp.toast("✅ Form siap untuk Post-Test " + studentName + "! Klik 'Mulai Kerjakan Sekarang'.", "success");
+            }
+        }
+    };
+
+    // Bungkus renderTabPrePostTest dengan observer aman yang hanya aktif pada container Pre/Post Test
+    if (typeof window.renderTabPrePostTest === "function" && !window.renderTabPrePostTest._wrappedFollowup) {
+        var _origRenderPrePost = window.renderTabPrePostTest;
+        window.renderTabPrePostTest = function(container) {
+            var res = _origRenderPrePost.apply(this, arguments);
+            if (container) {
+                setTimeout(function() { injectPrePostFollowupPanel(container); }, 25);
+                if (!container.getAttribute("data-pp-safe-obs")) {
+                    container.setAttribute("data-pp-safe-obs", "1");
+                    var _ppTimer = null;
+                    new MutationObserver(function() {
+                        if (container.querySelector("#ts-pp-waiting-post-panel")) return;
+                        clearTimeout(_ppTimer);
+                        _ppTimer = setTimeout(function() {
+                            if (findPrePostFormCard(container) && !container.querySelector("#ts-pp-waiting-post-panel")) {
+                                injectPrePostFollowupPanel(container);
+                            }
+                        }, 45);
+                    }).observe(container, { childList: true, subtree: true });
+                }
+            }
+            return res;
+        };
+        window.renderTabPrePostTest._wrappedFollowup = true;
+    }
+
+    // === HUB UTAMA MENU "BANK SOAL" (COMPACT + ANTI-HILANG SAAT GANTI SUB-TAB) ===
+    var _isWrappingHub = false;
+
+    function ensureHubStyles() {
+        var old = document.getElementById("ts-bshub-css");
+        if (old) old.remove();
+        var st = document.createElement("style");
+        st.id = "ts-bshub-css";
+        st.textContent =
+            ".ts-bshub-switcher { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin-bottom:10px; }" +
+            ".ts-bshub-card { position:relative; display:flex; align-items:center; gap:10px; text-align:left; padding:8px 12px; border-radius:11px; border:1.5px solid var(--ts-border); background:#FFFFFF; color:var(--ts-brown-dark); cursor:pointer; transition:all 0.16s ease; box-shadow:var(--ts-shadow-sm); font-family:var(--ts-font-body); min-height:0; }" +
+            ".ts-bshub-card:hover { border-color:var(--ts-orange); box-shadow:var(--ts-shadow-md); }" +
+            ".ts-bshub-ico { width:32px; height:32px; border-radius:9px; background:var(--ts-cream); display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }" +
+            ".ts-bshub-info { flex:1; min-width:0; }" +
+            ".ts-bshub-title { font-family:var(--ts-font-display); font-size:13.5px; font-weight:700; line-height:1.2; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }" +
+            ".ts-bshub-desc { font-size:11px; color:var(--ts-muted); margin-top:1px; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }" +
+            ".ts-bshub-pill { font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:var(--ts-cream); color:var(--ts-brown); flex-shrink:0; white-space:nowrap; }" +
+            ".ts-bshub-card.active-latihan { background:linear-gradient(135deg, #4A2B13 0%, #8A4A16 65%, #D97706 100%); border-color:#4A2B13; color:#FFF9F2; box-shadow:0 4px 12px rgba(74,43,19,0.2); }" +
+            ".ts-bshub-card.active-prepost { background:linear-gradient(135deg, #0E5A45 0%, #1D9A78 100%); border-color:#0E5A45; color:#FFFFFF; box-shadow:0 4px 12px rgba(14,90,69,0.2); }" +
+            ".ts-bshub-card.active-latihan .ts-bshub-ico, .ts-bshub-card.active-prepost .ts-bshub-ico { background:rgba(255,255,255,0.18); }" +
+            ".ts-bshub-card.active-latihan .ts-bshub-desc, .ts-bshub-card.active-prepost .ts-bshub-desc { color:rgba(255,255,255,0.88); }" +
+            ".ts-bshub-card.active-latihan .ts-bshub-pill { background:#FBC02D; color:#3B220E; }" +
+            ".ts-bshub-card.active-prepost .ts-bshub-pill { background:#FFFFFF; color:#0E5A45; }" +
+            ".ts-bshub-stage { background:#FFFFFF; border:1.5px solid var(--ts-border); border-top:3px solid #8A4A16; border-radius:14px; padding:12px 14px; box-shadow:var(--ts-shadow-sm); }" +
+            ".ts-bshub-stage.is-prepost { border-top-color:#1D9A78; }" +
+            "@media (max-width: 700px) { .ts-bshub-switcher { grid-template-columns:1fr; gap:7px; } .ts-bshub-stage { padding:10px; } }";
+        document.head.appendChild(st);
+    }
+
+    function buildHubSwitcherHtml() {
+        var waitingCnt = extractPrePostPendingList().waitingPost.length;
+        var isLat = (_hubTab === "latihan");
+        return '<div class="ts-bshub-switcher">' +
+            '<button type="button" class="ts-bshub-card' + (isLat ? ' active-latihan' : '') + '" onclick="window.tsBankSoalHub.setRoom(\'latihan\')">' +
+                '<div class="ts-bshub-ico">📚</div>' +
+                '<div class="ts-bshub-info">' +
+                    '<div class="ts-bshub-title">Kelola Bank Soal</div>' +
+                    '<div class="ts-bshub-desc">Arsip soal latihan, buat paket Pre/Post, &amp; cetak PDF/Word</div>' +
+                '</div>' +
+                '<span class="ts-bshub-pill">' + (isLat ? '✓ Aktif' : 'Buka →') + '</span>' +
+            '</button>' +
+            '<button type="button" class="ts-bshub-card' + (!isLat ? ' active-prepost' : '') + '" onclick="window.tsBankSoalHub.setRoom(\'prepost\')">' +
+                '<div class="ts-bshub-ico">🎯</div>' +
+                '<div class="ts-bshub-info">' +
+                    '<div class="ts-bshub-title">Sesi Pre-Test &amp; Post-Test' + (waitingCnt > 0 ? ' <span class="ts-badge ts-badge-red" style="font-size:10px;">' + waitingCnt + '</span>' : '') + '</div>' +
+                    '<div class="ts-bshub-desc">Mulai tes siswa, antrean Post-Test, &amp; rekap evaluasi</div>' +
+                '</div>' +
+                '<span class="ts-bshub-pill">' + (!isLat ? '✓ Aktif' : 'Buka →') + '</span>' +
+            '</button>' +
+        '</div>';
+    }
+
+    function ensureHubShell(container) {
+        ensureHubStyles();
+        var bodyHost = container.querySelector("#ts-bshub-body");
+        var sw = container.querySelector(".ts-bshub-switcher");
+        var stage = container.querySelector(".ts-bshub-stage");
+        if (!bodyHost || !sw || !stage) {
+            _isWrappingHub = true;
+            container.innerHTML =
+                buildHubSwitcherHtml() +
+                '<div class="ts-bshub-stage' + (_hubTab === "prepost" ? ' is-prepost' : '') + '">' +
+                    '<div id="ts-bshub-body"></div>' +
+                '</div>';
+            _isWrappingHub = false;
+            bodyHost = container.querySelector("#ts-bshub-body");
+        } else {
+            var tmp = document.createElement("div");
+            tmp.innerHTML = buildHubSwitcherHtml();
+            sw.replaceWith(tmp.firstChild);
+            stage.classList.toggle("is-prepost", _hubTab === "prepost");
+        }
+        return bodyHost;
+    }
+
+    function bindHubProtectionObserver(portalMain) {
+        if (!portalMain || portalMain.getAttribute("data-bshub-obs") === "1") return;
+        portalMain.setAttribute("data-bshub-obs", "1");
+
+        new MutationObserver(function() {
+            if (_isWrappingHub) return;
+            if (!window.tsApp || window.tsApp.getActiveTab() !== "pre-post-test") return;
+            if (portalMain.querySelector(".ts-bshub-switcher") || portalMain.querySelector("#rb-room-root")) return;
+            if (!portalMain.childNodes || portalMain.childNodes.length === 0) return;
+
+            // Jika sub-tab internal menimpa #portal-main-content langsung, bungkus kembali dengan kartu Hub tanpa merender ulang
+            _isWrappingHub = true;
+            try {
+                ensureHubStyles();
+                var frag = document.createDocumentFragment();
+                while (portalMain.firstChild) frag.appendChild(portalMain.firstChild);
+
+                var wrapTmp = document.createElement("div");
+                wrapTmp.innerHTML =
+                    buildHubSwitcherHtml() +
+                    '<div class="ts-bshub-stage' + (_hubTab === "prepost" ? ' is-prepost' : '') + '">' +
+                        '<div id="ts-bshub-body"></div>' +
+                    '</div>';
+
+                var bodyEl = wrapTmp.querySelector("#ts-bshub-body");
+                bodyEl.appendChild(frag);
+                while (wrapTmp.firstChild) portalMain.appendChild(wrapTmp.firstChild);
+
+                if (_hubTab === "prepost") {
+                    setTimeout(function() { injectPrePostFollowupPanel(bodyEl); }, 25);
+                }
+            } finally {
+                _isWrappingHub = false;
+            }
+        }).observe(portalMain, { childList: true });
+    }
+
+    // Arahkan pemanggilan ulang window.renderTabBankSoal & window.renderTabPrePostTest ke #ts-bshub-body saat sedang di tab Bank Soal
+    if (typeof window.renderTabBankSoal === "function" && !window.renderTabBankSoal._hubRedirected) {
+        var _origBS = window.renderTabBankSoal;
+        window.renderTabBankSoal = function(container) {
+            if (container && container.id === "portal-main-content" && window.tsApp && window.tsApp.getActiveTab() === "pre-post-test") {
+                _hubTab = "latihan";
+                var bodyHost = ensureHubShell(container);
+                return _origBS.call(this, bodyHost);
+            }
+            return _origBS.apply(this, arguments);
+        };
+        window.renderTabBankSoal._hubRedirected = true;
+    }
+
+    if (typeof window.renderTabPrePostTest === "function" && !window.renderTabPrePostTest._hubRedirected) {
+        var _origPP = window.renderTabPrePostTest;
+        window.renderTabPrePostTest = function(container) {
+            if (container && container.id === "portal-main-content" && window.tsApp && window.tsApp.getActiveTab() === "pre-post-test") {
+                _hubTab = "prepost";
+                var bodyHost = ensureHubShell(container);
+                return _origPP.call(this, bodyHost);
+            }
+            return _origPP.apply(this, arguments);
+        };
+        window.renderTabPrePostTest._hubRedirected = true;
+    }
+
+    window.tsBankSoalHub = {
+        setRoom: function(room) {
+            _hubTab = (room === "prepost") ? "prepost" : "latihan";
+            var cont = document.getElementById("portal-main-content");
+            if (cont && window.tsApp && window.tsApp.getActiveTab() === "pre-post-test") {
+                window.renderTabBankSoalHub(cont);
+            }
+        }
+    };
+
+    window.renderTabBankSoalHub = function(container) {
+        if (!container) return;
+        bindHubProtectionObserver(container);
+        var bodyHost = ensureHubShell(container);
+        if (!bodyHost) return;
+
+        if (_hubTab === "prepost") {
+            if (typeof window.renderTabPrePostTest === "function") window.renderTabPrePostTest(bodyHost);
+        } else {
+            if (typeof window.renderTabBankSoal === "function") window.renderTabBankSoal(bodyHost);
+        }
     };
 })();

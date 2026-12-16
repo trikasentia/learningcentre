@@ -643,11 +643,11 @@
                 }
             },
             users: {
-                ratna: { username: "ratna", password: "trika123", nama: "Miss Ratna", role: "manager",   canEmergency: true,  checkoutTime: "20:00", phone: "6287882412877", active: true },
-                alifa: { username: "alifa", password: "trika123", nama: "Miss Alifa", role: "admin",     canEmergency: true,  checkoutTime: "18:00", monthlySalary: 2000000, phone: "6287882412877", active: true },
-                nadia: { username: "nadia", password: "trika123", nama: "Miss Nadia", role: "fulltimer", canEmergency: false, checkoutTime: "20:00", monthlySalary: 2500000, phone: "6281200003333", active: true },
-                sari:  { username: "sari",  password: "trika123", nama: "Miss Sari",  role: "tutor",     canEmergency: false, checkoutTime: "",      phone: "6281200001111", active: true },
-                dika:  { username: "dika",  password: "trika123", nama: "Mr. Dika",   role: "tutor",     canEmergency: false, checkoutTime: "",      phone: "6281200002222", active: true }
+                ratna: { username: "ratna", password: "trika123", nama: "Miss Ratna", nickname: "Ratna", gender: "P", role: "manager",   canEmergency: true,  checkoutTime: "20:00", phone: "6287882412877", active: true },
+                alifa: { username: "alifa", password: "trika123", nama: "Miss Alifa", nickname: "Alifa", gender: "P", role: "admin",     canEmergency: true,  checkoutTime: "18:00", monthlySalary: 2000000, phone: "6287882412877", active: true },
+                nadia: { username: "nadia", password: "trika123", nama: "Miss Nadia", nickname: "Nadia", gender: "P", role: "fulltimer", canEmergency: false, checkoutTime: "20:00", monthlySalary: 2500000, phone: "6281200003333", active: true },
+                sari:  { username: "sari",  password: "trika123", nama: "Miss Sari",  nickname: "Sari",  gender: "P", role: "tutor",     canEmergency: false, checkoutTime: "",      phone: "6281200001111", active: true },
+                dika:  { username: "dika",  password: "trika123", nama: "Mr. Dika",   nickname: "Dika",  gender: "L", role: "tutor",     canEmergency: false, checkoutTime: "",      phone: "6281200002222", active: true }
             },
             programs: [
                 { id: "prog_calistung", nama: "Calistung",      jenjang: "TK & SD Awal",         jenisKelas: "Reguler / Privat / Intensif", jumlahPertemuan: 12, durasiMenit: 60, biayaPerPertemuan: 15000, biayaPerBulan: 180000, biayaPromo: 100000, maxSiswaPerKelas: 10, deskripsi: "Fondasi membaca, menulis, dan berhitung dengan metode ceria agar anak siap masuk SD dengan percaya diri.", foto: "", warnaTag: "coral" },
@@ -847,13 +847,26 @@
         if (!Array.isArray(db.tutors)) { db.tutors = []; changed = true; }
         Object.keys(db.users).forEach(function(uKey) {
             var u = db.users[uKey];
-            if (!u || u.role === "manager") return;
+            if (!u) return;
+            var rawNama = String(u.nama || uKey).trim();
+            if (!u.gender) {
+                u.gender = /^(?:mr\.?|tc\.?|pak|bapak)\s+/i.test(rawNama) ? "L" : "P";
+                changed = true;
+            }
+            if (!u.nickname) {
+                var stripped = rawNama.replace(/^(?:miss|ms\.?|mr\.?|tc\.?|ibu|bu|pak|bapak)\s+/i, "").trim();
+                u.nickname = (stripped.split(/\s+/)[0] || uKey);
+                changed = true;
+            }
+            if (u.role === "manager") return;
             var existingT = db.tutors.find(function(t) { return t.username === uKey; });
             if (!existingT) {
                 db.tutors.push({
                     id: "tut_" + uKey,
                     username: uKey,
                     nama: u.nama || uKey,
+                    nickname: u.nickname || uKey,
+                    gender: u.gender || "P",
                     role: u.role || "tutor",
                     spesialisasi: u.role === "admin" ? "Administrasi & Pengajar" : (u.role === "fulltimer" ? "Full Timer & Pengajar" : "Pengajar"),
                     tglMulai: new Date().toISOString().slice(0, 10),
@@ -866,6 +879,8 @@
             } else {
                 if (existingT.role !== u.role) { existingT.role = u.role; changed = true; }
                 if (u.nama && existingT.nama !== u.nama) { existingT.nama = u.nama; changed = true; }
+                if (u.nickname && existingT.nickname !== u.nickname) { existingT.nickname = u.nickname; changed = true; }
+                if (u.gender && existingT.gender !== u.gender) { existingT.gender = u.gender; changed = true; }
             }
         });
 
@@ -1091,6 +1106,24 @@
             Object.keys(users).forEach(function(k) { map[k] = users[k].nama; });
             (this.get("tutors") || []).forEach(function(t) { map[t.username] = t.nama; });
             return map;
+        },
+
+        getStaffGreetingName: function(userOrUsername) {
+            var users = this.get("users") || {};
+            var u = typeof userOrUsername === "string"
+                ? (users[userOrUsername] || null)
+                : userOrUsername;
+            if (!u) return "Tim Trika";
+            var fresh = (u.username && users[u.username]) ? users[u.username] : u;
+            var rawNama = String(fresh.nama || fresh.username || "Tim").trim();
+            var gender = fresh.gender || (/^(?:mr\.?|tc\.?|pak|bapak)\s+/i.test(rawNama) ? "L" : "P");
+            var nick = String(fresh.nickname || "").trim();
+            if (!nick) {
+                var stripped = rawNama.replace(/^(?:miss|ms\.?|mr\.?|tc\.?|ibu|bu|pak|bapak)\s+/i, "").trim();
+                nick = stripped.split(/\s+/)[0] || rawNama;
+            }
+            var cleanNick = nick.replace(/^(?:miss|ms\.?|mr\.?|tc\.?)\s+/i, "").trim() || nick;
+            return (gender === "L" ? "Tc. " : "Miss ") + cleanNick;
         },
 
         getSlotTutors: function(slot, classObj) {

@@ -1280,88 +1280,257 @@
     }
 }
 /* =========================================================================
-   PERBAIKAN TATA LETAK MOBILE (HP) 
+   OPTIMALISASI UI/UX PERANGKAT HP (1 BARIS EFISIEN, HEMAT RUANG LAYAR)
    ========================================================================= */
-@media (max-width: 640px) {
-    /* 1. Header Portal */
+@media (max-width: 768px) {
+    /* 1. Topbar Padat 1 Baris (Anti pecah jadi 2-3 baris) */
     .portal-topbar {
-        padding: 8px 12px;
+        padding: 7px 10px !important;
+        gap: 6px !important;
+        flex-wrap: nowrap !important;
         position: sticky;
         top: 0;
         z-index: 1000;
         background: rgba(255, 255, 255, 0.98);
-        box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
     }
-    
-    /* 2. Subtabs (Horizontal Scroll, tanpa wrap) */
+    .portal-topbar-left {
+        flex-wrap: nowrap !important;
+        gap: 6px !important;
+        min-width: 0;
+        flex: 1;
+    }
+    .portal-topbar-right {
+        flex-wrap: nowrap !important;
+        gap: 5px !important;
+        flex-shrink: 0;
+    }
+    .portal-topbar-logo {
+        width: 28px !important;
+        height: 28px !important;
+        border-radius: 7px !important;
+    }
+    .portal-mobile-menu-btn {
+        width: 34px !important;
+        height: 34px !important;
+        font-size: 16px !important;
+        flex-shrink: 0;
+    }
+    .portal-page-title {
+        font-size: 14.5px !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .portal-page-subtitle {
+        display: none !important;
+    }
+    .portal-topbar-right .ts-btn,
+    .portal-topbar-right #ts-notif-bell-btn {
+        padding: 5px 8px !important;
+        font-size: 11px !important;
+        gap: 4px !important;
+        white-space: nowrap !important;
+    }
+    .portal-topbar-right #ts-notif-bell-btn > span:nth-child(2) {
+        display: none;
+    }
+    .portal-alert-btn {
+        width: 32px !important;
+        height: 32px !important;
+        font-size: 14px !important;
+        flex-shrink: 0;
+    }
+    .portal-user-chip {
+        padding: 2px !important;
+        background: transparent !important;
+        border: none !important;
+    }
+    .portal-user-avatar {
+        width: 30px !important;
+        height: 30px !important;
+        font-size: 12px !important;
+    }
+    .portal-user-meta {
+        display: none !important;
+    }
+
+    /* 2. Ruang Kerja & Subtabs 1 Baris Geser Halus */
+    .portal-main {
+        padding: 10px 10px 72px 10px !important;
+    }
     .portal-subtabs {
         display: flex;
-        flex-wrap: nowrap;
+        flex-wrap: nowrap !important;
         overflow-x: auto;
         gap: 6px;
-        padding-bottom: 8px;
-        margin-bottom: 12px;
-        border-bottom: 1px solid var(--ts-border);
+        padding-bottom: 6px;
+        margin-bottom: 10px;
+        border-bottom: 1.5px solid var(--ts-border);
         -webkit-overflow-scrolling: touch;
     }
     .portal-subtab-btn {
-        padding: 6px 12px;
-        font-size: 11.5px;
+        padding: 6px 11px !important;
+        font-size: 11.5px !important;
+        white-space: nowrap !important;
     }
 
-    /* 3. Toolbar (Filter 1 Kolom untuk HP) */
+    /* 3. Kartu Check-in & Pintasan Cepat Beranda (1 Baris Rapi) */
+    .ts-dash-gps-hint {
+        display: none;
+    }
+    .ts-dash-checkin-btns {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+        width: 100% !important;
+        margin-top: 6px;
+    }
+    .ts-dash-checkin-btns .ts-btn {
+        padding: 7px 6px !important;
+        font-size: 11.5px !important;
+        width: 100%;
+        justify-content: center;
+    }
+    .ts-dash-quick-bar {
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        gap: 6px !important;
+        padding-bottom: 2px;
+        margin-bottom: 10px !important;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    .ts-dash-quick-bar::-webkit-scrollbar {
+        display: none;
+    }
+    .ts-dash-quick-bar .ts-btn {
+        flex-shrink: 0;
+        padding: 6px 11px !important;
+        font-size: 11.5px !important;
+    }
+
+    /* 4. Toolbar Filter 2 Kolom Kompak (Hemat Tinggi) */
     .portal-toolbar {
         flex-direction: column;
         align-items: stretch;
-        gap: 10px;
-        padding: 12px;
+        gap: 8px;
+        padding: 10px !important;
+        margin-bottom: 10px !important;
+        border-radius: 12px !important;
     }
     .portal-toolbar-filters {
-        display: flex;
-        flex-direction: column;
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         width: 100%;
-        gap: 8px;
+        min-width: 0 !important;
+        gap: 6px !important;
+    }
+    .portal-toolbar-filters > strong {
+        grid-column: 1 / -1;
+        font-size: 13px !important;
     }
     .portal-toolbar-filters .ts-select,
     .portal-toolbar-filters .ts-input {
-        width: 100%;
-        font-size: 14px;
-        padding: 10px;
+        width: 100% !important;
+        min-width: 0 !important;
+        font-size: 12.5px !important;
+        padding: 7px 8px !important;
     }
-    
-    /* Toolbar Jadwal Kalender */
-    .portal-toolbar.jadwal-toolbar-1row {
-        flex-direction: column;
+    .portal-toolbar-actions {
+        display: flex;
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        gap: 6px !important;
+        scrollbar-width: none;
+    }
+    .portal-toolbar-actions::-webkit-scrollbar {
+        display: none;
+    }
+    .portal-toolbar-actions .ts-btn {
+        flex-shrink: 0;
+        padding: 6px 10px !important;
+        font-size: 11.5px !important;
     }
     .portal-toolbar.jadwal-toolbar-1row .portal-toolbar-filters {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
 
-    /* 4. Tabel Responsif (Bisa Di-geser Kiri Kanan) */
-    .ts-table-wrap {
-        border-radius: 8px;
-        margin-bottom: 16px;
-        box-shadow: none;
-        border-left: none;
-        border-right: none;
-    }
-    .ts-table th, .ts-table td {
-        padding: 8px 10px;
-        font-size: 12px;
-    }
-    
-    /* 5. Kartu-Kartu (Dashboard, KPI) */
+    /* 5. KPI Grid 2 Kolom & Kartu Padat */
     .portal-kpi-grid {
-        grid-template-columns: 1fr;
-        gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        margin-bottom: 12px !important;
     }
-    .ts-card {
-        padding: 14px;
+    .portal-kpi-card {
+        padding: 10px 12px !important;
+        border-radius: 12px !important;
     }
-    
-    /* 6. Form Grid Modal 1 Kolom */
+    .portal-kpi-label {
+        font-size: 10px !important;
+    }
+    .portal-kpi-value {
+        font-size: 18px !important;
+    }
+    .portal-cards-grid {
+        grid-template-columns: 1fr !important;
+        gap: 10px !important;
+    }
+    .ts-card,
+    .portal-class-card {
+        padding: 12px !important;
+        border-radius: 13px !important;
+    }
+
+    /* 6. Checklist Tugas Harian Tetap 1 Baris Rapi */
+    .task-check-card {
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        padding: 10px 11px !important;
+        gap: 8px !important;
+    }
+    .task-check-card label {
+        min-width: 0 !important;
+    }
+    .task-check-card .task-thumb-img {
+        width: 38px !important;
+        height: 38px !important;
+        border-radius: 8px !important;
+    }
+
+    /* 7. Tabel, Modal, & Bottom Nav */
+    .ts-table-wrap {
+        border-radius: 10px;
+        margin-bottom: 12px;
+    }
+    .ts-table th,
+    .ts-table td {
+        padding: 7px 9px !important;
+        font-size: 12px !important;
+    }
     .portal-form-grid {
-        grid-template-columns: 1fr;
-        gap: 10px;
+        grid-template-columns: 1fr !important;
+        gap: 8px !important;
+    }
+    .ts-modal-overlay {
+        padding: 8px !important;
+    }
+    .ts-modal-box {
+        max-height: 92dvh !important;
+        border-radius: 16px !important;
+    }
+    .ts-modal-header {
+        padding: 12px 14px !important;
+    }
+    .ts-modal-body {
+        padding: 14px !important;
+    }
+    .portal-bottom-nav {
+        padding: 4px 2px !important;
+    }
+    .portal-bottom-btn {
+        font-size: 9.5px !important;
+        padding: 4px 3px !important;
+        white-space: nowrap !important;
     }
 }
