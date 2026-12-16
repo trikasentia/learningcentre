@@ -1736,4 +1736,42 @@
             console.warn("FCM Messaging dilewati:", e);
         }
     }
+
+    // =====================================================================
+    // REMOTE FORCE REFRESH (SEMUA PERANGKAT OTOMATIS UPDATE VIA FIREBASE)
+    // =====================================================================
+    function initRemoteForceRefresh() {
+        var checkInterval = setInterval(function() {
+            if (typeof window.firebase === "undefined" || typeof firebase.database !== "function" || !firebase.apps.length) return;
+            clearInterval(checkInterval);
+
+            firebase.database().ref("system/forceRefreshTs").on("value", async function(snap) {
+                var serverTs = Number(snap.val() || 0);
+                if (!serverTs) return;
+
+                var localTs = Number(localStorage.getItem("ts_app_refresh_ts") || 0);
+                if (!localTs) {
+                    localStorage.setItem("ts_app_refresh_ts", String(serverTs));
+                    return;
+                }
+
+                if (serverTs > localTs) {
+                    localStorage.setItem("ts_app_refresh_ts", String(serverTs));
+                    try {
+                        if ("serviceWorker" in navigator) {
+                            var regs = await navigator.serviceWorker.getRegistrations();
+                            for (var i = 0; i < regs.length; i++) await regs[i].unregister();
+                        }
+                        if ("caches" in window) {
+                            var keys = await caches.keys();
+                            for (var j = 0; j < keys.length; j++) await caches.delete(keys[j]);
+                        }
+                    } catch (err) {}
+                    window.location.replace(window.location.origin + window.location.pathname + "?v=" + serverTs);
+                }
+            });
+        }, 1200);
+    }
+
+    window.addEventListener("load", initRemoteForceRefresh);
 })();
