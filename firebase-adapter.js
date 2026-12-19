@@ -147,26 +147,39 @@
 
     // 4. Dengarkan perubahan real-time dari perangkat lain
     function mulaiDengarkanPerubahan(originalSet) {
-        _fbDb.ref("/").on("value", function(snapshot) {
-            if (!_hasInitialSync) return;
-            var cloudData = snapshot.val();
-            if (!cloudData) return;
+    _fbDb.ref("/").on("value", function(snapshot) {
+        if (!_hasInitialSync) return;
+        var cloudData = snapshot.val() || {};
+        if (!cloudData) return;
+        if (Date.now() - _lastLocalWriteTs < 1200) return;
 
-            // Lewati pantulan event yang berasal dari penyimpanan perangkat ini sendiri (< 1.2 detik)
-            if (Date.now() - _lastLocalWriteTs < 1200) return;
-
-            _isSyncingFromCloud = true;
-            Object.keys(cloudData).forEach(function(k) {
-                originalSet.call(window.tsDB, k, cloudData[k]);
+        // === FORCE CLEAR HANDLER ===
+        // Jika Manager mengirim system/forceClearTs baru, semua perangkat
+        // akan mengosongkan key yang disebut di system/forceClearKeys.
+        var cloudSys = cloudData.system || {};
+        var localSys = window.tsDB.get("system") || {};
+        if (cloudSys.forceClearTs && cloudSys.forceClearTs > (localSys.forceClearTs || 0)) {
+            var clearKeys = cloudSys.forceClearKeys || [];
+            clearKeys.forEach(function(k) {
+                var cur = window.tsDB.get(k);
+                originalSet.call(window.tsDB, k, Array.isArray(cur) ? [] : null);
             });
-            if (typeof window.tsDB.runMigration === "function") {
-                window.tsDB.runMigration();
-            }
-            _isSyncingFromCloud = false;
-            segarkanLayar(false);
+            console.log("🧹 Force clear:", clearKeys.join(", "));
+        }
+        // === END FORCE CLEAR ===
+
+        _isSyncingFromCloud = true;
+        Object.keys(cloudData).forEach(function(k) {
+            originalSet.call(window.tsDB, k, cloudData[k]);
         });
-        console.log("📡 Firebase Realtime Sync Aktif!");
-    }
+        if (typeof window.tsDB.runMigration === "function") {
+            window.tsDB.runMigration();
+        }
+        _isSyncingFromCloud = false;
+        segarkanLayar(false);
+    });
+    console.log("📡 Firebase Realtime Sync Aktif!");
+}
 
     function segarkanLayar(forceRefresh) {
         if (!forceRefresh && isUserBusyEditing()) return;
