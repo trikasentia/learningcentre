@@ -279,6 +279,8 @@
                             title: "Konfirmasi Pulang Cepat: " + c.nama,
                             desc: "Check-out jam " + c.checkOut + " WIB (jadwal pulang " + (c.scheduledCheckout || "-") + " WIB). Alasan: " + (c.earlyCheckoutReason || "-"),
                             actionTab: "admin-ops",
+                            btnLabel: "Cek ACC ➔",
+                            target: { kind: "early-checkout", highlightText: c.nama, recId: c.id },
                             customBtn: null
                         });
                     }
@@ -296,7 +298,9 @@
                             title: "Persetujuan Tukar Jadwal: " + sw.fromNama + " ⇄ " + sw.toNama,
                             desc: (sw.mode === "permanent" ? "[Permanen] " : "[1x Tgl " + window.tsApp.formatTanggalIndo(sw.date) + "] ") + sw.summary + (sw.reason ? " • Alasan: " + sw.reason : ""),
                             actionTab: "siswa-mutasi",
+                            btnLabel: "Tinjau ➔",
                             swapId: sw.id,
+                            target: { kind: "swap-approval", swapId: sw.id },
                             customBtn:
                                 '<div style="display:flex; gap:5px;">' +
                                     '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSiswaMutasi && window.tsSiswaMutasi.reviewSwapRequest(\'' + esc(sw.id) + '\', \'approved\')">✅ Setujui</button>' +
@@ -313,6 +317,8 @@
                                 : "Pengingat Info Tukar Jadwal dari " + sw.fromNama,
                             desc: (sw.mode === "permanent" ? "[Permanen] " : "[1x Tgl " + window.tsApp.formatTanggalIndo(sw.date) + "] ") + sw.summary + (isApp ? " • Sudah disetujui Manager." : " • Info saja (menunggu ACC Manager)."),
                             actionTab: "dashboard",
+                            btnLabel: "Lihat Detail ➔",
+                            target: { kind: "swap-reminder", swapId: sw.id, date: sw.date || "" },
                             customBtn: '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsApp.dismissSwapReminder(\'' + esc(sw.id) + '\')">✓ Mengerti</button>'
                         });
                     }
@@ -323,12 +329,11 @@
             var todayD = new Date();
             var todayDay = todayD.getDate();
             var todayMonthKey = todayD.getFullYear() + "-" + String(todayD.getMonth() + 1).padStart(2, "0");
-            
+
             // 0.5. Peringatan Cuti Akan Berakhir (Minggu ke-2 bulan terakhir cuti, Khusus Manager & Admin)
             if (user && (user.role === "manager" || user.role === "admin")) {
                 allStudents.forEach(function(s) {
                     if (s.status === "Cuti" && s.cutiEnd) {
-                        // Jika bulan saat ini = bulan akhir cuti (cutiEnd), dan sekarang berada di minggu ke-2 (tgl 8 s.d 14)
                         if (s.cutiEnd === todayMonthKey && todayDay >= 8 && todayDay <= 14) {
                             var nextMonthD = new Date(todayD.getFullYear(), todayD.getMonth() + 1, 1);
                             var nextMonthStr = window.tsApp.formatTanggalIndo(nextMonthD.toISOString()).split(" ")[1] + " " + nextMonthD.getFullYear();
@@ -338,6 +343,8 @@
                                 title: "Cuti Akan Berakhir: " + s.nama,
                                 desc: "Masa cuti ananda akan berakhir bulan ini. Dijadwalkan aktif kembali bulan " + nextMonthStr + ". Hubungi orang tua untuk konfirmasi.",
                                 actionTab: "siswa-mutasi",
+                                btnLabel: "Buka Cuti ➔",
+                                target: { kind: "cuti-ending", studentId: s.id, highlightText: s.nama },
                                 customBtn: '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsApp.openWhatsApp(\'' + esc(s.ortuWa) + '\', \'Halo ' + esc(s.ortuNama) + ', kami dari Trika Sentia mengingatkan bahwa masa cuti ananda ' + esc(s.nama) + ' akan berakhir bulan ini. Apakah ananda akan aktif kembali mulai bulan depan?\')">💬 WA Ortu</button>'
                             });
                         }
@@ -366,35 +373,38 @@
                             ? "Paket " + actPkg.pkgNum + " (" + actPkg.periodLabel + ") sudah " + actPkg.count + "/12 pertemuan. Siapkan perpanjangan Paket " + remPkg.pkgNum + "."
                             : "Paket " + remPkg.pkgNum + " (" + remPkg.periodLabel + ") sudah " + actPkg.count + "/12 pertemuan dan belum tercatat lunas."),
                         actionTab: "spp-keuangan",
+                        btnLabel: "Cek SPP ➔",
+                        target: { kind: "spp-khusus", studentId: s.id, highlightText: s.nama },
                         customBtn:
                             '<div style="display:flex; gap:5px;">' +
                                 '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsApp.openWhatsApp(\'' + esc(s.ortuWa) + '\', decodeURIComponent(\'' + encodeURIComponent(waMsgK) + '\'))">💬 WA Ortu</button>' +
-                                '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsApp.openPortalTab(\'spp-keuangan\'); setTimeout(function(){ window.tsSpp && window.tsSpp.setSubTab(\'spp-khusus\'); }, 100);">💳 Cek SPP</button>' +
+                                '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsApp.navigateToAlertTarget({kind:\'spp-khusus\', highlightText:\'' + window.tsApp.escapeJsStr(s.nama) + '\'})">💳 Cek SPP</button>' +
                             '</div>'
                     });
                 });
             }
 
-            // 1A. Siswa Alpha >= batas (default 5x) - dengan pengecekan sudah resolve atau belum
+            // 1A. Siswa Alpha >= batas (default 5x)
             var alphaRes = window.tsDB.get("alphaResolutions") || {};
             allStudents.forEach(function(s) {
                 if (s.status !== "Aktif") return;
                 var alpha = window.tsDB.getStudentAlphaCount(s.id);
                 if (alpha >= threshold) {
-                    // Cek jika sudah pernah di-resolve untuk hitungan alpha ini
                     if (alphaRes[s.id] && alphaRes[s.id].alphaCount === alpha) return;
-                    
+
                     alerts.push({
                         type: "danger",
                         icon: "🚨",
                         title: "Tindak Lanjut Alpha: " + s.nama,
                         desc: "Sudah Alpha " + alpha + "x. Klik tombol WA untuk menghubungi orang tua (" + s.ortuNama + ").",
                         actionTab: "siswa-mutasi",
+                        btnLabel: "Buka Mutasi ➔",
+                        target: { kind: "alpha", studentId: s.id, programId: s.programId || "ALL", highlightText: s.nama },
                         customBtn: '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsApp.handleAlertAction(\'ALPHA\', \'' + esc(s.id) + '\', \'' + esc(s.ortuWa) + '\', \'' + esc(s.ortuNama) + '\', \'' + esc(s.nama) + '\', ' + alpha + ')">💬 WA Ortu</button>'
                     });
                 }
             });
-            
+
             // 1B. Panggilan Terlambat dari Tutor
             if (!isTutor) {
                 var lates = window.tsDB.get("lateNotifications") || [];
@@ -408,6 +418,8 @@
                         title: "Siswa Terlambat: " + st.nama,
                         desc: "Dilaporkan terlambat oleh " + esc(l.notifiedBy) + " hari ini. Hubungi orang tua (" + st.ortuNama + ").",
                         actionTab: "absensi-tutor",
+                        btnLabel: "Buka Presensi ➔",
+                        target: { kind: "late", slotId: l.slotId || l.classId || "", date: l.date || window.tsApp.getTodayISO(), highlightText: st.nama },
                         customBtn: '<button type="button" class="ts-btn ts-btn-orange ts-btn-xs" onclick="window.tsApp.handleAlertAction(\'LATE\', \'' + esc(l.id) + '\', \'' + esc(st.ortuWa) + '\', \'' + esc(st.ortuNama) + '\', \'' + esc(st.nama) + '\', 0)">💬 WA Ortu</button>'
                     });
                 });
@@ -423,13 +435,18 @@
                         title: wl.length + " Calon Siswa di Waiting List",
                         desc: "Menunggu ketersediaan kursi atau pembukaan kelas baru.",
                         actionTab: "siswa-mutasi",
-                        customBtn: '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsApp.openPortalTab(\'siswa-mutasi\'); setTimeout(function(){ window.tsSiswaMutasi.setSubTab(\'waiting\'); }, 100);">Lihat Daftar Tunggu</button>'
+                        btnLabel: "Buka Antrean ➔",
+                        target: { kind: "waiting-list" },
+                        customBtn: '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsApp.navigateToAlertTarget({kind:\'waiting-list\'})">Lihat Daftar Tunggu</button>'
                     });
                 }
 
                 var allSchAlert = window.tsDB.get("schedules") || [];
                 (window.tsDB.get("programs") || []).forEach(function(p) {
                     var q = window.tsDB.getProgramQuota(p.id);
+                    var pIdJs = window.tsApp.escapeJsStr(p.id);
+                    var pNameJs = window.tsApp.escapeJsStr(p.nama);
+
                     if (q.isFull) {
                         alerts.push({
                             type: "warning",
@@ -437,7 +454,9 @@
                             title: "Semua Sesi Penuh: " + p.nama + " (" + q.filled + "/" + q.max + ")",
                             desc: "Seluruh sesi program ini penuh. Pendaftar baru otomatis masuk Waiting List.",
                             actionTab: "siswa-mutasi",
-                            customBtn: '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsApp.openPortalTab(\'siswa-mutasi\'); setTimeout(function(){ window.tsSiswaMutasi.setSubTab(\'jadwal\'); window.tsSiswaMutasi.openFormSlotJadwal(); }, 100);">➕ Buat Sesi Baru</button>'
+                            btnLabel: "Cek Kuota ➔",
+                            target: { kind: "program-full", programId: p.id, programName: p.nama },
+                            customBtn: '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsApp.navigateToAlertTarget({kind:\'program-full\', programId:\'' + pIdJs + '\', programName:\'' + pNameJs + '\', openNewSlot:true})">➕ Buat Sesi Baru</button>'
                         });
                     } else if (q.fullSessions > 0) {
                         var fullList = allSchAlert.filter(function(sch) {
@@ -452,13 +471,143 @@
                             title: "Sesi Penuh (" + p.nama + "): " + fullList.length + " Sesi Full",
                             desc: fullList.join(", ") + " • Masih tersedia " + q.openSessions + " sesi lain (" + q.openSeats + " kursi).",
                             actionTab: "siswa-mutasi",
-                            customBtn: '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsApp.openPortalTab(\'siswa-mutasi\'); setTimeout(function(){ window.tsSiswaMutasi.setSubTab(\'jadwal\'); }, 100);">Cek Jadwal</button>'
+                            btnLabel: "Cek Sesi ➔",
+                            target: { kind: "program-partial-full", programId: p.id, programName: p.nama },
+                            customBtn: '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsApp.navigateToAlertTarget({kind:\'program-partial-full\', programId:\'' + pIdJs + '\', programName:\'' + pNameJs + '\'})">Cek Jadwal</button>'
                         });
                     }
                 });
             }
 
             return alerts;
+        },
+
+        highlightElementInPortal: function(selector, matchText) {
+            setTimeout(function() {
+                var main = document.getElementById("portal-main-content");
+                if (!main) return;
+                var candidates = Array.from(main.querySelectorAll(selector || "tbody tr, .portal-class-card, .ts-card"));
+                var needle = String(matchText || "").trim().toLowerCase();
+                var targetEl = needle
+                    ? candidates.find(function(el) { return String(el.textContent || "").toLowerCase().indexOf(needle) !== -1; })
+                    : candidates[0];
+                if (!targetEl) return;
+
+                try { targetEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+                var prevOutline = targetEl.style.outline;
+                var prevShadow = targetEl.style.boxShadow;
+                targetEl.style.outline = "3px solid #F58A1F";
+                targetEl.style.boxShadow = "0 0 0 6px rgba(245, 138, 31, 0.25)";
+                setTimeout(function() {
+                    targetEl.style.outline = prevOutline;
+                    targetEl.style.boxShadow = prevShadow;
+                }, 2600);
+            }, 130);
+        },
+
+        navigateToAlertTarget: function(target, fallbackTab) {
+            this.closeModal("modal-ts-dynamic");
+            var t = target || {};
+            var self = this;
+
+            if (t.kind === "waiting-list") {
+                this.openPortalTab("siswa-mutasi");
+                if (window.tsSiswaMutasi) {
+                    window.tsSiswaMutasi.setSubTab("waiting");
+                    window.tsSiswaMutasi.setFilterWlProgram("ALL");
+                }
+                this.highlightElementInPortal(".ts-table-wrap, tbody tr", "");
+                return;
+            }
+
+            if (t.kind === "program-full" || t.kind === "program-partial-full") {
+                this.openPortalTab("siswa-mutasi");
+                if (window.tsSiswaMutasi) {
+                    window.tsSiswaMutasi.setSubTab("jadwal");
+                    if (t.programId) {
+                        window.tsSiswaMutasi.setProgCardFilter(t.programId);
+                        window.tsSiswaMutasi.setCalendarFilter("ALL", t.programId, "ALL", "ALL");
+                    }
+                    if (t.openNewSlot) {
+                        setTimeout(function() { window.tsSiswaMutasi.openFormSlotJadwal(); }, 80);
+                        return;
+                    }
+                }
+                if (t.programName) this.toast("📌 Menampilkan jadwal & kuota program " + t.programName, "success");
+                this.highlightElementInPortal(".portal-class-card", t.programName || "");
+                return;
+            }
+
+            if (t.kind === "alpha") {
+                this.openPortalTab("siswa-mutasi");
+                if (window.tsSiswaMutasi) {
+                    window.tsSiswaMutasi.setSubTab("mutasi");
+                    window.tsSiswaMutasi.setMutasiFilter(t.programId || "ALL", "ALL");
+                }
+                this.highlightElementInPortal("tbody tr", t.highlightText || "");
+                return;
+            }
+
+            if (t.kind === "cuti-ending") {
+                this.openPortalTab("siswa-mutasi");
+                if (window.tsSiswaMutasi) window.tsSiswaMutasi.setSubTab("cuti");
+                this.highlightElementInPortal("tbody tr", t.highlightText || "");
+                return;
+            }
+
+            if (t.kind === "spp-khusus") {
+                this.openPortalTab("spp-keuangan");
+                if (window.tsSpp && typeof window.tsSpp.setSubTab === "function") {
+                    window.tsSpp.setSubTab("spp-khusus");
+                }
+                this.highlightElementInPortal("tbody tr, .ts-card", t.highlightText || "");
+                return;
+            }
+
+            if (t.kind === "early-checkout") {
+                this.openPortalTab("admin-ops");
+                if (window.tsAdminOps && typeof window.tsAdminOps.setSubTab === "function") {
+                    window.tsAdminOps.setSubTab("riwayat");
+                }
+                this.highlightElementInPortal(".ts-card, tbody tr", t.highlightText || "");
+                return;
+            }
+
+            if (t.kind === "swap-approval") {
+                this.openPortalTab("siswa-mutasi");
+                if (window.tsSiswaMutasi) {
+                    window.tsSiswaMutasi.setSubTab("jadwal");
+                    setTimeout(function() { window.tsSiswaMutasi.openSwapHistoryModal(); }, 90);
+                }
+                return;
+            }
+
+            if (t.kind === "swap-reminder") {
+                this.setDashboardState("beranda", "MINE", "TODAY", t.date || this.getTodayISO());
+                if (window.tsSiswaMutasi && typeof window.tsSiswaMutasi.openSwapHistoryModal === "function") {
+                    setTimeout(function() { window.tsSiswaMutasi.openSwapHistoryModal(); }, 110);
+                }
+                return;
+            }
+
+            if (t.kind === "late") {
+                if (t.slotId) {
+                    this.openAbsensiFromSchedule(t.slotId, t.date || this.getTodayISO());
+                } else {
+                    this.openPortalTab("absensi-tutor");
+                }
+                this.highlightElementInPortal("tbody tr, .presensi-slot-card, .ts-card", t.highlightText || "");
+                return;
+            }
+
+            this.openPortalTab(fallbackTab || "dashboard");
+        },
+
+        openPriorityAlertByIndex: function(idx) {
+            var list = Array.isArray(this._lastPriorityAlerts) ? this._lastPriorityAlerts : this.getPriorityAlerts();
+            var alertObj = list[Number(idx)];
+            if (!alertObj) return;
+            this.navigateToAlertTarget(alertObj.target, alertObj.actionTab);
         },
 
         updateAlertBadge: function() {
@@ -475,20 +624,22 @@
 
         openAlertsModal: function() {
             var alerts = this.getPriorityAlerts();
+            this._lastPriorityAlerts = alerts;
             var html = "";
             if (alerts.length === 0) {
                 html = '<div class="ts-text-center" style="padding:28px; color:var(--ts-muted);">✅ Semua operasional aman. Tidak ada peringatan prioritas saat ini.</div>';
             } else {
                 html = '<div style="display:flex; flex-direction:column; gap:10px;">';
-                alerts.forEach(function(a) {
+                alerts.forEach(function(a, idx) {
                     var borderCol = a.type === "danger" ? "var(--ts-coral)" : (a.type === "warning" ? "var(--ts-orange)" : "var(--ts-blue)");
                     var bgCol = a.type === "danger" ? "var(--ts-coral-soft)" : (a.type === "warning" ? "#FFF7EA" : "var(--ts-blue-soft)");
+                    var btnTxt = a.btnLabel || "Buka ➔";
                     html += '<div style="background:' + bgCol + '; border-left:4px solid ' + borderCol + '; padding:12px 14px; border-radius:10px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">' +
                         '<div style="flex:1; min-width:200px;">' +
                             '<div style="font-weight:800; font-size:13.5px; color:var(--ts-brown-dark);">' + a.icon + ' ' + window.tsApp.escapeHtml(a.title) + '</div>' +
                             '<div style="font-size:12px; color:var(--ts-muted); margin-top:2px;">' + window.tsApp.escapeHtml(a.desc) + '</div>' +
                         '</div>' +
-                        '<button type="button" class="ts-btn ts-btn-xs ts-btn-brown" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsApp.openPortalTab(\'' + a.actionTab + '\');">Buka ➔</button>' +
+                        '<button type="button" class="ts-btn ts-btn-xs ts-btn-brown" onclick="window.tsApp.openPriorityAlertByIndex(' + idx + ')">' + window.tsApp.escapeHtml(btnTxt) + '</button>' +
                     '</div>';
                 });
                 html += '</div>';
