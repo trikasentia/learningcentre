@@ -112,6 +112,31 @@
             var n = Number(num) || 0;
             return "Rp" + n.toLocaleString("id-ID");
         },
+        parseBiayaNumeric: function(val) {
+            if (typeof val === "number") return isNaN(val) ? 0 : val;
+            var s = String(val === undefined || val === null ? "" : val).trim();
+            if (!s) return 0;
+            var firstPart = s.split(/\s*(?:-|–|—|s\/d|sd|hingga|sampai)\s*/i)[0] || s;
+            var digits = firstPart.replace(/[^0-9]/g, "");
+            return parseInt(digits, 10) || 0;
+        },
+        formatBiaya: function(val) {
+            if (val === undefined || val === null || val === "") return "Rp0";
+            if (typeof val === "number") return this.formatRupiah(val);
+            var s = String(val).trim();
+            if (!s) return "Rp0";
+            var rangeMatch = s.match(/^(?:rp\.?\s*)?([0-9][0-9.,]*)\s*(?:-|–|—|s\/d|sd)\s*(?:rp\.?\s*)?([0-9][0-9.,]*)$/i);
+            if (rangeMatch) {
+                var n1 = parseInt(rangeMatch[1].replace(/[^0-9]/g, ""), 10) || 0;
+                var n2 = parseInt(rangeMatch[2].replace(/[^0-9]/g, ""), 10) || 0;
+                return this.formatRupiah(n1) + " – " + this.formatRupiah(n2);
+            }
+            if (/^(?:rp\.?\s*)?[0-9][0-9.,]*$/i.test(s)) {
+                var n = parseInt(s.replace(/[^0-9]/g, ""), 10) || 0;
+                return this.formatRupiah(n);
+            }
+            return s;
+        },
         getTodayISO: function() {
             var d = new Date();
             return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -330,13 +355,17 @@
             var todayDay = todayD.getDate();
             var todayMonthKey = todayD.getFullYear() + "-" + String(todayD.getMonth() + 1).padStart(2, "0");
 
+            var escJs = window.tsApp.escapeJsStr;
+            var bulanShort = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
             // 0.5. Peringatan Cuti Akan Berakhir (Minggu ke-2 bulan terakhir cuti, Khusus Manager & Admin)
             if (user && (user.role === "manager" || user.role === "admin")) {
                 allStudents.forEach(function(s) {
                     if (s.status === "Cuti" && s.cutiEnd) {
                         if (s.cutiEnd === todayMonthKey && todayDay >= 8 && todayDay <= 14) {
                             var nextMonthD = new Date(todayD.getFullYear(), todayD.getMonth() + 1, 1);
-                            var nextMonthStr = window.tsApp.formatTanggalIndo(nextMonthD.toISOString()).split(" ")[1] + " " + nextMonthD.getFullYear();
+                            var nextMonthStr = bulanShort[nextMonthD.getMonth()] + " " + nextMonthD.getFullYear();
+                            var cutiWaMsg = "Halo " + (s.ortuNama || "Bapak/Ibu") + ", kami dari Trika Sentia mengingatkan bahwa masa cuti ananda " + s.nama + " akan berakhir bulan ini. Apakah ananda akan aktif kembali mulai bulan depan?";
                             alerts.push({
                                 type: "info",
                                 icon: "🏖️",
@@ -345,7 +374,7 @@
                                 actionTab: "siswa-mutasi",
                                 btnLabel: "Buka Cuti ➔",
                                 target: { kind: "cuti-ending", studentId: s.id, highlightText: s.nama },
-                                customBtn: '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsApp.openWhatsApp(\'' + esc(s.ortuWa) + '\', \'Halo ' + esc(s.ortuNama) + ', kami dari Trika Sentia mengingatkan bahwa masa cuti ananda ' + esc(s.nama) + ' akan berakhir bulan ini. Apakah ananda akan aktif kembali mulai bulan depan?\')">💬 WA Ortu</button>'
+                                customBtn: '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsApp.openWhatsApp(\'' + escJs(s.ortuWa) + '\', decodeURIComponent(\'' + encodeURIComponent(cutiWaMsg) + '\'))">💬 WA Ortu</button>'
                             });
                         }
                     }
@@ -384,7 +413,33 @@
                 });
             }
 
+            // 0.7. Pengingat Tenggat Pembayaran SPP H-1 (dan Hari H) untuk Siswa Belum Bayar
+            if (user && (user.role === "manager" || user.role === "admin")) {
+                var sppDueDay = Math.min(28, Math.max(2, Number(cfg.sppDueDay) || 10));
+                if (todayDay === sppDueDay - 1 || todayDay === sppDueDay) {
+                    var sppMonthRec = (window.tsDB.get("sppRecords") || {})[todayMonthKey] || {};
+                    var unpaidRegStudents = allStudents.filter(function(s) {
+                        return s.status === "Aktif" && !s.isBimbelKhusus && !(sppMonthRec[s.id] && sppMonthRec[s.id].paid);
+                    });
+                    if (unpaidRegStudents.length > 0) {
+                        var isHMinus1 = (todayDay === sppDueDay - 1);
+                        var sampleNames = unpaidRegStudents.slice(0, 3).map(function(s) { return s.nama; }).join(", ") + (unpaidRegStudents.length > 3 ? " (+" + (unpaidRegStudents.length - 3) + " lainnya)" : "");
+                        alerts.push({
+                            type: "warning",
+                            icon: "⏰",
+                            title: (isHMinus1 ? "H-1 Tenggat SPP (Tgl " + sppDueDay + "): " : "Hari H Tenggat SPP (Tgl " + sppDueDay + "): ") + unpaidRegStudents.length + " Siswa Belum Bayar",
+                            desc: "Siswa belum lunas bulan ini: " + sampleNames + ". Klik tombol untuk melihat daftar & kirim pengingat WA.",
+                            actionTab: "spp-keuangan",
+                            btnLabel: "Cek Belum Bayar ➔",
+                            target: { kind: "spp-due-unpaid" },
+                            customBtn: '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsApp.navigateToAlertTarget({kind:\'spp-due-unpaid\'})">💳 Cek Belum Bayar</button>'
+                        });
+                    }
+                }
+            }
+
             // 1A. Siswa Alpha >= batas (default 5x)
+            var escJsSafe = window.tsApp.escapeJsStr;
             var alphaRes = window.tsDB.get("alphaResolutions") || {};
             allStudents.forEach(function(s) {
                 if (s.status !== "Aktif") return;
@@ -400,7 +455,7 @@
                         actionTab: "siswa-mutasi",
                         btnLabel: "Buka Mutasi ➔",
                         target: { kind: "alpha", studentId: s.id, programId: s.programId || "ALL", highlightText: s.nama },
-                        customBtn: '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsApp.handleAlertAction(\'ALPHA\', \'' + esc(s.id) + '\', \'' + esc(s.ortuWa) + '\', \'' + esc(s.ortuNama) + '\', \'' + esc(s.nama) + '\', ' + alpha + ')">💬 WA Ortu</button>'
+                        customBtn: '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsApp.handleAlertAction(\'ALPHA\', \'' + escJsSafe(s.id) + '\', \'' + escJsSafe(s.ortuWa) + '\', \'' + escJsSafe(s.ortuNama) + '\', \'' + escJsSafe(s.nama) + '\', ' + alpha + ')">💬 WA Ortu</button>'
                     });
                 }
             });
@@ -416,11 +471,11 @@
                         type: "warning",
                         icon: "⏰",
                         title: "Siswa Terlambat: " + st.nama,
-                        desc: "Dilaporkan terlambat oleh " + esc(l.notifiedBy) + " hari ini. Hubungi orang tua (" + st.ortuNama + ").",
+                        desc: "Dilaporkan terlambat oleh " + (l.notifiedBy || "Tutor") + " hari ini. Hubungi orang tua (" + st.ortuNama + ").",
                         actionTab: "absensi-tutor",
                         btnLabel: "Buka Presensi ➔",
                         target: { kind: "late", slotId: l.slotId || l.classId || "", date: l.date || window.tsApp.getTodayISO(), highlightText: st.nama },
-                        customBtn: '<button type="button" class="ts-btn ts-btn-orange ts-btn-xs" onclick="window.tsApp.handleAlertAction(\'LATE\', \'' + esc(l.id) + '\', \'' + esc(st.ortuWa) + '\', \'' + esc(st.ortuNama) + '\', \'' + esc(st.nama) + '\', 0)">💬 WA Ortu</button>'
+                        customBtn: '<button type="button" class="ts-btn ts-btn-orange ts-btn-xs" onclick="window.tsApp.handleAlertAction(\'LATE\', \'' + escJsSafe(l.id) + '\', \'' + escJsSafe(st.ortuWa) + '\', \'' + escJsSafe(st.ortuNama) + '\', \'' + escJsSafe(st.nama) + '\', 0)">💬 WA Ortu</button>'
                     });
                 });
             }
@@ -552,6 +607,15 @@
                 this.openPortalTab("siswa-mutasi");
                 if (window.tsSiswaMutasi) window.tsSiswaMutasi.setSubTab("cuti");
                 this.highlightElementInPortal("tbody tr", t.highlightText || "");
+                return;
+            }
+
+            if (t.kind === "spp-due-unpaid") {
+                this.openPortalTab("spp-keuangan");
+                if (window.tsSpp) {
+                    if (typeof window.tsSpp.setSubTab === "function") window.tsSpp.setSubTab("spp");
+                    if (typeof window.tsSpp.setFilter === "function") window.tsSpp.setFilter(this.getMonthKey(), "ALL", "UNPAID", "");
+                }
                 return;
             }
 
@@ -1120,20 +1184,30 @@
             if (window.tsAuth.isLoggedIn()) this.switchView("portal");
             else this.openModal("modal-login-staf");
         },
-        handleLoginSubmit: function(e) {
+        handleLoginSubmit: async function(e) {
             e.preventDefault();
             var u = document.getElementById("login-username").value;
             var p = document.getElementById("login-password").value;
-            var res = window.tsAuth.login(u, p);
-            if (!res.ok) {
-                this.toast(res.message, "error");
-                return;
-            }
-            this.closeModal("modal-login-staf");
-            this.toast("Selamat datang, " + window.tsDB.getStaffGreetingName(res.user) + "!", "success");
-            this.switchView("portal");
-            if (typeof window.tsApp.checkResetVerificationHash === "function") {
-                window.tsApp.checkResetVerificationHash();
+            var btn = e.target ? e.target.querySelector('button[type="submit"]') : null;
+            var oldTxt = btn ? btn.textContent : "";
+            if (btn) { btn.disabled = true; btn.textContent = "⏳ Memverifikasi & Memuat Data..."; }
+
+            try {
+                var res = (typeof window.tsAuth.loginAsync === "function")
+                    ? await window.tsAuth.loginAsync(u, p)
+                    : window.tsAuth.login(u, p);
+                if (!res.ok) {
+                    this.toast(res.message, "error");
+                    return;
+                }
+                this.closeModal("modal-login-staf");
+                this.toast("Selamat datang, " + window.tsDB.getStaffGreetingName(res.user) + "!", "success");
+                this.switchView("portal");
+                if (typeof window.tsApp.checkResetVerificationHash === "function") {
+                    window.tsApp.checkResetVerificationHash();
+                }
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = oldTxt || "Masuk ke Portal Tim ➔"; }
             }
         },
         handleLogout: function() {
@@ -1805,7 +1879,7 @@
     window.tsApp.triggerPwaInstall = function() {
         var isIos = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
         if (isIos) {
-            window.tsApp.dialog("alert", "📲 Instal Aplikasi di iPhone/iPad", "Untuk menginstal aplikasi Trika Sentia di iOS:\n\n1. Ketuk ikon <b>Share (Bagikan)</b> di menu bawah browser Safari.\n2. Gulir ke bawah dan pilih <b>Add to Home Screen (Tambah ke Layar Utama)</b>.\n3. Ketuk <b>Add (Tambah)</b> di sudut kanan atas.", "");
+            window.tsApp.dialog("alert", "📲 Instal Aplikasi di iPhone/iPad", "Untuk menginstal aplikasi Trika Sentia di iOS:\n\n1. Ketuk ikon Share (Bagikan) di menu bawah browser Safari.\n2. Gulir ke bawah dan pilih Add to Home Screen (Tambah ke Layar Utama).\n3. Ketuk Add (Tambah) di sudut kanan atas.", "");
         } else if (deferredPrompt) {
             deferredPrompt.prompt();
             deferredPrompt.userChoice.then(function(choiceResult) {
@@ -1816,7 +1890,7 @@
                 deferredPrompt = null;
             });
         } else {
-            window.tsApp.dialog("alert", "📲 Instal Aplikasi Android/Chrome", "Untuk menginstal aplikasi ini, silakan ketuk menu titik tiga di pojok kanan atas browser, lalu pilih <b>Tambahkan ke Layar Utama / Install App</b>.", "");
+            window.tsApp.dialog("alert", "📲 Instal Aplikasi Android/Chrome", "Untuk menginstal aplikasi ini, silakan ketuk menu titik tiga di pojok kanan atas browser, lalu pilih Tambahkan ke Layar Utama / Install App.", "");
         }
     };
 

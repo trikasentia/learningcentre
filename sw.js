@@ -2,7 +2,7 @@
    TRIKA SENTIA — SERVICE WORKER (PWA & FIREBASE PUSH NOTIFICATIONS)
    ========================================================================= */
 
-var CACHE_NAME = "trika-sentia-v6";
+var CACHE_NAME = "trika-sentia-v7";
 var CORE_ASSETS = [
     "./",
     "./index.html",
@@ -61,10 +61,19 @@ self.addEventListener("activate", function(event) {
 
 self.addEventListener("fetch", function(event) {
     if (event.request.method !== "GET") return;
+    var reqUrl;
+    try {
+        reqUrl = new URL(event.request.url);
+    } catch (e) {
+        return;
+    }
+    // Hanya cache aset statis dari domain aplikasi sendiri (jangan cache API Firebase/Cloudinary/GDrive)
+    if (reqUrl.origin !== self.location.origin) return;
+
     event.respondWith(
         fetch(event.request)
             .then(function(networkRes) {
-                if (networkRes && networkRes.status === 200) {
+                if (networkRes && networkRes.status === 200 && networkRes.type === "basic") {
                     var resClone = networkRes.clone();
                     caches.open(CACHE_NAME).then(function(cache) {
                         cache.put(event.request, resClone);
@@ -79,36 +88,30 @@ self.addEventListener("fetch", function(event) {
 });
 
 // =========================================================================
-// FIREBASE CLOUD MESSAGING (BACKGROUND PUSH NOTIFICATIONS)
+// FIREBASE CLOUD MESSAGING (BACKGROUND PUSH NOTIFICATIONS — SDK v10 COMPAT)
 // =========================================================================
-importScripts('https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js');
-importScripts('https://www.gstatic.com/firebasejs/8.10.1/firebase-messaging.js');
+importScripts("https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js");
+importScripts("https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging-compat.js");
 
 firebase.initializeApp({
-  apiKey: "AIzaSyCQB1IfInDdd82PmcTeirG_uBrcTUSMZYY",
-  projectId: "trika-sentia",
-  messagingSenderId: "394389832173",
-  appId: "1:394389832173:web:128fed31b943261064e7e4"
+    apiKey: "AIzaSyCQB1IfInDdd82PmcTeirG_uBrcTUSMZYY",
+    projectId: "trika-sentia",
+    messagingSenderId: "394389832173",
+    appId: "1:394389832173:web:128fed31b943261064e7e4"
 });
 
-const messaging = firebase.messaging();
+var messaging = firebase.messaging();
 
-// Menangkap notifikasi saat aplikasi sedang ditutup / HP di dalam saku
 messaging.onBackgroundMessage(function(payload) {
-  console.log("Notifikasi Background Diterima: ", payload);
-  const notificationTitle = payload.notification.title || 'Trika Sentia';
-  const notificationOptions = {
-    body: payload.notification.body,
-    icon: './icon-192.png',
-    badge: './icon-192.png'
-  };
-  return self.registration.showNotification(notificationTitle, notificationOptions);
-});
-
-// Aksi saat user mengklik notifikasi (membuka kembali aplikasi)
-self.addEventListener('notificationclick', function(event) {
-  event.notification.close();
-  event.waitUntil(clients.openWindow('/')); // Akan membuka halaman utama
+    var notif = (payload && payload.notification) ? payload.notification : {};
+    var data = (payload && payload.data) ? payload.data : {};
+    var notificationTitle = notif.title || data.title || "Trika Sentia";
+    var notificationOptions = {
+        body: notif.body || data.body || "Ada pembaruan baru di Trika Sentia.",
+        icon: "./icon-192.png",
+        badge: "./icon-192.png"
+    };
+    return self.registration.showNotification(notificationTitle, notificationOptions);
 });
 
 self.addEventListener("notificationclick", function(event) {

@@ -294,9 +294,15 @@
                 status: "Menunggu",
                 createdAt: new Date().toISOString()
             };
-            list.unshift(entry);
-            window.tsDB.set("waitingList", list);
-            window.tsApp.updateAlertBadge();
+            if (window.tsFirebase && window.tsFirebase.isReady() && !(window.tsAuth && window.tsAuth.isLoggedIn())) {
+                window.tsFirebase.submitPublicWaitingList(entry).catch(function() {
+                    window.tsApp.toast("⚠️ Gagal mengirim ke Cloud, silakan lanjut konfirmasi via WhatsApp.", "error");
+                });
+            } else {
+                list.unshift(entry);
+                window.tsDB.set("waitingList", list);
+                window.tsApp.updateAlertBadge();
+            }
 
             document.getElementById("pub-form-registration").reset();
             this.onProgramSelectChange();
@@ -383,10 +389,12 @@
 
             programOptionsHtml += '<option value="' + esc(p.id) + '">' + esc(p.nama) + ' (' + esc(p.jenjang) + ') — ' + (q.isFull ? 'FULL / Waiting List' : 'Tersedia') + '</option>';
 
-            var hasPromo = p.biayaPromo && Number(p.biayaPromo) < Number(p.biayaPerBulan);
+            var fmtB = function(v) { return window.tsApp.formatBiaya ? window.tsApp.formatBiaya(v) : rp(v); };
+            var numB = function(v) { return window.tsApp.parseBiayaNumeric ? window.tsApp.parseBiayaNumeric(v) : (Number(v) || 0); };
+            var hasPromo = numB(p.biayaPromo) > 0 && (numB(p.biayaPromo) < numB(p.biayaPerBulan) || String(p.biayaPromo).indexOf("-") !== -1);
             var priceDisplay = hasPromo
-                ? '<span class="pub-price-strike">' + rp(p.biayaPerBulan) + '</span><span class="pub-price-main">' + rp(p.biayaPromo) + '</span><small style="color:var(--ts-muted);"> /bulan</small>'
-                : '<span class="pub-price-main">' + rp(p.biayaPerBulan) + '</span><small style="color:var(--ts-muted);"> /bulan</small>';
+                ? '<span class="pub-price-strike">' + fmtB(p.biayaPerBulan) + '</span><span class="pub-price-main">' + fmtB(p.biayaPromo) + '</span><small style="color:var(--ts-muted);"> /bulan</small>'
+                : '<span class="pub-price-main">' + fmtB(p.biayaPerBulan) + '</span><small style="color:var(--ts-muted);"> /bulan</small>';
 
             programsHtml +=
                 '<article class="pub-program-card">' +
@@ -412,7 +420,7 @@
                             '</div>' +
                             '<div style="text-align:right;">' +
                                 '<div style="font-size:11px; font-weight:700; color:var(--ts-muted);">Per Pertemuan</div>' +
-                                '<strong style="color:var(--ts-brown); font-size:14px;">' + rp(p.biayaPerPertemuan) + '</strong>' +
+                                '<strong style="color:var(--ts-brown); font-size:14px;">' + fmtB(p.biayaPerPertemuan) + '</strong>' +
                             '</div>' +
                         '</div>' +
                         '<div class="pub-prog-actions">' +

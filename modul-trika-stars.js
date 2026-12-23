@@ -61,8 +61,9 @@
     }
 
     function getEmployees() {
-        var users = window.tsDB.get("users") || [];
-        return users.filter(function(u) { return u && (u.id || u.username); });
+        var users = window.tsDB.get("users") || {};
+        var list = Array.isArray(users) ? users : Object.values(users);
+        return list.filter(function(u) { return u && u.active !== false && (u.id || u.username); });
     }
 
     function getConfig() {
@@ -780,9 +781,8 @@
                         '<select id="ts-na-kat" class="ts-select">' +
                             '<option value="A. Kehadiran & Kedisiplinan">A. Kehadiran &amp; Kedisiplinan</option>' +
                             '<option value="B. Kebersihan & Tanggung Jawab">B. Kebersihan &amp; Tanggung Jawab</option>' +
-                            '<option value="C. Kualitas Pembelajaran">C. Kualitas Pembelajaran</option>' +
-                            '<option value="D. Kerja Sama & Pengembangan Diri">D. Kerja Sama &amp; Pengembangan Diri</option>' +
-                            '<option value="E. Pengurangan Stars">E. Pengurangan Stars</option>' +
+                            '<option value="C. Kerja Sama & Pengembangan Diri">C. Kerja Sama &amp; Pengembangan Diri</option>' +
+                            '<option value="D. Pengurangan Stars">D. Pengurangan Stars</option>' +
                         '</select>' +
                     '</div>' +
                     '<div class="ts-form-group"><label class="ts-label">Nama Aktivitas *</label><input type="text" id="ts-na-lbl" class="ts-input" required></div>' +

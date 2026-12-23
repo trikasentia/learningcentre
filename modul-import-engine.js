@@ -377,16 +377,20 @@
                 _parsedRows.forEach(function(r, i) {
                     var nama = cleanStr(r[0]);
                     if (!nama) return;
+                    var jenisKelasVal = matchClassType(r[4]);
+                    var rawKelas = cleanStr(r[4]).toLowerCase();
+                    var isKhususVal = (jenisKelasVal === "Intensif" || rawKelas.indexOf("khusus") !== -1 || cleanStr(r[9]).toLowerCase().indexOf("khusus") !== -1);
                     students.push({
                         id: "std_" + Date.now() + "_" + i,
                         nama: nama,
+                        isBimbelKhusus: isKhususVal,
                         sekolah: cleanStr(r[6]) || "",
                         alamat: cleanStr(r[7]) || "",
                         catatanKhusus: cleanStr(r[8]) || "",
                         ortuNama: cleanStr(r[1]) || "Orang Tua",
                         ortuWa: cleanStr(r[2]) || "",
                         programId: matchProgramId(r[3]),
-                        jenisKelas: matchClassType(r[4]),
+                        jenisKelas: jenisKelasVal,
                         tglMasuk: cleanStr(r[5]) || today,
                         tglKeluar: "",
                         status: "Aktif",
@@ -455,12 +459,15 @@
                     if (!spp[mk]) spp[mk] = {};
 
                     var prog = progsMap[st.programId];
-                    var baseTarif = prog ? (Number(prog.biayaPromo || prog.biayaPerBulan) || 0) : 0;
+                    var promoN = prog ? window.tsApp.parseBiayaNumeric(prog.biayaPromo) : 0;
+                    var normalN = prog ? window.tsApp.parseBiayaNumeric(prog.biayaPerBulan) : 0;
+                    var baseTarif = promoN > 0 ? promoN : normalN;
                     var disc = Math.max(0, Math.min(baseTarif, parseNum(r[2])));
-                    var method = cleanStr(r[3]).toLowerCase().indexOf("trans") !== -1 ? "Transfer" : "Cash";
+                    var rawM = cleanStr(r[3]).toLowerCase();
+                    var method = rawM.indexOf("trans") !== -1 ? "Transfer" : (rawM.indexOf("qris") !== -1 ? "QRIS" : "Cash");
                     var wantPaid = cleanStr(r[4]).toLowerCase().indexOf("lunas") !== -1;
                     // Jika Transfer tanpa bukti saat import, simpan dulu metode & diskonnya (belum lunas sampai bukti diupload)
-                    var isPaidFinal = wantPaid && (method === "Cash");
+                    var isPaidFinal = wantPaid && (method === "Cash" || method === "QRIS");
 
                     spp[mk][st.id] = {
                         paid: isPaidFinal,

@@ -24,7 +24,10 @@
     }
 
     function bersihkanTeksSoal(teks) {
-        var s = String(teks || "").trim();
+        var s = String(teks || "")
+            .replace(/^\s*#{1,6}\s*/gm, "")
+            .replace(/#{2,}/g, "")
+            .trim();
         s = s.replace(/^\d+[\.\)]\s*/, "");
         while (s.toLowerCase().endsWith("<br>")) s = s.slice(0, -4).trim();
         return s;
@@ -600,7 +603,7 @@
             // EXPORT WORD (.doc)
             if (st.format === "word") {
                 var wordHtml =
-                    '<html xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="[http://www.w3.org/TR/REC-html40](http://www.w3.org/TR/REC-html40)">' +
+                    '<html xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
                     '<head><meta charset="utf-8"><title>' + escHtml(judulUpper) + '</title>' +
                     '<style>p.MsoNormal, div.MsoNormal { margin:0in; font-size:10pt; font-family:"Times New Roman",Times,serif; } @page Section1 { size:595.3pt 841.9pt; margin:36pt 36pt 0pt 36pt; } div.Section1 { page:Section1; } @page Section2 { size:595.3pt 841.9pt; margin:10pt 36pt 36pt 36pt; mso-columns:2 even 21.3pt; } div.Section2 { page:Section2; } @page Section3 { size:595.3pt 841.9pt; margin:36pt 36pt 14.4pt 36pt; } div.Section3 { page:Section3; }</style></head>' +
                     '<body lang="ID"><div class="Section1">' + kopAktif + identitasSoalHtml + '</div><br clear="all" style="page-break-before:auto; mso-break-type:section-break"><div class="Section2">' + soalHtml + '</div>';
@@ -631,7 +634,7 @@
             var pdfHtml =
                 '<!DOCTYPE html><html><head><meta charset="utf-8"><base href="' + baseHref + '"><title>' + escHtml(judulUpper) + '</title>' +
                 '<script>window.MathJax = { tex: { inlineMath: [["$","$"],["\\\\(","\\\\)"]], displayMath: [["$$","$$"],["\\\\[","\\\\]"]] }, startup: { pageReady: function() { return MathJax.startup.defaultPageReady().then(function() { window.mathjaxRendered = true; }); } } };</script>' +
-                '<script async src="[https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js](https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js)"></script>' +
+                '<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>' +
                 '<style>' + pageRule + ' * { box-sizing:border-box; -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; } body { font-family:"Times New Roman",Times,serif; font-size:10pt; color:#000; margin:0; padding:0; background:#fff; } img { max-width:100%; height:auto; } .satu-kolom { width:100%; text-align:left; } .dua-kolom { column-count:2; column-gap:2.13ch; width:100%; text-align:left; column-fill:auto; } .soal-item-cetak, .dua-kolom p { break-inside:auto !important; page-break-inside:auto !important; orphans:1; widows:1; } .page-break { page-break-before:always; break-before:page; }</style></head>' +
                 '<body><div class="satu-kolom">' + kopAktif + identitasSoalHtml + '</div><div class="dua-kolom">' + soalHtml + '</div>';
             ljkPages.forEach(function(pHtml) { pdfHtml += '<div class="page-break satu-kolom">' + pHtml + '</div>'; });
@@ -1364,7 +1367,7 @@
                 if (adaIS && isIndices.length > 0) {
                     if (!window.Tesseract && typeof window.tsLoadExtScript === "function") {
                         toast.innerHTML = "⏳ Memuat Mesin Pembaca Huruf (Tesseract)...";
-                        await window.tsLoadExtScript("[https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js](https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js)");
+                        await window.tsLoadExtScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
                     }
                     if (window.Tesseract) {
                         try { worker = await window.Tesseract.createWorker("ind"); }

@@ -386,16 +386,23 @@
             var todayOutStr = shiftToday.active ? shiftToday.end : "Lembur/Libur";
 
             if (actionType === "in") {
+                var lateMinutes = 0;
+                if (shiftToday.active && shiftToday.start) {
+                    var diffMin = window.tsDB.timeToMinutes(nowTime) - window.tsDB.timeToMinutes(shiftToday.start);
+                    if (diffMin > 0) lateMinutes = diffMin;
+                }
                 var newRec = {
                     id: recId,
                     date: today,
                     username: user.username,
                     nama: user.nama,
                     role: user.role,
+                    scheduledCheckIn: shiftToday.active ? shiftToday.start : "Libur/Lembur",
                     scheduledCheckout: todayOutStr,
                     checkIn: nowTime,
                     checkOut: "",
-                    networkIn: locNote,
+                    lateMinutes: lateMinutes,
+                    networkIn: locNote + (lateMinutes > 0 ? " • ⚠️ Terlambat " + lateMinutes + " mnt" : " • ✅ Tepat Waktu"),
                     networkOut: "",
                     earlyCheckoutStatus: "",
                     earlyCheckoutReason: "",
@@ -404,7 +411,12 @@
                 if (idx !== -1) list[idx].checkIn = list[idx].checkIn || nowTime;
                 else list.unshift(newRec);
                 window.tsDB.set("adminCheckins", list);
-                window.tsApp.toast("Check-in berhasil pada pukul " + nowTime + " WIB!", "success");
+                window.tsApp.toast(
+                    lateMinutes > 0
+                        ? "Check-in berhasil pukul " + nowTime + " WIB (tercatat terlambat " + lateMinutes + " mnt)."
+                        : "Check-in berhasil pada pukul " + nowTime + " WIB!",
+                    lateMinutes > 0 ? "" : "success"
+                );
             } else {
                 if (idx === -1) {
                     window.tsApp.toast("Silakan Check-in terlebih dahulu sebelum Check-out.", "error");
@@ -720,17 +732,22 @@
         },
 
         // === KALENDER HARIAN PRIBADI (ISI SLOT KOSONG: KETIK & TAMBAH FOTO) ===
-        handleCalPhotoUpload: function(inputEl) {
+        handleCalPhotoUpload: async function(inputEl) {
             var file = inputEl.files && inputEl.files[0];
             if (!file) return;
-            compressProofImage(file, function(dataUrl) {
-                _draftCalPhoto = dataUrl;
+            window.tsApp.toast("⏳ Mengunggah foto aktivitas ke Cloudinary...", "");
+            try {
+                var cloudUrl = await uploadTaskProofToCloudinary(file);
+                _draftCalPhoto = cloudUrl;
                 var prev = document.getElementById("f-scal-photo-preview");
-                if (prev && dataUrl) {
-                    prev.src = dataUrl;
+                if (prev && cloudUrl) {
+                    prev.src = cloudUrl;
                     prev.style.display = "block";
                 }
-            });
+                window.tsApp.toast("✅ Foto aktivitas siap disimpan!", "success");
+            } catch (err) {
+                window.tsApp.toast("❌ Gagal unggah foto ke Cloud: " + (err ? err.message : "Cek koneksi internet."), "error");
+            }
         },
 
         renderCalDraftTodos: function() {
@@ -1040,8 +1057,11 @@
             var actArr = Array.isArray(calLogs[getLogKey(dateStr, emp.username)]) ? calLogs[getLogKey(dateStr, emp.username)] : [];
 
             var roleLabel = emp.role === "fulltimer" ? "Full Timer" : (emp.role === "admin" ? "Admin" : "Tutor");
-            var workInfo = (emp.role === "admin" || emp.role === "fulltimer")
-                ? ' • Kerja ' + esc(emp.workStart || "09:00") + '–' + esc(emp.checkoutTime || "18:00")
+            var empShift = (emp.role === "admin" || emp.role === "fulltimer")
+                ? window.tsDB.getUserWorkShiftForDay(emp, dateStr)
+                : null;
+            var workInfo = empShift
+                ? (empShift.active ? (' • Kerja ' + esc(empShift.start) + '–' + esc(empShift.end)) : ' • Hari Libur')
                 : '';
             var cardStyle = isSelected
                 ? 'border:2px solid var(--ts-orange); background:#FFF4E5; box-shadow:0 6px 16px rgba(245,138,31,0.2);'

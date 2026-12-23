@@ -19,12 +19,13 @@
 
     function getPendingResetRecord() {
         try {
+            var cloudObj = (window.tsDB && typeof window.tsDB.get === "function") ? window.tsDB.get("pendingReset") : null;
             var raw = localStorage.getItem(RESET_TOKEN_KEY);
-            if (!raw) return null;
-            var obj = JSON.parse(raw);
+            var obj = (cloudObj && cloudObj.token) ? cloudObj : (raw ? JSON.parse(raw) : null);
             if (!obj || !obj.token) return null;
             if (obj.expiresAt && Date.now() > Number(obj.expiresAt)) {
                 localStorage.removeItem(RESET_TOKEN_KEY);
+                if (window.tsDB && typeof window.tsDB.set === "function") window.tsDB.set("pendingReset", {});
                 return null;
             }
             return obj;
@@ -264,9 +265,9 @@
                         '<div class="ts-form-group"><label class="ts-label">Warna</label><select id="f-pr-warna" class="ts-select"><option value="coral"' + (p && p.warnaTag === "coral" ? " selected" : "") + '>Coral</option><option value="orange"' + (!p || p.warnaTag === "orange" ? " selected" : "") + '>Oranye</option><option value="teal"' + (p && p.warnaTag === "teal" ? " selected" : "") + '>Hijau Sage</option><option value="brown"' + (p && p.warnaTag === "brown" ? " selected" : "") + '>Cokelat</option><option value="blue"' + (p && p.warnaTag === "blue" ? " selected" : "") + '>Biru (SMA)</option><option value="purple"' + (p && p.warnaTag === "purple" ? " selected" : "") + '>Ungu (TKA SD)</option><option value="indigo"' + (p && p.warnaTag === "indigo" ? " selected" : "") + '>Indigo (TKA SMP)</option></select></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Pertemuan / Bln *</label><input type="number" id="f-pr-pert" class="ts-input" min="1" value="' + (p ? p.jumlahPertemuan : 12) + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Durasi (Menit) *</label><input type="number" id="f-pr-dur" class="ts-input" min="30" value="' + (p ? p.durasiMenit : 90) + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Biaya / Sesi (Rp) *</label><input type="number" id="f-pr-bpert" class="ts-input" min="0" value="' + (p ? p.biayaPerPertemuan : 20000) + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Biaya Normal / Bln (Rp) *</label><input type="number" id="f-pr-bbulan" class="ts-input" min="0" value="' + (p ? p.biayaPerBulan : 200000) + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Biaya Promo (0 = non-promo)</label><input type="number" id="f-pr-bpromo" class="ts-input" min="0" value="' + (p ? (p.biayaPromo || 0) : 0) + '"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Biaya / Sesi (Rp) *</label><input type="text" id="f-pr-bpert" class="ts-input" value="' + esc(p ? p.biayaPerPertemuan : 20000) + '" placeholder="Contoh: 20000 atau 15000-25000" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Biaya Normal / Bln (Rp) *</label><input type="text" id="f-pr-bbulan" class="ts-input" value="' + esc(p ? p.biayaPerBulan : 200000) + '" placeholder="Contoh: 200000 atau 190000-230000" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Biaya Promo (0 = non-promo)</label><input type="text" id="f-pr-bpromo" class="ts-input" value="' + esc(p ? (p.biayaPromo || 0) : 0) + '" placeholder="0 atau 150000-190000"></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Max Siswa / Kelas *</label><input type="number" id="f-pr-max" class="ts-input" min="1" value="' + (p ? p.maxSiswaPerKelas : 10) + '" required></div>' +
                         '<div class="ts-form-group full-span"><label class="ts-label">Deskripsi *</label><textarea id="f-pr-desc" class="ts-textarea" rows="2" required>' + esc(p ? p.deskripsi : "") + '</textarea></div>' +
                     '</div>' +
@@ -286,9 +287,9 @@
                 warnaTag: document.getElementById("f-pr-warna").value,
                 jumlahPertemuan: parseInt(document.getElementById("f-pr-pert").value, 10) || 12,
                 durasiMenit: parseInt(document.getElementById("f-pr-dur").value, 10) || 60,
-                biayaPerPertemuan: parseInt(document.getElementById("f-pr-bpert").value, 10) || 0,
-                biayaPerBulan: parseInt(document.getElementById("f-pr-bbulan").value, 10) || 0,
-                biayaPromo: parseInt(document.getElementById("f-pr-bpromo").value, 10) || 0,
+                biayaPerPertemuan: (function(v){ var s = String(v || "").trim(); return (!s || s === "0") ? 0 : (/^[0-9]+$/.test(s) ? (parseInt(s, 10) || 0) : s); })(document.getElementById("f-pr-bpert").value),
+                biayaPerBulan: (function(v){ var s = String(v || "").trim(); return (!s || s === "0") ? 0 : (/^[0-9]+$/.test(s) ? (parseInt(s, 10) || 0) : s); })(document.getElementById("f-pr-bbulan").value),
+                biayaPromo: (function(v){ var s = String(v || "").trim(); return (!s || s === "0") ? 0 : (/^[0-9]+$/.test(s) ? (parseInt(s, 10) || 0) : s); })(document.getElementById("f-pr-bpromo").value),
                 maxSiswaPerKelas: parseInt(document.getElementById("f-pr-max").value, 10) || 10,
                 deskripsi: document.getElementById("f-pr-desc").value.trim(), foto: ""
             };
@@ -354,9 +355,11 @@
             var igEl = document.getElementById("cfg-ig");
             var emEl = document.getElementById("cfg-email");
             var alphaEl = document.getElementById("cfg-alpha");
+            var dueEl = document.getElementById("cfg-spp-due");
             if (igEl) cfg.instagram = igEl.value.trim();
             if (emEl) cfg.email = emEl.value.trim();
             if (alphaEl) cfg.alphaThreshold = Math.max(1, parseInt(alphaEl.value, 10) || 5);
+            if (dueEl) cfg.sppDueDay = Math.min(28, Math.max(2, parseInt(dueEl.value, 10) || 10));
             window.tsDB.set("config", cfg);
             window.tsDB.logAudit("Ubah Profil Bimbel", "Profil & kontak Trika Sentia diperbarui.");
             window.tsApp.toast("Profil bimbel berhasil disimpan & tersinkron ke Web Publik!", "success");
@@ -739,6 +742,7 @@
                 expiresAt: expiresAt
             };
             localStorage.setItem(RESET_TOKEN_KEY, JSON.stringify(payload));
+            window.tsDB.set("pendingReset", payload);
             window.tsDB.logAudit("Minta Verifikasi Reset", "Link verifikasi reset dibuat untuk " + targetEmail + " oleh " + payload.requestedBy);
 
             var emailSubject = "[Trika Sentia] Link Verifikasi Reset Data Sistem";
@@ -812,6 +816,7 @@
 
         cancelPendingReset: function() {
             localStorage.removeItem(RESET_TOKEN_KEY);
+            if (window.tsDB && typeof window.tsDB.set === "function") window.tsDB.set("pendingReset", {});
             if (String(window.location.hash || "").indexOf("#confirm-reset=") === 0) {
                 history.replaceState(null, "", window.location.pathname + window.location.search);
             }
@@ -1312,8 +1317,9 @@
 
                 window.tsApp.toast("Tanda tangan berhasil disimpan ke Google Drive!", "success");
                 window.tsApp.closeModal("modal-ts-dynamic");
-                var cont = document.getElementById("portal-main-content");
-                if (cont) window.renderTabDokumenEval(cont);
+                if (window.tsApp && typeof window.tsApp.openPortalTab === "function") {
+                    window.tsApp.openPortalTab(window.tsApp.getActiveTab());
+                }
             } catch (err) {
                 stat.innerHTML = "❌ " + err.message;
                 btn.disabled = false;
@@ -1425,8 +1431,9 @@
         var bodyHtml = "";
 
         if (_setSubTab === "program" && canTab("program")) {
+            var fmtB = function(v) { return window.tsApp.formatBiaya ? window.tsApp.formatBiaya(v) : rp(v); };
             var pRows = progs.map(function(p, idx) {
-                return '<tr><td>' + (idx + 1) + '</td><td><strong>' + esc(p.nama) + '</strong><div class="ts-text-muted" style="font-size:11.5px;">' + esc(p.jenjang) + '</div></td><td>' + p.jumlahPertemuan + 'x/bln • ' + p.durasiMenit + ' mnt</td><td>Sesi: <b>' + rp(p.biayaPerPertemuan) + '</b><br>Bln: <b>' + rp(p.biayaPerBulan) + '</b>' + (p.biayaPromo ? ' <span class="ts-badge ts-badge-orange">Promo ' + rp(p.biayaPromo) + '</span>' : '') + '</td><td>Max ' + p.maxSiswaPerKelas + '</td><td><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsManager.openFormProgram(\'' + esc(p.id) + '\')">✏️ Edit</button></td></tr>';
+                return '<tr><td>' + (idx + 1) + '</td><td><strong>' + esc(p.nama) + '</strong><div class="ts-text-muted" style="font-size:11.5px;">' + esc(p.jenjang) + '</div></td><td>' + p.jumlahPertemuan + 'x/bln • ' + p.durasiMenit + ' mnt</td><td>Sesi: <b>' + fmtB(p.biayaPerPertemuan) + '</b><br>Bln: <b>' + fmtB(p.biayaPerBulan) + '</b>' + (window.tsApp.parseBiayaNumeric(p.biayaPromo) > 0 ? ' <span class="ts-badge ts-badge-orange">Promo ' + fmtB(p.biayaPromo) + '</span>' : '') + '</td><td>Max ' + p.maxSiswaPerKelas + '</td><td><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsManager.openFormProgram(\'' + esc(p.id) + '\')">✏️ Edit</button></td></tr>';
             }).join("");
             bodyHtml = '<div class="portal-toolbar"><strong>Master Program &amp; Biaya</strong><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormProgram()">➕ Tambah Program</button></div><div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Program</th><th>Durasi</th><th>Biaya</th><th>Kuota</th><th>Aksi</th></tr></thead><tbody>' + pRows + '</tbody></table></div>';
         } else if (_setSubTab === "profil" && canTab("profil")) {
@@ -1444,7 +1451,8 @@
                             '<div class="ts-form-group"><label class="ts-label">Instagram</label><input type="text" id="cfg-ig" class="ts-input" value="' + esc(cfg.instagram || "") + '"></div>' +
                             '<div class="ts-form-group"><label class="ts-label">Email Publik</label><input type="email" id="cfg-email" class="ts-input" value="' + esc(cfg.email || "") + '"></div>' +
                             (window.tsAuth.hasRole(["manager", "admin"])
-                                ? '<div class="ts-form-group full-span"><label class="ts-label">Batas Alpha Tindak Lanjut (Default: 5x)</label><input type="number" id="cfg-alpha" class="ts-input" min="1" value="' + (cfg.alphaThreshold || 5) + '"></div>'
+                                ? '<div class="ts-form-group"><label class="ts-label">Batas Alpha Tindak Lanjut (Default: 5x)</label><input type="number" id="cfg-alpha" class="ts-input" min="1" value="' + (cfg.alphaThreshold || 5) + '"></div>' +
+                                  '<div class="ts-form-group"><label class="ts-label">Tanggal Jatuh Tempo SPP (Tgl 2–28) — Notif H-1</label><input type="number" id="cfg-spp-due" class="ts-input" min="2" max="28" value="' + (cfg.sppDueDay || 10) + '"></div>'
                                 : '') +
                         '</div>' +
                         '<div style="display:flex; justify-content:flex-end; margin-top:8px;">' +
@@ -1639,55 +1647,4 @@
         container.innerHTML = tabsHtml + bodyHtml;
     };
 
-    // =====================================================================
-    // AUTO-HOOK: TOMBOL ROOM DOKUMENTASI DI "SESIKU" & KUNCI EDIT SISWA FULL TIMER
-    // =====================================================================
-    function applySesikuAndFullTimerGuards() {
-        var user = (window.tsAuth && typeof window.tsAuth.getUser === "function") ? window.tsAuth.getUser() : null;
-        if (!user) return;
-
-        // 1. Suntikkan tombol "📸 Room Dokumentasi" saat berada di tab Sesiku
-        var activeTab = (window.tsApp && typeof window.tsApp.getActiveTab === "function") ? window.tsApp.getActiveTab() : "";
-        var mainCont = document.getElementById("portal-main-content");
-        if (mainCont && (activeTab === "sesiku" || mainCont.innerHTML.indexOf("Rencana Pembelajaran") !== -1 || mainCont.innerHTML.indexOf("Mood Tracker") !== -1)) {
-            if (!document.getElementById("ts-btn-sesiku-dokumentasi")) {
-                var bar = document.createElement("div");
-                bar.id = "ts-btn-sesiku-dokumentasi";
-                bar.style.cssText = "display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#FFF4E5; border:1.5px solid var(--ts-orange); border-radius:14px; padding:10px 16px; margin-bottom:16px;";
-                bar.innerHTML =
-                    '<div style="font-size:13px; color:var(--ts-brown);"><strong>📸 Room Dokumentasi Kelas &amp; Kegiatan</strong> — ' +
-                        (user.role === "manager" || user.role === "admin" ? "Akses semua file dokumentasi tim." : "Upload &amp; lihat file dokumentasi yang Anda unggah.") +
-                    '</div>' +
-                    '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openRoomDokumentasiFromSesiku()">📸 Buka Room Dokumentasi</button>';
-                mainCont.insertBefore(bar, mainCont.firstChild);
-            }
-        }
-
-        // 2. Full Timer BOLEH Tambah Siswa Baru; tetap kunci Edit/Hapus Siswa Lama
-        if (user.role === "fulltimer") {
-            if (window.tsSiswaMutasi && !window.tsSiswaMutasi.__ftLocked) {
-                window.tsSiswaMutasi.__ftLocked = true;
-                ["deleteSiswa", "openMutasiModal", "saveMutasi"].forEach(function(fnName) {
-                    if (typeof window.tsSiswaMutasi[fnName] === "function") {
-                        var origFn = window.tsSiswaMutasi[fnName];
-                        window.tsSiswaMutasi[fnName] = function() {
-                            var curUser = window.tsAuth.getUser();
-                            if (curUser && curUser.role === "fulltimer") {
-                                window.tsApp.toast("🔒 Menghapus atau memutasi data siswa khusus Manager & Admin.", "error");
-                                return;
-                            }
-                            return origFn.apply(this, arguments);
-                        };
-                    }
-                });
-            }
-            if (mainCont) {
-                mainCont.querySelectorAll('button[onclick*="tsSiswaMutasi.openFormSiswa(\'"], button[onclick*="tsSiswaMutasi.deleteSiswa"], button[onclick*="tsSiswaMutasi.openMutasiModal"]').forEach(function(btn) {
-                    btn.style.display = "none";
-                });
-            }
-        }
-    }
-
-    setInterval(applySesikuAndFullTimerGuards, 350);
-})();
+    })();

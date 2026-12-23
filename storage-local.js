@@ -554,16 +554,14 @@
                 { id: "act_presensi",  kategori: "A. Kehadiran & Kedisiplinan",  label: "Mengisi presensi mengajar",                     points: 1,  maxPerMonth: 0,  note: "Setiap hari mengajar" },
                 // B. Kebersihan & Tanggung Jawab
                 { id: "act_clean",     kategori: "B. Kebersihan & Tanggung Jawab", label: "Membantu membersihkan area bersama tanpa diminta", points: 3, maxPerMonth: 4, note: "Maks 4x/bulan (di luar tugas rutin)" },
-                // C. Kualitas Pembelajaran
-                { id: "act_report",    kategori: "C. Kualitas Pembelajaran",     label: "Memberikan laporan perkembangan siswa",         points: 3,  maxPerMonth: 4,  note: "Maks 4 laporan/bulan" },
-                // D. Kerja Sama & Pengembangan Diri
-                { id: "act_sub_cls",   kategori: "D. Kerja Sama & Pengembangan Diri", label: "Menggantikan kelas dengan persetujuan & koordinasi", points: 3, maxPerMonth: 0, note: "Per kelas yang digantikan" },
-                { id: "act_training",  kategori: "D. Kerja Sama & Pengembangan Diri", label: "Mengikuti pelatihan pengembangan diri",    points: 5,  maxPerMonth: 2,  note: "Maks 2 kegiatan/bulan" },
-                // E. Pengurangan (-)
-                { id: "pen_late",      kategori: "E. Pengurangan Stars",         label: "Terlambat",                                     points: -3, maxPerMonth: 0,  note: "Per kejadian (kecuali darurat)" },
-                { id: "pen_late_abs",  kategori: "E. Pengurangan Stars",         label: "Terlambat mengisi presensi mengajar murid",     points: -1, maxPerMonth: 0,  note: "Per kejadian" },
-                { id: "pen_admin",     kategori: "E. Pengurangan Stars",         label: "Tidak menyelesaikan tugas administrasi tanpa alasan", points: -3, maxPerMonth: 0, note: "Per tugas" },
-                { id: "pen_clean_cmp", kategori: "E. Pengurangan Stars",         label: "Komplain valid terkait kebersihan kelas",       points: -3, maxPerMonth: 0,  note: "Setelah verifikasi & klarifikasi" }
+                // C. Kerja Sama & Pengembangan Diri
+                { id: "act_sub_cls",   kategori: "C. Kerja Sama & Pengembangan Diri", label: "Menggantikan kelas dengan persetujuan & koordinasi", points: 3, maxPerMonth: 0, note: "Per kelas yang digantikan" },
+                { id: "act_training",  kategori: "C. Kerja Sama & Pengembangan Diri", label: "Mengikuti pelatihan pengembangan diri",    points: 5,  maxPerMonth: 2,  note: "Maks 2 kegiatan/bulan" },
+                // D. Pengurangan (-)
+                { id: "pen_late",      kategori: "D. Pengurangan Stars",         label: "Terlambat",                                     points: -3, maxPerMonth: 0,  note: "Per kejadian (kecuali darurat)" },
+                { id: "pen_late_abs",  kategori: "D. Pengurangan Stars",         label: "Terlambat mengisi presensi mengajar murid",     points: -1, maxPerMonth: 0,  note: "Per kejadian" },
+                { id: "pen_admin",     kategori: "D. Pengurangan Stars",         label: "Tidak menyelesaikan tugas administrasi tanpa alasan", points: -3, maxPerMonth: 0, note: "Per tugas" },
+                { id: "pen_clean_cmp", kategori: "D. Pengurangan Stars",         label: "Komplain valid terkait kebersihan kelas",       points: -3, maxPerMonth: 0,  note: "Setelah verifikasi & klarifikasi" }
             ]
         };
     }
@@ -600,6 +598,7 @@
                 resetEmailWebhookUrl: "",
                 mapsEmbedUrl: "https://maps.google.com/?q=Perum+Pemda+II+Batu+Aji+Batam",
                 alphaThreshold: 5,
+                sppDueDay: 10,
                 rooms: DEFAULT_ROOMS.slice(),
                 gps: { enabled: false, lat: 1.0456, lng: 103.9721, radiusMeters: 100 },
                 cloudinary: {
@@ -774,6 +773,10 @@
             db.config.resetEmailWebhookUrl = "";
             changed = true;
         }
+        if (!db.config.sppDueDay) {
+            db.config.sppDueDay = 10;
+            changed = true;
+        }
 
         // Sinkronkan kredensial Cloud jika belum valid
         if (!db.config.cloudinary || !db.config.cloudinary.cloudName || db.config.cloudinary.cloudName.indexOf("ISI_") === 0) {
@@ -902,10 +905,20 @@
         var oldClsMap = {};
         (db.classes || []).forEach(function(c) { oldClsMap[c.id] = c; });
 
-        if (!Array.isArray(db.schedules)) {
-            db.schedules = buildDefaultSchedules();
+        if (!db.meta) db.meta = {};
+        if (db.schedules && typeof db.schedules === "object" && !Array.isArray(db.schedules)) {
+            db.schedules = Object.values(db.schedules).filter(Boolean);
             changed = true;
-        } else {
+        } else if (!Array.isArray(db.schedules)) {
+            // Jika database sudah pernah diinisialisasi, biarkan kosong (jangan isi ulang jadwal bawaan)
+            db.schedules = db.meta.seeded ? [] : buildDefaultSchedules();
+            changed = true;
+        }
+        if (!db.meta.seeded) {
+            db.meta.seeded = true;
+            changed = true;
+        }
+        if (db.schedules.length > 0) {
             db.schedules.forEach(function(sch) {
                 var oldC = sch.classId ? oldClsMap[sch.classId] : null;
                 if (!sch.programId) {
@@ -970,7 +983,51 @@
         if (!db.trikaStarsConfig || typeof db.trikaStarsConfig !== "object" || !Array.isArray(db.trikaStarsConfig.rewards)) {
             db.trikaStarsConfig = buildDefaultTrikaStarsConfig();
             changed = true;
+        } else if (Array.isArray(db.trikaStarsConfig.activities)) {
+            // Hapus Poin C lama (Kualitas Pembelajaran) & rapikan label kategori D->C, E->D
+            var prevActLen = db.trikaStarsConfig.activities.length;
+            db.trikaStarsConfig.activities = db.trikaStarsConfig.activities.filter(function(a) {
+                if (!a) return false;
+                var kat = String(a.kategori || "");
+                return a.id !== "act_report" && kat.indexOf("Kualitas Pembelajaran") === -1;
+            });
+            if (db.trikaStarsConfig.activities.length !== prevActLen) changed = true;
+            db.trikaStarsConfig.activities.forEach(function(a) {
+                if (a.kategori === "D. Kerja Sama & Pengembangan Diri") { a.kategori = "C. Kerja Sama & Pengembangan Diri"; changed = true; }
+                if (a.kategori === "E. Pengurangan Stars") { a.kategori = "D. Pengurangan Stars"; changed = true; }
+            });
         }
+
+        // Bersihkan simbol ## pada seluruh soal lama di Bank Soal & Pre/Post Test
+        var cleanHashText = function(txt) {
+            return String(txt || "").replace(/^\s*#{1,6}\s*/gm, "").replace(/#{2,}/g, "").replace(/[ \t]{2,}/g, " ").trim();
+        };
+        [db.bankSoal, db.bankPrePost].forEach(function(bankObj) {
+            if (!bankObj || typeof bankObj !== "object") return;
+            Object.keys(bankObj).forEach(function(k) {
+                var item = bankObj[k];
+                if (!item || !Array.isArray(item.soal)) return;
+                item.soal.forEach(function(q) {
+                    if (!q) return;
+                    if (typeof q.question === "string" && q.question.indexOf("#") !== -1) {
+                        var cq = cleanHashText(q.question);
+                        if (cq !== q.question) { q.question = cq; changed = true; }
+                    }
+                    if (typeof q.explanation === "string" && q.explanation.indexOf("#") !== -1) {
+                        var ce = cleanHashText(q.explanation);
+                        if (ce !== q.explanation) { q.explanation = ce; changed = true; }
+                    }
+                    if (Array.isArray(q.options)) {
+                        q.options.forEach(function(o) {
+                            if (o && typeof o.text === "string" && o.text.indexOf("#") !== -1) {
+                                var co = cleanHashText(o.text);
+                                if (co !== o.text) { o.text = co; changed = true; }
+                            }
+                        });
+                    }
+                });
+            });
+        });
         if (!Array.isArray(db.trikaStarsLogs)) { db.trikaStarsLogs = []; changed = true; }
         if (!Array.isArray(db.trikaStarsRedemptions)) { db.trikaStarsRedemptions = []; changed = true; }
         if (!Array.isArray(db.notifications)) { db.notifications = []; changed = true; }
@@ -1157,7 +1214,10 @@
                 ? (this.get("schedules") || []).find(function(s) { return s.id === slotOrId; })
                 : slotOrId;
             if (!slot) return { filled: 0, max: 10, isFull: false };
-            var filled = this.getSessionStudents(slot).length;
+            var allStudents = this.get("students") || [];
+            var filled = allStudents.length > 0
+                ? this.getSessionStudents(slot).length
+                : (Array.isArray(slot.studentIds) ? slot.studentIds.length : 0);
             var max = Number(slot.maxSiswa) || 10;
             return { filled: filled, max: max, isFull: filled >= max };
         },

@@ -26,9 +26,20 @@
     var _ppFilterMapel = "ALL";
     var _activeTestSession = null;
 
+    function stripHashSymbols(str) {
+        return String(str === undefined || str === null ? "" : str)
+            .replace(/^\s*#{1,6}\s*/gm, "")
+            .replace(/#{2,}/g, "")
+            .replace(/[ \t]{2,}/g, " ")
+            .trim();
+    }
+
     // --- 1. PARSER SOAL FORMAT TRIKA SENTIA (PG, PGK, IS, ESSAY) ---
     function parseRawQuestions(rawText) {
-        var text = String(rawText || "").replace(/\r\n/g, "\n");
+        var text = String(rawText || "")
+            .replace(/\r\n/g, "\n")
+            .replace(/^\s*#{1,6}\s*/gm, "")
+            .replace(/#{2,}/g, "");
         var lines = text.split("\n");
         var blocks = [];
         var curBlock = [];
@@ -239,6 +250,7 @@
                 "4. Untuk Isian Singkat (IS), berikan banyak kunci jawaban alternatif yang wajar (dipisahkan tanda |, mencakup variasi ejaan, spasi, atau sinonim).",
                 "5. Untuk PG Kompleks (PGK), jumlah pernyataan benar harus bervariasi (jangan selalu 2 benar atau selalu 3 benar).",
                 "6. Langsung tampilkan daftar soal siap salin tanpa kata pembuka atau penutup.",
+                "7. JANGAN gunakan simbol Markdown seperti ##, ###, atau ** pada soal, opsi, kunci, maupun pembahasan.",
                 "",
                 "Buatkan soal-soal tersebut sesuai jenjang, tingkat kesulitan, dan seluruh aturan di atas berdasarkan materi yang saya masukkan di bawah ini:",
                 bab ? ("Materi / Bab: " + bab + "\n") : ""
@@ -448,13 +460,13 @@
             var esc = window.tsApp.escapeHtml;
 
             var itemsHtml = gabungan.map(function(q, i) {
-                var qTxt = q.question;
+                var qTxt = stripHashSymbols(q.question);
                 if (q.type === "IS" && qTxt.indexOf("....") === -1) qTxt += " ....";
                 if (q.type === "Essay") qTxt += "<br>............................................................................................................";
                 var opts = "";
                 if (q.options && q.options.length > 0 && q.type !== "IS" && q.type !== "Essay") {
                     opts = q.options.map(function(o) {
-                        return '<div style="padding-left:14px; font-size:11pt;">' + esc(o.label) + '. ' + o.text + '</div>';
+                        return '<div style="padding-left:14px; font-size:11pt;">' + esc(o.label) + '. ' + stripHashSymbols(o.text) + '</div>';
                     }).join("");
                 }
                 return '<div style="margin-bottom:11pt; break-inside:avoid;"><div style="font-size:11pt;"><b>' + (i + 1) + '.</b> ' + qTxt + '</div>' + opts + '</div>';
@@ -639,6 +651,8 @@
     }
 
     window.tsPrePost = {
+        getAllPackages: getAllAvailableTestPackages,
+        setRekapRoom: function() {},
         setSubTab: function(t) { _ppSubTab = t; rerenderPrePost(); },
         setFilterRekap: function(kls, mpl) {
             if (kls !== null && kls !== undefined) _ppFilterKelas = kls;

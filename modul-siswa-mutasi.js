@@ -550,7 +550,7 @@
             var staffChecks = staffList.map(function(s) {
                 var chk = selNewTutors.indexOf(s.username) !== -1 ? " checked" : "";
                 var rTag = s.role === "manager" ? "Manager" : (s.role === "fulltimer" ? "Full Timer" : (s.role === "admin" ? "Admin" : "Tutor"));
-                return '<label class="tutor-checkbox-pill"><input type="radio" name="f-ovr-tutor-radio" class="f-ovr-tutor-chk" value="' + esc(s.username) + '"' + chk + ' onchange="' + liveCheckCall + '"><span>' + esc(s.nama) + ' <small style="color:var(--ts-muted);">(' + rTag + ')</small></span></label>';
+                return '<label class="tutor-checkbox-pill"><input type="checkbox" class="f-ovr-tutor-chk" value="' + esc(s.username) + '"' + chk + ' onchange="' + liveCheckCall + '"><span>' + esc(s.nama) + ' <small style="color:var(--ts-muted);">(' + rTag + ')</small></span></label>';
             }).join("");
 
             var html =
@@ -767,7 +767,43 @@
         // =================================================================
         // A. DATA SISWA (SINKRON PROGRAM, JENIS KELAS, & SESI JADWAL)
         // =================================================================
-        openFormSiswa: function(studentId) {
+        syncKhususBoxVisual: function() {
+            var chk = document.getElementById("f-std-khusus");
+            var box = document.getElementById("f-std-khusus-box");
+            if (!chk || !box) return;
+            box.style.background = chk.checked ? "#F5F3FF" : "var(--ts-cream)";
+            box.style.borderColor = chk.checked ? "#7C3AED" : "var(--ts-border)";
+        },
+
+        onSiswaJenisChange: function(studentId) {
+            var jenisEl = document.getElementById("f-std-jenis");
+            var chk = document.getElementById("f-std-khusus");
+            if (jenisEl && chk && jenisEl.value === "Intensif" && !chk.checked) {
+                chk.checked = true;
+                this.syncKhususBoxVisual();
+                window.tsApp.toast("⭐ Kelas Intensif otomatis diarahkan ke Bimbel Khusus (12x Pertemuan).", "");
+            }
+            this.refreshSiswaSesiChecklist(studentId);
+        },
+
+        toggleStudentKhususRoom: function(studentId) {
+            if (!canEditSiswa()) {
+                window.tsApp.toast("🔒 Pindah kategori siswa khusus Manager & Admin.", "error");
+                return;
+            }
+            var students = window.tsDB.get("students") || [];
+            var st = students.find(function(x) { return x.id === studentId; });
+            if (!st) return;
+            var nextKhusus = !Boolean(st.isBimbelKhusus);
+            st.isBimbelKhusus = nextKhusus;
+            window.tsDB.set("students", students);
+            window.tsDB.logAudit("Pindah Kategori Siswa", st.nama + " dipindahkan ke " + (nextKhusus ? "Bimbel Khusus (12x)" : "Bimbel Reguler"));
+            window.tsApp.toast(st.nama + " dipindahkan ke " + (nextKhusus ? "⭐ Bimbel Khusus!" : "🏫 Bimbel Reguler!"), "success");
+            window.tsApp.updateAlertBadge();
+            rerender();
+        },
+
+        openFormSiswa: function(studentId, forceKhusus) {
             if (studentId && !canEditSiswa()) {
                 window.tsApp.toast("🔒 Mengedit data siswa yang sudah ada khusus Manager & Admin.", "error");
                 return;
@@ -782,8 +818,12 @@
             var schedules = window.tsDB.get("schedules") || [];
             var esc = window.tsApp.escapeHtml;
 
+            var isKhususDefault = s
+                ? Boolean(s.isBimbelKhusus)
+                : (typeof forceKhusus === "boolean" ? forceKhusus : (_siswaRoomTab === "khusus"));
+
             var selProg = s ? s.programId : (programs[0] ? programs[0].id : "");
-            var selJenis = s ? (s.jenisKelas || "Reguler") : "Reguler";
+            var selJenis = s ? (s.jenisKelas || "Reguler") : (isKhususDefault ? "Intensif" : "Reguler");
 
             var progOpts = programs.map(function(p) {
                 return '<option value="' + esc(p.id) + '"' + (p.id === selProg ? " selected" : "") + '>' + esc(p.nama) + ' (' + esc(p.jenjang) + ')</option>';
@@ -794,15 +834,14 @@
             }).join("");
 
             var canEditSpecialNote = window.tsAuth.hasRole(["manager", "admin"]);
-            var isKhususDefault = s ? Boolean(s.isBimbelKhusus) : (_siswaRoomTab === "khusus");
             var html =
                 '<form onsubmit="window.tsSiswaMutasi.saveSiswa(event, \'' + esc(s ? s.id : '') + '\')">' +
-                    '<div style="background:' + (isKhususDefault ? '#F5F3FF' : 'var(--ts-cream)') + '; border:1.5px solid ' + (isKhususDefault ? '#7C3AED' : 'var(--ts-border)') + '; border-radius:12px; padding:10px 13px; margin-bottom:12px;">' +
+                    '<div id="f-std-khusus-box" style="background:' + (isKhususDefault ? '#F5F3FF' : 'var(--ts-cream)') + '; border:1.5px solid ' + (isKhususDefault ? '#7C3AED' : 'var(--ts-border)') + '; border-radius:12px; padding:10px 13px; margin-bottom:12px;">' +
                         '<label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer;">' +
-                            '<input type="checkbox" id="f-std-khusus" ' + (isKhususDefault ? 'checked' : '') + ' style="width:19px; height:19px; margin-top:2px; accent-color:#7C3AED; cursor:pointer;">' +
+                            '<input type="checkbox" id="f-std-khusus" ' + (isKhususDefault ? 'checked' : '') + ' onchange="window.tsSiswaMutasi.syncKhususBoxVisual()" style="width:19px; height:19px; margin-top:2px; accent-color:#7C3AED; cursor:pointer;">' +
                             '<div>' +
                                 '<div style="font-size:13.5px; font-weight:800; color:var(--ts-brown-dark);">⭐ Bimbel Khusus (Sistem 12x Pertemuan)</div>' +
-                                '<div class="ts-text-muted" style="font-size:11.5px;">Biarkan tidak tercentang untuk <b>Bimbel Reguler</b>. Jika dicentang, siswa masuk ruang Bimbel Khusus dengan hitungan paket 12x pertemuan &amp; pengingat SPP otomatis di pertemuan ke-11.</div>' +
+                                '<div class="ts-text-muted" style="font-size:11.5px;">Biarkan tidak tercentang untuk <b>Bimbel Reguler</b>. Siswa kelas <b>Intensif</b> otomatis tercentang masuk ruang Bimbel Khusus (12x pertemuan &amp; pengingat SPP di ke-11).</div>' +
                             '</div>' +
                         '</label>' +
                     '</div>' +
@@ -813,7 +852,7 @@
                         '<div class="ts-form-group"><label class="ts-label">Nama Orang Tua / Wali *</label><input type="text" id="f-std-ortu" class="ts-input" value="' + esc(s ? s.ortuNama : '') + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">No. WhatsApp Orang Tua *</label><input type="tel" id="f-std-wa" class="ts-input" value="' + esc(s ? s.ortuWa : '') + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Program Belajar *</label><select id="f-std-program" class="ts-select" required onchange="window.tsSiswaMutasi.refreshSiswaSesiChecklist(\'' + esc(s ? s.id : '') + '\')">' + progOpts + '</select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Kelas (Reguler / Privat / Intensif) *</label><select id="f-std-jenis" class="ts-select" required onchange="window.tsSiswaMutasi.refreshSiswaSesiChecklist(\'' + esc(s ? s.id : '') + '\')">' + jenisOpts + '</select></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Kelas (Reguler / Privat / Intensif) *</label><select id="f-std-jenis" class="ts-select" required onchange="window.tsSiswaMutasi.onSiswaJenisChange(\'' + esc(s ? s.id : '') + '\')">' + jenisOpts + '</select></div>' +
                         '<div class="ts-form-group full-span">' +
                             '<label class="ts-label">Pilih Sesi Jadwal yang Diikuti (Sinkron ke Kalender)</label>' +
                             '<div id="f-std-sesi-box" class="tutor-checkbox-grid" style="max-height:150px; overflow-y:auto;"></div>' +
@@ -931,8 +970,9 @@
             });
             window.tsDB.set("schedules", schedules);
 
+            _siswaRoomTab = payload.isBimbelKhusus ? "khusus" : "reguler";
             window.tsApp.closeModal("modal-ts-dynamic");
-            window.tsApp.toast("Data siswa & penempatan sesi tersimpan.", "success");
+            window.tsApp.toast("Data siswa tersimpan ke " + (payload.isBimbelKhusus ? "⭐ Bimbel Khusus!" : "🏫 Bimbel Reguler!"), "success");
             window.tsApp.updateAlertBadge();
             rerender();
         },
@@ -1674,7 +1714,7 @@
             var staffChecks = staffList.map(function(s) {
                 var chk = selTutors.indexOf(s.username) !== -1 ? " checked" : "";
                 var roleTag = s.role === "manager" ? "Manager" : (s.role === "fulltimer" ? "Full Timer" : (s.role === "admin" ? "Admin" : "Tutor"));
-                return '<label class="tutor-checkbox-pill"><input type="radio" name="f-sch-tutor-radio" class="f-sch-tutor-chk" value="' + esc(s.username) + '"' + chk + '><span>' + esc(s.nama) + ' <small style="color:var(--ts-muted);">(' + roleTag + ')</small></span></label>';
+                return '<label class="tutor-checkbox-pill"><input type="checkbox" class="f-sch-tutor-chk" value="' + esc(s.username) + '"' + chk + '><span>' + esc(s.nama) + ' <small style="color:var(--ts-muted);">(' + roleTag + ')</small></span></label>';
             }).join("");
 
             var endTimePreview = window.tsDB.minutesToTime(window.tsDB.timeToMinutes(selTime) + selDur);
@@ -1994,16 +2034,27 @@
 
         deleteSlotJadwal: function(slotId) {
             if (!canManageAcademic()) return;
-            var schedules = window.tsDB.get("schedules") || [];
-            var target = schedules.find(function(x) { return x.id === slotId; });
+            var schedulesNow = window.tsDB.get("schedules") || [];
+            var target = schedulesNow.find(function(x) { return x.id === slotId; });
             if (!target) return;
-            window.tsApp.dialog("confirm", "Hapus Sesi", "Hapus sesi " + window.tsDB.getScheduleLabel(target) + " (" + target.hari + " " + target.jamMulai + " • " + target.ruangan + ")?", "", function(ok) {
+            window.tsApp.dialog("confirm", "Hapus Sesi", "Hapus permanen sesi " + window.tsDB.getScheduleLabel(target) + " (" + target.hari + " " + target.jamMulai + " • " + target.ruangan + ")?", "", function(ok) {
                 if (!ok) return;
-                window.tsDB.set("schedules", schedules.filter(function(x) { return x.id !== slotId; }));
+                var freshSchedules = (window.tsDB.get("schedules") || []).filter(function(x) { return x.id !== slotId; });
+                window.tsDB.set("schedules", freshSchedules);
+
+                // Bersihkan juga override 1x & cancel yang terkait dengan sesi yang dihapus
+                var overrides = window.tsDB.get("scheduleOverrides") || [];
+                var cleanOverrides = overrides.filter(function(o) { return o.scheduleId !== slotId; });
+                if (cleanOverrides.length !== overrides.length) window.tsDB.set("scheduleOverrides", cleanOverrides);
+
+                var cancels = window.tsDB.get("cancelledSessions") || [];
+                var cleanCancels = cancels.filter(function(c) { return c.scheduleId !== slotId; });
+                if (cleanCancels.length !== cancels.length) window.tsDB.set("cancelledSessions", cleanCancels);
+
                 if (_calSesiFilter === slotId) _calSesiFilter = "ALL";
-                window.tsDB.logAudit("Hapus Sesi Jadwal", window.tsDB.getScheduleLabel(target) + " (" + target.hari + " " + target.jamMulai + " • " + target.ruangan + ") dihapus.");
+                window.tsDB.logAudit("Hapus Sesi Jadwal", window.tsDB.getScheduleLabel(target) + " (" + target.hari + " " + target.jamMulai + " • " + target.ruangan + ") dihapus permanen.");
                 window.tsApp.closeModal("modal-ts-dynamic");
-                window.tsApp.toast("Sesi dihapus.", "");
+                window.tsApp.toast("Sesi berhasil dihapus permanen.", "success");
                 window.tsApp.updateAlertBadge();
                 rerender();
             });
@@ -2142,9 +2193,14 @@
                 return '<label class="tutor-checkbox-pill" style="' + (q.isFull ? "opacity:0.55;" : "") + '"><input type="checkbox" class="f-promo-sesi-chk" value="' + esc(s.id) + '"' + (q.isFull ? " disabled" : "") + '><span style="font-size:11.5px;"><b>' + esc(s.hari) + ' ' + esc(s.jamMulai) + '</b> • ' + esc(s.jenisKelas) + ' (' + esc(s.ruangan) + ') [' + q.filled + '/' + q.max + (q.isFull ? ' FULL' : '') + ']</span></label>';
             }).join("");
 
+            var isPromoKhusus = (item.jenisKelas === "Intensif");
             var html =
                 '<form onsubmit="window.tsSiswaMutasi.confirmPromoteWaitingList(event, \'' + esc(wlId) + '\')">' +
-                    '<div class="ts-form-group"><label class="ts-label">Jenis Kelas *</label><select id="f-promo-jenis" class="ts-select" required>' + jenisOpts + '</select></div>' +
+                    '<div class="ts-form-group"><label class="ts-label">Jenis Kelas *</label><select id="f-promo-jenis" class="ts-select" required onchange="if(this.value===\'Intensif\'){ var c=document.getElementById(\'f-promo-khusus\'); if(c) c.checked=true; }">' + jenisOpts + '</select></div>' +
+                    '<label style="display:flex; align-items:center; gap:8px; background:#F5F3FF; border:1px solid #C4B5FD; border-radius:10px; padding:9px 11px; margin-bottom:12px; font-size:12.5px; font-weight:700; color:#4C1D95; cursor:pointer;">' +
+                        '<input type="checkbox" id="f-promo-khusus" ' + (isPromoKhusus ? 'checked' : '') + ' style="width:17px; height:17px; accent-color:#7C3AED;">' +
+                        '<span>⭐ Masukkan ke ruang Bimbel Khusus (Sistem 12x Pertemuan)</span>' +
+                    '</label>' +
                     '<div class="ts-form-group"><label class="ts-label">Pilih Sesi yang Diikuti (Opsional / Bisa Diatur Nanti)</label><div class="tutor-checkbox-grid" style="max-height:160px; overflow-y:auto;">' + (sesiChecks || '<span class="ts-text-muted">Belum ada sesi untuk program ini.</span>') + '</div></div>' +
                     '<div class="ts-form-group"><label class="ts-label">Tanggal Masuk *</label><input type="date" id="f-promo-tgl" class="ts-input" value="' + window.tsApp.getTodayISO() + '" required></div>' +
                     '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-success ts-btn-sm">✅ Aktifkan Siswa</button></div>' +
@@ -2164,6 +2220,7 @@
             students.push({
                 id: newStdId,
                 nama: item.namaCalon,
+                isBimbelKhusus: Boolean((document.getElementById("f-promo-khusus") || {}).checked),
                 sekolah: item.sekolah || "",
                 alamat: item.alamat || "",
                 catatanKhusus: item.catatan || "",
@@ -2543,7 +2600,11 @@
                     '<td><span class="ts-badge ' + (s.status === "Aktif" ? "ts-badge-green" : "ts-badge-brown") + '">' + esc(s.status) + '</span></td>' +
                     '<td>' +
                         (allowEditSiswa
-                            ? '<div style="display:flex; gap:5px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.openFormSiswa(\'' + esc(s.id) + '\')">✏️ Edit</button><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsSiswaMutasi.deleteSiswa(\'' + esc(s.id) + '\')">🗑️</button></div>'
+                            ? '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+                                '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsSiswaMutasi.toggleStudentKhususRoom(\'' + esc(s.id) + '\')" title="Pindah antara Bimbel Reguler &amp; Bimbel Khusus">' + (isKhususRoom ? '🏫 Reguler' : '⭐ Khusus') + '</button>' +
+                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.openFormSiswa(\'' + esc(s.id) + '\')">✏️ Edit</button>' +
+                                '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsSiswaMutasi.deleteSiswa(\'' + esc(s.id) + '\')">🗑️</button>' +
+                              '</div>'
                             : '<span class="ts-text-muted" style="font-size:11px;">🔒 Lihat Saja</span>') +
                     '</td>' +
                 '</tr>';
@@ -2566,7 +2627,7 @@
                     '</div>' +
                     '<div class="portal-toolbar-actions">' +
                         (allowEditSiswa ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsImport && window.tsImport.openModal(\'siswa\')">📥 Import</button>' : '') +
-                        (allowAddSiswa ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormSiswa()">➕ Tambah Siswa' + (isKhususRoom ? ' Khusus' : '') + '</button>' : '') +
+                        (allowAddSiswa ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormSiswa(\'\', ' + (isKhususRoom ? 'true' : 'false') + ')">➕ Tambah Siswa' + (isKhususRoom ? ' Khusus' : '') + '</button>' : '') +
                     '</div>' +
                 '</div>' +
                 '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Nama Siswa, Wali &amp; Catatan</th><th>Sekolah &amp; Alamat</th><th>Program, Kelas &amp; Sesi</th>' + (isKhususRoom ? '<th>Progres (12x)</th>' : '') + '<th>Tgl Masuk</th><th>Tgl Keluar</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +

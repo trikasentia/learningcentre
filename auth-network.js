@@ -20,6 +20,33 @@
         return Math.round(R * c);
     }
 
+    function computeSessionSig(userObj) {
+        var str = String((userObj && userObj.username) || "") + "|" +
+            String((userObj && userObj.password) || "") + "|" +
+            String((userObj && userObj.role) || "") + "|TS_PORTAL_SIG_2026";
+        var h1 = 0x811c9dc5;
+        var h2 = 0x01000193;
+        for (var i = 0; i < str.length; i++) {
+            var ch = str.charCodeAt(i);
+            h1 ^= ch;
+            h1 = Math.imul(h1, 0x01000193);
+            h2 ^= (ch + i);
+            h2 = Math.imul(h2, 0x85ebca6b);
+        }
+        return (h1 >>> 0).toString(36) + "_" + (h2 >>> 0).toString(36);
+    }
+
+    function saveVerifiedSession(found) {
+        var sessionPayload = JSON.stringify({
+            username: found.username,
+            role: found.role,
+            loginAt: new Date().toISOString(),
+            sig: computeSessionSig(found)
+        });
+        sessionStorage.setItem(SESSION_KEY, sessionPayload);
+        localStorage.setItem(SESSION_KEY, sessionPayload);
+    }
+
     window.tsAuth = {
         getUser: function() {
             try {
@@ -27,8 +54,9 @@
                 if (!raw) return null;
                 var parsed = JSON.parse(raw);
                 var users = window.tsDB.get("users") || {};
-                if (parsed && parsed.username && users[parsed.username] && users[parsed.username].active !== false) {
-                    return users[parsed.username];
+                var u = (parsed && parsed.username) ? users[parsed.username] : null;
+                if (u && u.active !== false && parsed.sig && parsed.sig === computeSessionSig(u)) {
+                    return u;
                 }
             } catch (e) {}
             return null;
@@ -64,18 +92,48 @@
             if (String(found.password) !== String(password)) {
                 return { ok: false, message: "Password salah. Silakan periksa kembali." };
             }
-            var sessionPayload = JSON.stringify({
-                username: found.username,
-                role: found.role,
-                loginAt: new Date().toISOString()
-            });
-            sessionStorage.setItem(SESSION_KEY, sessionPayload);
-            localStorage.setItem(SESSION_KEY, sessionPayload);
+            saveVerifiedSession(found);
+            return { ok: true, user: found };
+        },
+        loginAsync: async function(username, password) {
+            var cleanUser = String(username || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+            if (!cleanUser) return { ok: false, message: "Masukkan username yang valid." };
+
+            var found = null;
+            if (window.tsFirebase && window.tsFirebase.isReady()) {
+                try {
+                    found = await window.tsFirebase.fetchUserForLogin(cleanUser);
+                } catch (err) {
+                    return { ok: false, message: "Gagal terhubung ke server Cloud. Cek koneksi internet Anda." };
+                }
+            }
+            if (!found) {
+                var localUsers = window.tsDB.get("users") || {};
+                found = localUsers[cleanUser] || null;
+            }
+            if (!found || found.active === false) {
+                return { ok: false, message: "Username tidak terdaftar atau akun dinonaktifkan." };
+            }
+            if (String(found.password) !== String(password)) {
+                return { ok: false, message: "Password salah. Silakan periksa kembali." };
+            }
+
+            if (window.tsFirebase && typeof window.tsFirebase.cacheSingleUserLocally === "function") {
+                window.tsFirebase.cacheSingleUserLocally(cleanUser, found);
+            }
+            saveVerifiedSession(found);
+
+            if (window.tsFirebase && window.tsFirebase.isReady()) {
+                await window.tsFirebase.startPrivateSync();
+            }
             return { ok: true, user: found };
         },
         logout: function() {
             sessionStorage.removeItem(SESSION_KEY);
             localStorage.removeItem(SESSION_KEY);
+            if (window.tsFirebase && typeof window.tsFirebase.switchToPublicMode === "function") {
+                window.tsFirebase.switchToPublicMode();
+            }
         }
     };
 

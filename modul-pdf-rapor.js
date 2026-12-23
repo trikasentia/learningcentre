@@ -94,10 +94,15 @@
     }
 
     function rerender() {
+        if (window.tsApp && typeof window.tsApp.getActiveTab === "function") {
+            var activeTab = window.tsApp.getActiveTab();
+            if (activeTab === "brosur-sop" || activeTab === "rapor-siswa") {
+                window.tsApp.openPortalTab(activeTab);
+                return;
+            }
+        }
         var cont = document.getElementById("portal-main-content");
-        if (!cont) return;
-        if (typeof window.renderTabDokumenEval === "function") window.renderTabDokumenEval(cont);
-        else if (typeof window.renderTabRaporPdf === "function") window.renderTabRaporPdf(cont);
+        if (cont && typeof window.renderTabRaporPdf === "function") window.renderTabRaporPdf(cont);
     }
 
     // =====================================================================
@@ -496,6 +501,30 @@
                 ? esc(r.catatanKhususTutor)
                 : "Ananda mengikuti kegiatan belajar dengan baik pada periode ini. Mohon terus dukung kebiasaan belajar rutin di rumah.";
 
+            // Ambil tanda tangan digital Manager & Pengajar (jika sudah diupload)
+            var usersAll = window.tsDB.get("users") || {};
+            var tutorsAll = window.tsDB.get("tutors") || [];
+            var mgrUser = usersAll.ratna || Object.keys(usersAll).map(function(k) { return usersAll[k]; }).find(function(u) { return u && u.role === "manager"; });
+            var mgrSigUrl = (mgrUser && mgrUser.signature) ? mgrUser.signature : "";
+
+            var tutSigUrl = "";
+            var candUsers = Array.isArray(r.tutorUsernames) ? r.tutorUsernames.slice() : [];
+            var curU = (window.tsAuth && typeof window.tsAuth.getUser === "function") ? window.tsAuth.getUser() : null;
+            if (candUsers.length === 0 && curU && curU.username) candUsers.push(curU.username);
+            for (var ti = 0; ti < candUsers.length; ti++) {
+                var uKey = candUsers[ti];
+                if (usersAll[uKey] && usersAll[uKey].signature) { tutSigUrl = usersAll[uKey].signature; break; }
+                var tMatch = tutorsAll.find(function(t) { return t && t.username === uKey && t.signature; });
+                if (tMatch) { tutSigUrl = tMatch.signature; break; }
+            }
+
+            var mgrSigBox = mgrSigUrl
+                ? '<div style="height:56px; display:flex; align-items:center; justify-content:center; margin:4px 0;"><img src="' + esc(mgrSigUrl) + '" alt="TTD Manager" style="max-height:54px; max-width:160px; object-fit:contain;"></div>'
+                : '<div style="height:56px;"></div>';
+            var tutSigBox = tutSigUrl
+                ? '<div style="height:56px; display:flex; align-items:center; justify-content:center; margin:4px 0;"><img src="' + esc(tutSigUrl) + '" alt="TTD Pengajar" style="max-height:54px; max-width:160px; object-fit:contain;"></div>'
+                : '<div style="height:56px;"></div>';
+
             return '<div class="pdf-sheet' + (addPageBreak ? ' pdf-page-break' : '') + '">' +
                 buildPdfKop("RAPOR & AGENDA BELAJAR") +
                 '<div style="text-align:center; margin-bottom:12px;">' +
@@ -551,8 +580,8 @@
                 photosHtml +
 
                 '<div style="display:grid; grid-template-columns:1fr 1fr; margin-top:28px; text-align:center; font-size:12px;">' +
-                    '<div>Mengetahui,<br><b>Manager Trika Sentia</b><div style="height:48px;"></div><b>Miss Ratna</b></div>' +
-                    '<div>Batam, ' + window.tsApp.formatTanggalIndo(window.tsApp.getTodayISO()) + '<br><b>Pengajar Pembimbing</b><div style="height:48px;"></div><b>' + esc(r.tutorName) + '</b></div>' +
+                    '<div>Mengetahui,<br><b>Manager Trika Sentia</b>' + mgrSigBox + '<b>Miss Ratna</b></div>' +
+                    '<div>Batam, ' + window.tsApp.formatTanggalIndo(window.tsApp.getTodayISO()) + '<br><b>Pengajar Pembimbing</b>' + tutSigBox + '<b>' + esc(r.tutorName) + '</b></div>' +
                 '</div>' +
             '</div>';
         },
@@ -674,7 +703,8 @@
                     '</div>' +
                     '<div class="portal-toolbar-actions">' +
                         (window._lastAutoRaporStudentIds.length > 0
-                            ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsPdf.openBatchRaporPdfModal(window._lastAutoRaporStudentIds, 0, \'' + esc(mk) + '\')">📑 Buka Batch PDF (' + window._lastAutoRaporStudentIds.length + ' Siswa)</button>'
+                            ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsPdf.downloadBatchRaporZip(window._lastAutoRaporStudentIds, \'' + esc(mk) + '\')">📦 Unduh Semua (.zip)</button>' +
+                              '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsPdf.openBatchRaporPdfModal(window._lastAutoRaporStudentIds, 0, \'' + esc(mk) + '\')">📑 Buka Batch PDF (' + window._lastAutoRaporStudentIds.length + ' Siswa)</button>'
                             : '') +
                     '</div>' +
                 '</div>' +
@@ -744,6 +774,7 @@
                         '<strong style="font-size:12.5px; color:var(--ts-brown);">📑 Rapor Otomatis ' + esc(getMonthLabel(mk)) + ' (' + validIds.length + ' Siswa):</strong>' +
                         '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
                             (validIds.length > 1 ? '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsPdf.printAllBatchRapors()">🖨️ Cetak Semua (' + validIds.length + ' PDF)</button>' : '') +
+                            '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsPdf.downloadBatchRaporZip(window.tsPdf._batchStudentIds, \'' + esc(mk) + '\')">📦 Unduh .zip (' + validIds.length + ')</button>' +
                             '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsPdf.executePendingPrint()">🖨️ Cetak PDF Anak Ini</button>' +
                             '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsPdf.sendRaporWa(\'' + esc(curRapor.studentId) + '\', \'' + esc(mk) + '\')">💬 WA Anak Ini</button>' +
                         '</div>' +
@@ -857,6 +888,91 @@
             }, 120);
         },
 
+        downloadBatchRaporZip: async function(studentIds, monthKeyOpt) {
+            var mk = monthKeyOpt || this._batchMonthKey || ensureRaporMonth();
+            var ids = (Array.isArray(studentIds) ? studentIds : []).filter(function(sid) {
+                return Boolean(buildLiveRapor(sid, mk));
+            });
+            if (ids.length === 0) {
+                window.tsApp.toast("Tidak ada data rapor siswa untuk diunduh.", "error");
+                return;
+            }
+
+            var progressBar = document.createElement("div");
+            progressBar.style.cssText = "position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#5C371C; color:#FFF9F2; padding:12px 22px; border-radius:26px; font-size:13px; font-weight:700; box-shadow:0 10px 26px rgba(0,0,0,0.3); z-index:9999999; text-align:center;";
+            progressBar.textContent = "⏳ Memuat mesin pembuat PDF & ZIP...";
+            document.body.appendChild(progressBar);
+
+            var tempHost = null;
+            try {
+                if (typeof window.tsLoadExtScript === "function") {
+                    if (!window.JSZip) {
+                        await window.tsLoadExtScript("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
+                    }
+                    if (!window.html2pdf) {
+                        await window.tsLoadExtScript("https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js");
+                    }
+                }
+                if (!window.JSZip || !window.html2pdf) {
+                    throw new Error("Library JSZip / html2pdf gagal dimuat. Periksa koneksi internet.");
+                }
+
+                var zip = new window.JSZip();
+                tempHost = document.createElement("div");
+                tempHost.style.cssText = "position:fixed; left:-10000px; top:0; width:794px; background:#ffffff; z-index:-1;";
+                document.body.appendChild(tempHost);
+
+                var usedNames = {};
+                for (var i = 0; i < ids.length; i++) {
+                    var r = buildLiveRapor(ids[i], mk);
+                    if (!r) continue;
+                    progressBar.textContent = "📦 Membuat PDF Rapor (" + (i + 1) + "/" + ids.length + "): " + r.studentName + "...";
+
+                    tempHost.innerHTML = this.buildSingleRaporSheetHtml(r, false);
+                    var safeName = String(r.studentName || "Siswa").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+                    var fileKey = "Rapor_" + safeName + "_" + mk;
+                    if (usedNames[fileKey]) {
+                        usedNames[fileKey]++;
+                        fileKey += "_" + usedNames[fileKey];
+                    } else {
+                        usedNames[fileKey] = 1;
+                    }
+
+                    var pdfBlob = await window.html2pdf()
+                        .set({
+                            margin: 8,
+                            filename: fileKey + ".pdf",
+                            image: { type: "jpeg", quality: 0.92 },
+                            html2canvas: { scale: 2, useCORS: true, logging: false },
+                            jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
+                        })
+                        .from(tempHost)
+                        .outputPdf("blob");
+
+                    zip.file(fileKey + ".pdf", pdfBlob);
+                }
+
+                progressBar.textContent = "🗜️ Mengemas file .zip...";
+                var zipBlob = await zip.generateAsync({ type: "blob" });
+                var url = URL.createObjectURL(zipBlob);
+                var link = document.createElement("a");
+                link.href = url;
+                link.download = "Rapor_TrikaSentia_" + mk + "_" + ids.length + "_Siswa.zip";
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(function() { URL.revokeObjectURL(url); }, 2500);
+
+                window.tsApp.toast("✅ Berhasil mengunduh " + ids.length + " Rapor dalam format .zip!", "success");
+            } catch (err) {
+                console.error("Download ZIP Rapor error:", err);
+                window.tsApp.toast("❌ Gagal membuat file .zip: " + (err ? err.message : "Error"), "error");
+            } finally {
+                if (tempHost && tempHost.parentNode) tempHost.remove();
+                if (progressBar && progressBar.parentNode) progressBar.remove();
+            }
+        },
+
         printRapor: function(studentId, monthKeyOpt) {
             var mk = monthKeyOpt || ensureRaporMonth();
             this.openBatchRaporPdfModal([studentId], 0, mk);
@@ -948,9 +1064,9 @@
                         '<div class="ts-form-group"><label class="ts-label">Label Stiker Brosur</label><input type="text" id="eb-p-badge" class="ts-input" value="' + esc(cProg.badgeText || ("Max " + prog.maxSiswaPerKelas + " Siswa / Kelas")) + '"></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Pertemuan / Bulan *</label><input type="number" id="eb-p-pert" class="ts-input" min="1" value="' + prog.jumlahPertemuan + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Durasi / Sesi (Menit) *</label><input type="number" id="eb-p-dur" class="ts-input" min="30" value="' + prog.durasiMenit + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Biaya / Pertemuan (Rp) *</label><input type="number" id="eb-p-bpert" class="ts-input" min="0" value="' + prog.biayaPerPertemuan + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Biaya Normal / Bln (Rp) *</label><input type="number" id="eb-p-bbulan" class="ts-input" min="0" value="' + prog.biayaPerBulan + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Biaya Promo / Bln (0 = non-promo)</label><input type="number" id="eb-p-bpromo" class="ts-input" min="0" value="' + (prog.biayaPromo || 0) + '"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Biaya / Pertemuan (Rp) *</label><input type="text" id="eb-p-bpert" class="ts-input" value="' + esc(prog.biayaPerPertemuan) + '" placeholder="Contoh: 20000 atau 15000-25000" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Biaya Normal / Bln (Rp) *</label><input type="text" id="eb-p-bbulan" class="ts-input" value="' + esc(prog.biayaPerBulan) + '" placeholder="Contoh: 200000 atau 190000-230000" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Biaya Promo / Bln (0 = non-promo)</label><input type="text" id="eb-p-bpromo" class="ts-input" value="' + esc(prog.biayaPromo || 0) + '" placeholder="0 atau 150000-190000"></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Max Siswa / Kelas *</label><input type="number" id="eb-p-max" class="ts-input" min="1" value="' + prog.maxSiswaPerKelas + '" required></div>' +
                         '<div class="ts-form-group full-span"><label class="ts-label">Deskripsi Program *</label><textarea id="eb-p-desc" class="ts-textarea" rows="2" required>' + esc(prog.deskripsi) + '</textarea></div>' +
                         '<div class="ts-form-group full-span"><label class="ts-label">Poin Keunggulan Khusus Program Ini (1 baris = 1 poin centang)</label><textarea id="eb-p-benefits" class="ts-textarea" rows="3" placeholder="Ruangan nyaman ber-AC&#10;Rapor perkembangan berkala&#10;Modul latihan terstruktur">' + esc(cProg.benefitsText || "Ruangan nyaman ber-AC\nPendampingan intensif tutor berpengalaman\nRapor perkembangan siswa berkala") + '</textarea></div>' +
@@ -993,9 +1109,15 @@
                 p.jenisKelas = document.getElementById("eb-p-jenis").value.trim();
                 p.jumlahPertemuan = parseInt(document.getElementById("eb-p-pert").value, 10) || 12;
                 p.durasiMenit = parseInt(document.getElementById("eb-p-dur").value, 10) || 60;
-                p.biayaPerPertemuan = parseInt(document.getElementById("eb-p-bpert").value, 10) || 0;
-                p.biayaPerBulan = parseInt(document.getElementById("eb-p-bbulan").value, 10) || 0;
-                p.biayaPromo = parseInt(document.getElementById("eb-p-bpromo").value, 10) || 0;
+                var parseFlexFee = function(raw) {
+                    var s = String(raw === undefined || raw === null ? "" : raw).trim();
+                    if (!s || s === "0") return 0;
+                    if (/^[0-9]+$/.test(s)) return parseInt(s, 10) || 0;
+                    return s;
+                };
+                p.biayaPerPertemuan = parseFlexFee(document.getElementById("eb-p-bpert").value);
+                p.biayaPerBulan = parseFlexFee(document.getElementById("eb-p-bbulan").value);
+                p.biayaPromo = parseFlexFee(document.getElementById("eb-p-bpromo").value);
                 p.maxSiswaPerKelas = parseInt(document.getElementById("eb-p-max").value, 10) || 10;
                 p.deskripsi = document.getElementById("eb-p-desc").value.trim();
                 window.tsDB.set("programs", programs);
@@ -1020,9 +1142,14 @@
             var list = isAll ? programs : programs.filter(function(p) { return p.id === programId; });
             var cActive = isAll ? (customMap.ALL || {}) : (customMap[programId] || {});
 
+            var fmtBiaya = function(v) { return window.tsApp.formatBiaya ? window.tsApp.formatBiaya(v) : rp(v); };
+            var numBiaya = function(v) { return window.tsApp.parseBiayaNumeric ? window.tsApp.parseBiayaNumeric(v) : (Number(v) || 0); };
+
             var progBlocks = list.map(function(p) {
                 var cP = customMap[p.id] || {};
-                var hasPromo = p.biayaPromo && Number(p.biayaPromo) < Number(p.biayaPerBulan);
+                var promoNum = numBiaya(p.biayaPromo);
+                var normalNum = numBiaya(p.biayaPerBulan);
+                var hasPromo = promoNum > 0 && (promoNum < normalNum || String(p.biayaPromo).indexOf("-") !== -1);
                 var badgeStr = cP.badgeText || ("Max " + p.maxSiswaPerKelas + " Siswa");
                 var extraPoints = (!isAll && cP.benefitsText)
                     ? '<ul style="margin:8px 0 10px; padding-left:18px; font-size:11.5px; color:#3E2411;">' +
@@ -1033,9 +1160,9 @@
                 return '<div style="border:2px solid #F58A1F; border-radius:14px; overflow:hidden; background:#fff; break-inside:avoid;">' +
                     '<div style="background:linear-gradient(135deg, #5C371C, #8B5A2B); color:#fff; padding:10px 14px; display:flex; justify-content:space-between; align-items:center;"><div><strong style="font-size:15px;">' + esc(p.nama) + '</strong><div style="font-size:10.5px; color:#FCE7CC;">' + esc(p.jenjang) + '</div></div><span style="background:#FBC02D; color:#3E2411; font-size:10px; font-weight:800; padding:3px 9px; border-radius:99px;">' + esc(badgeStr) + '</span></div>' +
                     '<div style="padding:12px 14px; font-size:11.5px;"><p style="margin:0 0 8px; color:#555;">' + esc(p.deskripsi) + '</p>' +
-                    '<table class="pdf-table" style="margin:0 0 8px; font-size:11px;"><tr><th>Jenis</th><td>' + esc(p.jenisKelas) + '</td><th>Pertemuan</th><td>' + p.jumlahPertemuan + 'x/bln</td></tr><tr><th>Durasi</th><td>' + p.durasiMenit + ' mnt</td><th>Per Sesi</th><td><b>' + rp(p.biayaPerPertemuan) + '</b></td></tr></table>' +
+                    '<table class="pdf-table" style="margin:0 0 8px; font-size:11px;"><tr><th>Jenis</th><td>' + esc(p.jenisKelas) + '</td><th>Pertemuan</th><td>' + p.jumlahPertemuan + 'x/bln</td></tr><tr><th>Durasi</th><td>' + p.durasiMenit + ' mnt</td><th>Per Sesi</th><td><b>' + fmtBiaya(p.biayaPerPertemuan) + '</b></td></tr></table>' +
                     extraPoints +
-                    '<div style="background:#FFF4E5; border:1.5px dashed #F58A1F; border-radius:10px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;"><span style="font-weight:700;">Biaya Bulanan:</span><div>' + (hasPromo ? '<span style="text-decoration:line-through; color:#888; margin-right:6px;">' + rp(p.biayaPerBulan) + '</span><strong style="color:#D6382C; font-size:16px;">' + rp(p.biayaPromo) + '</strong>' : '<strong style="font-size:16px;">' + rp(p.biayaPerBulan) + '</strong>') + ' /bln</div></div></div>' +
+                    '<div style="background:#FFF4E5; border:1.5px dashed #F58A1F; border-radius:10px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;"><span style="font-weight:700;">Biaya Bulanan:</span><div>' + (hasPromo ? '<span style="text-decoration:line-through; color:#888; margin-right:6px;">' + fmtBiaya(p.biayaPerBulan) + '</span><strong style="color:#D6382C; font-size:16px;">' + fmtBiaya(p.biayaPromo) + '</strong>' : '<strong style="font-size:16px;">' + fmtBiaya(p.biayaPerBulan) + '</strong>') + ' /bln</div></div></div>' +
                 '</div>';
             }).join("");
 
@@ -1274,7 +1401,9 @@
             var rowsHtml = students.map(function(s, idx) {
                 var rec = monthData[s.id];
                 var p = progsMap[s.programId];
-                var base = (rec && rec.baseAmount !== undefined) ? Number(rec.baseAmount) : (p ? Number(p.biayaPromo || p.biayaPerBulan) : 0);
+                var pPromo = p ? window.tsApp.parseBiayaNumeric(p.biayaPromo) : 0;
+                var pNormal = p ? window.tsApp.parseBiayaNumeric(p.biayaPerBulan) : 0;
+                var base = (rec && rec.baseAmount !== undefined) ? Number(rec.baseAmount) : (pPromo > 0 ? pPromo : pNormal);
                 var disc = (rec && rec.discount !== undefined) ? Number(rec.discount) : 0;
                 var net = Math.max(0, base - disc);
                 var isPaid = Boolean(rec && rec.paid);

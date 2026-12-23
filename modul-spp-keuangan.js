@@ -54,8 +54,9 @@
         var progs = window.tsDB.get("programs") || [];
         var p = progs.find(function(x) { return x.id === programId; });
         if (!p) return 0;
-        if (p.biayaPromo && Number(p.biayaPromo) > 0) return Number(p.biayaPromo);
-        return Number(p.biayaPerBulan) || 0;
+        var promoNum = window.tsApp.parseBiayaNumeric ? window.tsApp.parseBiayaNumeric(p.biayaPromo) : (Number(p.biayaPromo) || 0);
+        if (promoNum > 0) return promoNum;
+        return window.tsApp.parseBiayaNumeric ? window.tsApp.parseBiayaNumeric(p.biayaPerBulan) : (Number(p.biayaPerBulan) || 0);
     }
 
     function formatMonthLabel(monthKey) {
@@ -91,17 +92,40 @@
     function normalizePayMethod(rawMethod) {
         var m = String(rawMethod || "").trim().toLowerCase();
         if (m === "transfer") return "Transfer";
+        if (m === "qris") return "QRIS";
         return "Cash";
+    }
+
+    async function uploadProofImageToCloudinary(dataUrl) {
+        var cfg = (window.tsDB && window.tsDB.get("config")) || {};
+        var cl = cfg.cloudinary || {};
+        var cloudName = cl.cloudName || "gftacjon";
+        var uploadPreset = cl.uploadPreset || "trika_preset";
+
+        var fd = new FormData();
+        fd.append("file", dataUrl);
+        fd.append("upload_preset", uploadPreset);
+
+        var res = await fetch("https://api.cloudinary.com/v1_1/" + cloudName + "/image/upload", {
+            method: "POST",
+            body: fd
+        });
+        var data = await res.json().catch(function() { return {}; });
+        if (!res.ok || !data || !data.secure_url) {
+            throw new Error((data && data.error && data.error.message) ? data.error.message : ("HTTP " + res.status));
+        }
+        return data.secure_url;
     }
 
     function readAndCompressProofFile(file, callback) {
         if (!file) return callback(null, "File tidak ditemukan.");
 
         if (file.type && file.type.indexOf("image/") === 0) {
+            if (window.tsApp && window.tsApp.toast) window.tsApp.toast("⏳ Mengunggah foto bukti transfer ke Cloud...", "");
             var readerImg = new FileReader();
             readerImg.onload = function(e) {
                 var img = new Image();
-                img.onload = function() {
+                img.onload = async function() {
                     var w = img.width, h = img.height, maxW = 900;
                     if (w > maxW) { h = Math.round(h * (maxW / w)); w = maxW; }
                     var canvas = document.createElement("canvas");
@@ -111,11 +135,17 @@
                     ctx.fillStyle = "#ffffff";
                     ctx.fillRect(0, 0, canvas.width, canvas.height);
                     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                    callback({
-                        dataUrl: canvas.toDataURL("image/jpeg", 0.72),
-                        name: file.name || "bukti_transfer.jpg",
-                        type: "image/jpeg"
-                    }, null);
+                    var compressedDataUrl = canvas.toDataURL("image/jpeg", 0.72);
+                    try {
+                        var cloudUrl = await uploadProofImageToCloudinary(compressedDataUrl);
+                        callback({
+                            dataUrl: cloudUrl,
+                            name: file.name || "bukti_transfer.jpg",
+                            type: "image/jpeg"
+                        }, null);
+                    } catch (err) {
+                        callback(null, "Gagal unggah bukti ke Cloud: " + (err ? err.message : "Cek koneksi internet."));
+                    }
                 };
                 img.onerror = function() { callback(null, "Gagal memproses gambar bukti transfer."); };
                 img.src = e.target.result;
@@ -125,16 +155,27 @@
             return;
         }
 
-        if (file.size > 1.5 * 1024 * 1024) {
-            return callback(null, "Ukuran file PDF maksimal 1,5 MB agar penyimpanan lokal tetap ringan.");
+        if (file.size > 4 * 1024 * 1024) {
+            return callback(null, "Ukuran file PDF maksimal 4 MB.");
         }
+        if (window.tsApp && window.tsApp.toast) window.tsApp.toast("⏳ Mengunggah PDF bukti transfer ke Google Drive...", "");
         var readerPdf = new FileReader();
-        readerPdf.onload = function(e) {
-            callback({
-                dataUrl: e.target.result,
-                name: file.name || "bukti_transfer.pdf",
-                type: file.type || "application/pdf"
-            }, null);
+        readerPdf.onload = async function(e) {
+            try {
+                var driveUrl = await window.tsApp.uploadToGDrive(
+                    e.target.result,
+                    file.type || "application/pdf",
+                    file.name || ("bukti_transfer_" + Date.now() + ".pdf"),
+                    "BUKTI_SPP"
+                );
+                callback({
+                    dataUrl: driveUrl,
+                    name: file.name || "bukti_transfer.pdf",
+                    type: file.type || "application/pdf"
+                }, null);
+            } catch (err) {
+                callback(null, "Gagal unggah PDF bukti ke Google Drive: " + (err ? err.message : "Cek koneksi internet."));
+            }
         };
         readerPdf.onerror = function() { callback(null, "Gagal membaca file bukti transfer."); };
         readerPdf.readAsDataURL(file);
@@ -156,6 +197,8 @@
             proofFile: (rec && rec.proofFile) ? rec.proofFile : "",
             proofName: (rec && rec.proofName) ? rec.proofName : "",
             proofType: (rec && rec.proofType) ? rec.proofType : "",
+            cashReceived: (rec && rec.cashReceived !== undefined) ? (Number(rec.cashReceived) || 0) : 0,
+            changeAmount: (rec && rec.changeAmount !== undefined) ? (Number(rec.changeAmount) || 0) : 0,
             note: (rec && rec.note) ? rec.note : ""
         };
     }
@@ -166,19 +209,34 @@
     }
 
     window.tsSpp = {
+        recalcNotaChange: function() {
+            var total = parseInt((document.getElementById("f-nota-total") || {}).value, 10) || 0;
+            var paid = parseInt((document.getElementById("f-nota-paid") || {}).value, 10) || 0;
+            var el = document.getElementById("f-nota-change-preview");
+            if (!el) return;
+            if (paid <= 0) {
+                el.textContent = "Kembalian: Rp0 (Uang Pas)";
+                return;
+            }
+            var chg = Math.max(0, paid - total);
+            el.textContent = "Kembalian: " + window.tsApp.formatRupiah(chg) + (paid < total ? " (Kurang " + window.tsApp.formatRupiah(total - paid) + ")" : "");
+        },
         renderNotaGeneratorView: function() {
             var esc = window.tsApp.escapeHtml;
             var today = window.tsApp.getTodayISO();
             return '' +
             '<div class="ts-card" style="max-width:640px; margin:0 auto;">' +
                 '<h3 style="margin:0 0 12px; font-size:18px;">🧾 Nota Generator (Barang &amp; Jasa)</h3>' +
-                '<p class="ts-text-muted" style="margin-top:0; margin-bottom:16px;">Buat nota pembayaran berformat rapi siap cetak PDF layaknya rapor.</p>' +
+                '<p class="ts-text-muted" style="margin-top:0; margin-bottom:16px;">Buat nota pembayaran berformat rapi siap cetak PDF lengkap dengan keterangan kembalian.</p>' +
                 '<form onsubmit="window.tsSpp.generateNotaPreview(event)">' +
                     '<div class="portal-form-grid">' +
                         '<div class="ts-form-group"><label class="ts-label">Tanggal Nota *</label><input type="date" id="f-nota-date" class="ts-input" value="' + today + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Diterima Dari / Kepada *</label><input type="text" id="f-nota-to" class="ts-input" placeholder="Nama siswa / pembeli" required></div>' +
                         '<div class="ts-form-group full-span"><label class="ts-label">Keterangan Pembayaran *</label><textarea id="f-nota-desc" class="ts-textarea" rows="3" placeholder="Contoh: Pembelian 1 set seragam bimbel anak" required></textarea></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Total Nominal (Rp) *</label><input type="number" id="f-nota-total" class="ts-input" min="0" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Total Nominal (Rp) *</label><input type="number" id="f-nota-total" class="ts-input" min="0" required oninput="window.tsSpp.recalcNotaChange()"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Uang Diterima (Rp — Opsional)</label><input type="number" id="f-nota-paid" class="ts-input" min="0" placeholder="Kosongkan jika uang pas" oninput="window.tsSpp.recalcNotaChange()"></div>' +
+                        '<div class="ts-form-group full-span" style="margin-top:-6px;"><span id="f-nota-change-preview" class="ts-badge ts-badge-orange">Kembalian: Rp0 (Uang Pas)</span></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Metode Pembayaran *</label><select id="f-nota-method" class="ts-select"><option value="Cash">💵 Cash (Tunai)</option><option value="QRIS">📱 QRIS</option><option value="Transfer">🏦 Transfer</option></select></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Diterima Oleh *</label><input type="text" id="f-nota-by" class="ts-input" value="' + esc((window.tsAuth.getUser() || {}).nama || "Admin") + '" required></div>' +
                     '</div>' +
                     '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
@@ -193,12 +251,16 @@
             var to = document.getElementById('f-nota-to').value.trim();
             var desc = document.getElementById('f-nota-desc').value.trim();
             var total = parseInt(document.getElementById('f-nota-total').value, 10) || 0;
+            var paidRaw = parseInt((document.getElementById('f-nota-paid') || {}).value, 10) || 0;
+            var paid = paidRaw > 0 ? paidRaw : total;
+            var kembalian = Math.max(0, paid - total);
+            var method = (document.getElementById('f-nota-method') || {}).value || "Cash";
             var by = document.getElementById('f-nota-by').value.trim();
             var esc = window.tsApp.escapeHtml;
             var rp = window.tsApp.formatRupiah;
-            
-            var kopHtml = (window.tsPdf && typeof window.tsPdf.buildPdfKop === "function") 
-                ? window.tsPdf.buildPdfKop("NOTA PEMBAYARAN") 
+
+            var kopHtml = (window.tsPdf && typeof window.tsPdf.buildPdfKop === "function")
+                ? window.tsPdf.buildPdfKop("NOTA PEMBAYARAN")
                 : '<h2 style="color:var(--ts-brown);">TRIKA SENTIA</h2>';
 
             var sheetHtml =
@@ -208,17 +270,20 @@
                         '<h2 style="margin:0; font-size:18px; color:#5C371C;">BUKTI PEMBAYARAN</h2>' +
                     '</div>' +
                     '<table class="pdf-table" style="margin-bottom:14px; font-size:14px;">' +
-                        '<tr><th style="width:25%; padding:12px;">Tanggal</th><td style="width:75%; padding:12px;">' + window.tsApp.formatTanggalIndo(date) + '</td></tr>' +
-                        '<tr><th style="padding:12px;">Telah Diterima Dari</th><td style="padding:12px;"><b>' + esc(to) + '</b></td></tr>' +
-                        '<tr><th style="padding:12px;">Keterangan</th><td style="padding:12px; white-space:pre-wrap;">' + esc(desc) + '</td></tr>' +
-                        '<tr><th style="padding:12px;">Total Nominal</th><td style="padding:12px;"><strong style="font-size:18px; color:#116D54;">' + rp(total) + '</strong></td></tr>' +
+                        '<tr><th style="width:28%; padding:11px;">Tanggal</th><td style="width:72%; padding:11px;">' + window.tsApp.formatTanggalIndo(date) + '</td></tr>' +
+                        '<tr><th style="padding:11px;">Telah Diterima Dari</th><td style="padding:11px;"><b>' + esc(to) + '</b></td></tr>' +
+                        '<tr><th style="padding:11px;">Keterangan</th><td style="padding:11px; white-space:pre-wrap;">' + esc(desc) + '</td></tr>' +
+                        '<tr><th style="padding:11px;">Metode Pembayaran</th><td style="padding:11px;"><b>' + esc(method) + '</b></td></tr>' +
+                        '<tr><th style="padding:11px;">Total Nominal</th><td style="padding:11px;"><strong style="font-size:17px; color:#116D54;">' + rp(total) + '</strong></td></tr>' +
+                        '<tr><th style="padding:11px;">Uang Diterima</th><td style="padding:11px;"><b>' + rp(paid) + '</b></td></tr>' +
+                        '<tr><th style="padding:11px;">Kembalian</th><td style="padding:11px;"><strong style="color:#C25E00;">' + rp(kembalian) + '</strong></td></tr>' +
                     '</table>' +
                     '<div style="display:grid; grid-template-columns:1fr 1fr; margin-top:40px; text-align:center; font-size:13px;">' +
                         '<div>Penyetor / Pembeli,<div style="height:70px;"></div><b>' + esc(to) + '</b></div>' +
                         '<div>Penerima,<div style="height:70px;"></div><b>' + esc(by) + '</b></div>' +
                     '</div>' +
                 '</div>';
-            
+
             if (window.tsPdf && typeof window.tsPdf.openPrintPreviewModal === "function") {
                 window.tsPdf.openPrintPreviewModal("🧾 Nota Pembayaran", sheetHtml, "Nota_" + to.replace(/[^a-zA-Z0-9]+/g, "_"));
             } else {
@@ -599,6 +664,7 @@
                         '<div class="ts-form-group"><label class="ts-label">Metode Pembayaran *</label>' +
                             '<select id="f-mp-method" class="ts-select" onchange="window.tsSpp.toggleMultiMonthProofBox(this.value)">' +
                                 '<option value="Cash">💵 Cash (Tunai)</option>' +
+                                '<option value="QRIS">📱 QRIS</option>' +
                                 '<option value="Transfer">🏦 Transfer (Wajib Bukti)</option>' +
                             '</select>' +
                         '</div>' +
@@ -742,6 +808,7 @@
                         '<div class="ts-form-group"><label class="ts-label">Metode Pembayaran *</label>' +
                             '<select id="f-spp-method" class="ts-select" onchange="window.tsSpp.toggleModalProofField(this.value)">' +
                                 '<option value="Cash"' + (methodVal === "Cash" ? " selected" : "") + '>💵 Cash (Tunai)</option>' +
+                                '<option value="QRIS"' + (methodVal === "QRIS" ? " selected" : "") + '>📱 QRIS</option>' +
                                 '<option value="Transfer"' + (methodVal === "Transfer" ? " selected" : "") + '>🏦 Transfer</option>' +
                             '</select>' +
                         '</div>' +
@@ -757,7 +824,8 @@
                                 (_modalDraftProof.dataUrl ? '✅ Bukti tersimpan: ' + esc(_modalDraftProof.name || "bukti_transfer") : 'Belum ada file bukti transfer.') +
                             '</div>' +
                         '</div>' +
-                        '<div class="ts-form-group full-span"><label class="ts-label">Catatan (Opsional)</label><input type="text" id="f-spp-note" class="ts-input" value="' + esc(fin.note) + '" placeholder="Misal: Diskon kakak-adik / promo"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Uang Diterima (Rp — Opsional)</label><input type="number" id="f-spp-cash-rec" class="ts-input" min="0" value="' + (fin.cashReceived > 0 ? fin.cashReceived : '') + '" placeholder="Kosongkan jika uang pas" oninput="window.tsSpp.recalcModalNet()"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Catatan (Opsional)</label><input type="text" id="f-spp-note" class="ts-input" value="' + esc(fin.note) + '" placeholder="Misal: Diskon kakak-adik / promo"></div>' +
                     '</div>' +
                     '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
@@ -793,8 +861,10 @@
             var base = parseInt(document.getElementById("f-spp-base").value, 10) || 0;
             var disc = parseInt(document.getElementById("f-spp-disc").value, 10) || 0;
             var net = Math.max(0, base - disc);
+            var cashRec = parseInt((document.getElementById("f-spp-cash-rec") || {}).value, 10) || 0;
+            var chgTxt = cashRec > 0 ? (" • Kembalian: " + window.tsApp.formatRupiah(Math.max(0, cashRec - net))) : "";
             var el = document.getElementById("f-spp-net-preview");
-            if (el) el.textContent = "Total Harus Dibayar: " + window.tsApp.formatRupiah(net);
+            if (el) el.textContent = "Total Harus Dibayar: " + window.tsApp.formatRupiah(net) + chgTxt;
         },
 
         savePaymentDetail: function(e, studentId) {
@@ -808,6 +878,9 @@
             var base = Math.max(0, parseInt(document.getElementById("f-spp-base").value, 10) || 0);
             var disc = Math.max(0, Math.min(base, parseInt(document.getElementById("f-spp-disc").value, 10) || 0));
             var net = Math.max(0, base - disc);
+            var cashRecRaw = parseInt((document.getElementById("f-spp-cash-rec") || {}).value, 10) || 0;
+            var cashRec = cashRecRaw > 0 ? cashRecRaw : net;
+            var changeAmt = Math.max(0, cashRec - net);
             var tgl = document.getElementById("f-spp-date").value || window.tsApp.getTodayISO();
             var nowHM = getNowTimestamp().split(" ")[1] || "09:00";
             var methodVal = normalizePayMethod(document.getElementById("f-spp-method").value);
@@ -826,6 +899,8 @@
                 baseAmount: base,
                 discount: disc,
                 amount: net,
+                cashReceived: cashRec,
+                changeAmount: changeAmt,
                 method: methodVal,
                 proofFile: methodVal === "Transfer" ? (_modalDraftProof.dataUrl || "") : "",
                 proofName: methodVal === "Transfer" ? (_modalDraftProof.name || "") : "",
@@ -892,7 +967,9 @@
                             '<div style="display:flex; justify-content:space-between; margin-top:8px; font-size:13px;"><span>Tarif SPP:</span> <span>' + rp(curItem.baseTarif) + '</span></div>' +
                             '<div style="display:flex; justify-content:space-between; margin-top:4px; font-size:13px; color:#C25E00;"><span>Diskon:</span> <span>' + (curItem.discount > 0 ? "-" + rp(curItem.discount) : "Rp0") + '</span></div>' +
                             '<hr style="border:0; border-top:1px dashed #EADBC8; margin:8px 0;">' +
-                            '<div style="display:flex; justify-content:space-between; font-weight:bold; font-size:15px; color:#116D54;"><span>Total Bayar:</span> <span>' + rp(curItem.netTotal) + '</span></div>' +
+                            '<div style="display:flex; justify-content:space-between; font-weight:bold; font-size:15px; color:#116D54;"><span>Total Bayar (' + esc(curItem.method) + '):</span> <span>' + rp(curItem.netTotal) + '</span></div>' +
+                            (curItem.cashReceived > 0 ? '<div style="display:flex; justify-content:space-between; margin-top:4px; font-size:12px; color:#5C371C;"><span>Uang Diterima:</span> <span>' + rp(curItem.cashReceived) + '</span></div>' : '') +
+                            (curItem.cashReceived > 0 ? '<div style="display:flex; justify-content:space-between; margin-top:2px; font-size:12.5px; font-weight:800; color:#C25E00;"><span>Kembalian:</span> <span>' + rp(curItem.changeAmount) + '</span></div>' : '') +
                         '</div>' +
                         '<div style="display:grid; grid-template-columns:1fr; gap:6px;">' +
                             '<div style="background:#E6F7F1; border:1px solid #A7E3D1; border-radius:10px; padding:10px; text-align:center;">' +
@@ -1457,8 +1534,9 @@
         // =================================================================
         getHonorRecapData: function(monthKeyOpt) {
             var mk = monthKeyOpt || ensureMonth();
+            // Hanya hitung sesi mengajar yang sudah diselesaikan (abaikan absensi sementara yang belum lengkap)
             var allAtt = (window.tsDB.get("tutorAttendance") || []).filter(function(r) {
-                return String(r.date || "").indexOf(mk) === 0;
+                return String(r.date || "").indexOf(mk) === 0 && r.isComplete !== false;
             });
             var allCheckins = (window.tsDB.get("adminCheckins") || []).filter(function(c) {
                 return String(c.date || "").indexOf(mk) === 0 && Boolean(c.checkIn);
@@ -1896,6 +1974,7 @@
                         '<div class="ts-form-group"><label class="ts-label">Metode Pembayaran *</label>' +
                             '<select id="f-sppk-method" class="ts-select" onchange="document.getElementById(\'f-sppk-proof-wrap\').style.display = this.value === \'Transfer\' ? \'block\' : \'none\'">' +
                                 '<option value="Cash"' + (fin.method === "Cash" ? " selected" : "") + '>💵 Cash (Tunai)</option>' +
+                                '<option value="QRIS"' + (fin.method === "QRIS" ? " selected" : "") + '>📱 QRIS</option>' +
                                 '<option value="Transfer"' + (fin.method === "Transfer" ? " selected" : "") + '>🏦 Transfer</option>' +
                             '</select>' +
                         '</div>' +
@@ -2502,6 +2581,7 @@
                 '<td>' +
                     '<select class="ts-select" style="width:108px; padding:5px 6px; font-size:12px; font-weight:700;" onchange="window.tsSpp.updateKhususInlineMethod(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\', this.value)">' +
                         '<option value="Cash"' + (fin.method === "Cash" ? " selected" : "") + '>💵 Cash</option>' +
+                        '<option value="QRIS"' + (fin.method === "QRIS" ? " selected" : "") + '>📱 QRIS</option>' +
                         '<option value="Transfer"' + (fin.method === "Transfer" ? " selected" : "") + '>🏦 Transfer</option>' +
                     '</select>' + proofHtml +
                 '</td>' +
@@ -2686,6 +2766,7 @@
                     '<td>' +
                         '<select class="ts-select" style="width:112px; padding:5px 7px; font-size:12px; font-weight:700;" onchange="window.tsSpp.updateInlineMethod(\'' + esc(s.id) + '\', this.value)">' +
                             '<option value="Cash"' + (fin.method === "Cash" ? " selected" : "") + '>💵 Cash</option>' +
+                            '<option value="QRIS"' + (fin.method === "QRIS" ? " selected" : "") + '>📱 QRIS</option>' +
                             '<option value="Transfer"' + (fin.method === "Transfer" ? " selected" : "") + '>🏦 Transfer</option>' +
                         '</select>' +
                         proofCtrlHtml +

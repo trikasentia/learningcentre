@@ -438,7 +438,7 @@
                     _draftPhoto = driveUrl; // Timpa dengan link Google Drive
                 }
 
-                this.commitSavePresensi(activeSlot, netCheck, gpsCheck);
+                this.commitSavePresensi(activeSlot, netCheck, gpsCheck, Boolean(isComplete));
             } catch (err) {
                 window.tsApp.toast("Gagal upload foto laporan ke GDrive: " + err.message, "error");
             } finally {
@@ -446,7 +446,7 @@
             }
         },
 
-        commitSavePresensi: function(activeSlot, netInfo, gpsInfo) {
+        commitSavePresensi: function(activeSlot, netInfo, gpsInfo, isCompleteFlag) {
             var user = window.tsAuth.getUser();
             var staffNameMap = window.tsDB.getStaffNameMap();
             var pengajarSelect = document.getElementById("pres-pengajar-select");
@@ -501,7 +501,7 @@
                 topik: _draftTopik.trim(),
                 keterangan: _draftKeterangan.trim(),
                 foto: _draftPhoto || "",
-                isComplete: _draftMapel.trim() !== "" && _draftPhoto !== "",
+                isComplete: Boolean(isCompleteFlag && _draftMapel.trim() !== "" && _draftPhoto !== ""),
                 savedAt: new Date().toISOString(),
                 savedBy: user.nama,
                 networkMode: netStr
@@ -604,6 +604,25 @@
                 window.tsPdf.printRekapPresensi(data);
             } else {
                 window.tsApp.toast("Modul PDF belum siap.", "error");
+            }
+        },
+
+        flagStudentLate: function(studentId, slotId) {
+            var lates = window.tsDB.get("lateNotifications") || [];
+            var targetDate = _selectedDate || window.tsApp.getTodayISO();
+            if (!lates.some(function(l) { return l.studentId === studentId && l.date === targetDate && l.status === "pending"; })) {
+                lates.push({
+                    id: "late_" + Date.now(),
+                    studentId: studentId,
+                    slotId: slotId || _selectedSlotId || "",
+                    date: targetDate,
+                    status: "pending",
+                    notifiedBy: (window.tsAuth.getUser() || {}).nama || "Tutor"
+                });
+                window.tsDB.set("lateNotifications", lates);
+                window.tsApp.updateAlertBadge();
+                window.tsApp.toast("Notifikasi siswa terlambat dikirim ke Manager/Admin!", "success");
+                rerender();
             }
         },
 
@@ -921,8 +940,15 @@
             var recId = getSessionRecordId(activeSlot, _selectedDate);
             var savedObj = allSessions.find(function(x) { return x.id === recId; });
             var presentCount = 0;
-            sesiStudents.forEach(function(st) { if ((_draftRecords[st.id] || "H") === "H") presentCount++; });
-            var previewSesi = (_draftAllAbsent || presentCount === 0) ? "0.5 Sesi (Setengah Sesi)" : "1 Sesi Penuh";
+            var unselectedCount = 0;
+            sesiStudents.forEach(function(st) {
+                var stCode = _draftRecords[st.id] || "";
+                if (stCode === "H") presentCount++;
+                else if (!stCode) unselectedCount++;
+            });
+            var previewSesi = unselectedCount > 0
+                ? ("Belum lengkap (" + unselectedCount + " siswa belum dipilih)")
+                : ((_draftAllAbsent || presentCount === 0) ? "0.5 Sesi (Setengah Sesi)" : "1 Sesi Penuh");
 
             var slotTutors = window.tsDB.getSlotTutors(activeSlot);
             var pengajarPickerHtml = "";
@@ -939,26 +965,17 @@
             }
 
             var checkins = window.tsDB.get("adminCheckins") || [];
-            
-            // Tambahkan flag fungsi kirim notif terlambat agar bisa dipanggil dari inline HTML
-            window.tsAbsensiJurnal.flagStudentLate = function(studentId) {
-                var lates = window.tsDB.get("lateNotifications") || [];
-                var today = window.tsApp.getTodayISO();
-                // Cegah duplikat notif di hari yang sama
-                if (!lates.some(function(l) { return l.studentId === studentId && l.date === today && l.status === "pending"; })) {
-                    lates.push({
-                        id: "late_" + Date.now(),
-                        studentId: studentId,
-                        date: today,
-                        status: "pending",
-                        notifiedBy: (window.tsAuth.getUser() || {}).nama || "Tutor"
-                    });
-                    window.tsDB.set("lateNotifications", lates);
-                    window.tsApp.updateAlertBadge();
-                    window.tsApp.toast("Notifikasi siswa terlambat dikirim ke Manager/Admin!", "success");
-                    rerender();
-                }
-            };
+            var todayIsoChk = window.tsApp.getTodayISO();
+            var targetPengajarChk = (user.role === "tutor" || user.role === "fulltimer") ? user.username : ((slotTutors && slotTutors[0]) || user.username);
+            var hasCheckedInDate = checkins.some(function(c) {
+                return c.date === _selectedDate && c.username === targetPengajarChk && Boolean(c.checkIn);
+            });
+            var checkinWarnHtml = (!hasCheckedInDate && _selectedDate === todayIsoChk)
+                ? '<div style="background:#FFFBEB; border:1.5px solid #F59E0B; border-radius:10px; padding:9px 12px; margin-bottom:12px; font-size:12px; color:#92400E; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">' +
+                    '<span>⚠️ <b>Pengajar belum Check-in hari ini.</b> Lakukan Check-in di Beranda dulu agar kehadiran &amp; hitungan 12x pertemuan <b>Bimbel Khusus</b> tercatat sah.</span>' +
+                    '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsApp.openPortalTab(\'dashboard\')">🟢 Check-in di Beranda</button>' +
+                  '</div>'
+                : '';
 
             // Spreadsheet Nama Siswa + Centang Hadir + Detail Status (H/S/I/A) + Catatan Khusus Anak (Masuk Rapor)
             var studentRowsHtml = sesiStudents.map(function(st, idx) {
@@ -993,12 +1010,13 @@
                         '<input type="text" class="ts-input pres-std-note-inp" data-sid="' + esc(st.id) + '" style="min-width:210px; padding:6px 10px; font-size:12px;" value="' + esc(curNote) + '" placeholder="Catatan khusus anak sesi ini (otomatis masuk rapor)..." oninput="window.tsAbsensiJurnal.updateStudentNoteDraft(\'' + esc(st.id) + '\', this.value)">' +
                     '</td>' +
                     '<td>' +
-                        '<button type="button" class="ts-btn ts-btn-xs ' + (isFlaggedLate ? 'ts-btn-orange' : 'ts-btn-outline') + '" ' + (isFlaggedLate ? 'disabled' : '') + ' onclick="window.tsAbsensiJurnal.flagStudentLate(\'' + esc(st.id) + '\')">' + (isFlaggedLate ? 'Terkirim Notif' : '⏰ Terlambat') + '</button>' +
+                        '<button type="button" class="ts-btn ts-btn-xs ' + (isFlaggedLate ? 'ts-btn-orange' : 'ts-btn-outline') + '" ' + (isFlaggedLate ? 'disabled' : '') + ' onclick="window.tsAbsensiJurnal.flagStudentLate(\'' + esc(st.id) + '\', \'' + esc(activeSlot.baseScheduleId) + '\')">' + (isFlaggedLate ? 'Terkirim Notif' : '⏰ Terlambat') + '</button>' +
                     '</td>' +
                 '</tr>';
             }).join("");
 
             formHtml =
+                checkinWarnHtml +
                 '<div class="ts-card">' +
                     '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; padding-bottom:12px; margin-bottom:14px; border-bottom:1.5px solid var(--ts-border);">' +
                         '<div>' +
