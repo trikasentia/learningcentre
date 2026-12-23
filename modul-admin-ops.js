@@ -267,7 +267,7 @@
                     '<span class="ts-badge ts-badge-brown">📅 ' + esc(slot.hari) + ', ' + window.tsApp.formatTanggalIndo(dateStr) + '</span>' +
                     '<span class="ts-badge ts-badge-orange">⏰ ' + esc(slot.jamMulai) + '–' + window.tsDB.getSlotEndTime(slot) + ' (' + window.tsDB.formatDurasiLabel(slot.durasiMenit) + ')</span>' +
                     '<span class="ts-badge ts-badge-blue">🏠 ' + esc(slot.ruangan || "-") + '</span>' +
-                    (slot.isOverride ? '<span class="override-pill-tag">' + esc(slot.overrideBadge) + '</span>' : '') +
+                    (slot.isOverride ? '<span class="' + (slot.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(slot.overrideBadge) + '</span>' : '') +
                 '</div>' +
                 '<div class="ts-card" style="padding:12px 14px; margin-bottom:12px; font-size:13px;">' +
                     '<div><b>Program &amp; Kelas:</b> ' + esc(sesiLabel) + '</div>' +
@@ -1138,10 +1138,11 @@
 
                 if (it.kind === "class") {
                     var sl = it.data, prog = progsMap[sl.programId];
-                    var colorCls = "col-" + (prog && prog.warnaTag ? prog.warnaTag : "orange") + (sl.isOverride ? " is-override-session" : "") + (sl.isCancelled ? " is-cancelled-session" : "");
+                    var ovCls = sl.isOverride ? (sl.isSwapOverride ? " is-swap-session" : " is-override-session") : "";
+                    var colorCls = "col-" + (prog && prog.warnaTag ? prog.warnaTag : "orange") + ovCls + (sl.isCancelled ? " is-cancelled-session" : "");
                     var rightTag = sl.isCancelled
                         ? '<span class="cancel-pill-tag">' + esc(sl.cancelBadge) + '</span>'
-                        : (sl.isOverride ? '<span class="override-pill-tag">' + esc(sl.overrideBadge) + '</span>' : 'Detail ➔');
+                        : (sl.isOverride ? '<span class="' + (sl.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(sl.overrideBadge) + '</span>' : 'Detail ➔');
                     return '<div class="sched-event-block ' + colorCls + '" style="top:' + topPx + 'px; height:' + heightPx + 'px; left:calc(' + lPct + '% + 4px); width:calc(' + wPct + '% - 8px);" onclick="window.tsAdminOps.openScheduleDetailForManager(\'' + esc(sl.baseScheduleId) + '\', \'' + esc(col.dateStr) + '\', \'' + esc(selectedEmp.username) + '\', \'' + esc(sl.overrideId || '') + '\')" title="Klik untuk detail sesi, presensi, &amp; materi">' +
                         '<div class="sched-ev-time"><span>📌 ' + esc(sl.jamMulai) + '–' + window.tsDB.getSlotEndTime(sl) + '</span><span>' + rightTag + '</span></div>' +
                         '<div class="sched-ev-title">' + esc(window.tsDB.getScheduleLabel(sl)) + '</div>' +
@@ -1181,7 +1182,7 @@
             '<div class="sched-cal-shell">' +
                 '<div class="sched-cal-legend">' +
                     '<div><b>Pantauan Tersinkron: ' + esc(selectedEmp.nama) + '</b> • Klik kotak jadwal atau aktivitas untuk melihat info detail, presensi, &amp; bukti.</div>' +
-                    '<div style="display:flex; gap:6px; flex-wrap:wrap;"><span class="ts-badge ts-badge-orange">📌 Jadwal</span><span class="override-pill-tag">🔄 Pengganti</span><span class="cancel-pill-tag">🚫 Cancel</span><span class="ts-badge ts-badge-green">✍️ Slot Kosong</span></div>' +
+                    '<div style="display:flex; gap:6px; flex-wrap:wrap;"><span class="ts-badge ts-badge-orange">📌 Jadwal</span><span class="override-pill-tag">🔄 Rencana Ulang</span><span class="swap-pill-tag">🔄 Tukar Jadwal</span><span class="cancel-pill-tag">🚫 Cancel</span><span class="ts-badge ts-badge-green">✍️ Slot Kosong</span></div>' +
                 '</div>' +
                 '<div class="sched-cal-scroll"><div class="sched-cal-board" style="' + (!isWeek ? "min-width:460px;" : "") + '">' +
                     '<div class="sched-cal-header-row">' + headerHtml + '</div>' +

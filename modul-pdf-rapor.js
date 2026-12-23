@@ -20,6 +20,7 @@
     var _raporMonth = "";
     var _raporFilterProg = "ALL";
     var _raporFilterSesi = "ALL";
+    var _raporFilterTutor = "ALL";
     var _raporSearch = "";
 
     var PERKEMBANGAN_OPTIONS = [
@@ -296,26 +297,48 @@
         };
     }
 
-    function getAccessibleStudentsForRapor(user) {
-        var isTutor = user && user.role === "tutor";
-        var activeStudents = (window.tsDB.get("students") || []).filter(function(s) { return s.status === "Aktif"; });
-        if (!isTutor) return activeStudents;
+    function getTaughtStudentIdSet(username, monthKeyOpt) {
+        var set = {};
+        if (!username) return set;
+        var mk = monthKeyOpt || ensureRaporMonth();
 
-        var mySchedules = (window.tsDB.get("schedules") || []).filter(function(s) {
-            return window.tsDB.getSlotTutors(s).indexOf(user.username) !== -1;
-        });
-        var allowedSet = {};
-        mySchedules.forEach(function(s) {
-            (s.studentIds || []).forEach(function(id) { allowedSet[id] = true; });
-        });
-        // Juga sertakan siswa yang pernah diajar tutor pada presensi bulan berjalan (misal kelas pengganti)
-        var mk = ensureRaporMonth();
-        (window.tsDB.get("attendanceSessions") || []).forEach(function(sess) {
-            if (String(sess.date || "").indexOf(mk) === 0 && sess.tutorUsername === user.username && sess.records) {
-                Object.keys(sess.records).forEach(function(id) { allowedSet[id] = true; });
+        (window.tsDB.get("schedules") || []).forEach(function(s) {
+            if (window.tsDB.getSlotTutors(s).indexOf(username) !== -1) {
+                (s.studentIds || []).forEach(function(id) { set[id] = true; });
             }
         });
-        return activeStudents.filter(function(s) { return Boolean(allowedSet[s.id]); });
+        // Sertakan siswa yang pernah diajar pengajar ini di presensi bulan berjalan (termasuk kelas pengganti)
+        (window.tsDB.get("attendanceSessions") || []).forEach(function(sess) {
+            if (String(sess.date || "").indexOf(mk) === 0 && sess.tutorUsername === username && sess.records) {
+                Object.keys(sess.records).forEach(function(id) { set[id] = true; });
+            }
+        });
+        return set;
+    }
+
+    function canPrintOtherStudentsRapor(user) {
+        return Boolean(user && (user.role === "manager" || user.role === "admin"));
+    }
+
+    function canAccessStudentRapor(user, studentId, monthKeyOpt) {
+        if (!user || !studentId) return false;
+        if (canPrintOtherStudentsRapor(user)) return true;
+        var mySet = getTaughtStudentIdSet(user.username, monthKeyOpt);
+        return Boolean(mySet[studentId]);
+    }
+
+    function getAccessibleStudentsForRapor(user, scopeMode) {
+        if (!user) return [];
+        var activeStudents = (window.tsDB.get("students") || []).filter(function(s) { return s.status === "Aktif"; });
+        var mySet = getTaughtStudentIdSet(user.username, ensureRaporMonth());
+
+        // Ruang khusus Admin & Manager: melihat siswa dari pengajar lain
+        if (scopeMode === "OTHERS" && canPrintOtherStudentsRapor(user)) {
+            return activeStudents.filter(function(s) { return !mySet[s.id]; });
+        }
+
+        // Default (semua peran): hanya siswa yang diajar oleh akun login ini
+        return activeStudents.filter(function(s) { return Boolean(mySet[s.id]); });
     }
 
     window.tsPdf = {
@@ -331,7 +354,7 @@
             window.tsApp.openPortalTab("rapor-siswa");
         },
 
-        setAutoRaporFilter: function(monthVal, progVal, sesiVal, searchVal) {
+        setAutoRaporFilter: function(monthVal, progVal, sesiVal, searchVal, tutorVal) {
             if (monthVal !== null && monthVal !== undefined) _raporMonth = monthVal;
             if (progVal !== null && progVal !== undefined) {
                 _raporFilterProg = progVal;
@@ -339,6 +362,10 @@
             }
             if (sesiVal !== null && sesiVal !== undefined) _raporFilterSesi = sesiVal;
             if (searchVal !== null && searchVal !== undefined) _raporSearch = searchVal;
+            if (tutorVal !== null && tutorVal !== undefined) {
+                _raporFilterTutor = tutorVal;
+                _raporFilterSesi = "ALL";
+            }
             rerender();
         },
 
@@ -586,16 +613,18 @@
             '</div>';
         },
 
-        // Panel Daftar Rapor Otomatis (dipakai oleh modul-manager-eval.js & renderTabRaporPdf)
-        renderAutoRaporPanelHtml: function(user) {
+        // Panel Daftar Rapor Otomatis (scopeMode: "MINE" = siswa yang diajar akun ini, "OTHERS" = ruang khusus Admin & Manager)
+        renderAutoRaporPanelHtml: function(user, scopeMode) {
             var esc = window.tsApp.escapeHtml;
             var mk = ensureRaporMonth();
-            var isTutor = user && user.role === "tutor";
+            var isOthersRoom = (scopeMode === "OTHERS" && canPrintOtherStudentsRapor(user));
 
             var progsAll = window.tsDB.get("programs") || [];
             var allSch = window.tsDB.get("schedules") || [];
             var schCandidates = allSch.filter(function(s) {
-                if (isTutor && window.tsDB.getSlotTutors(s).indexOf(user.username) === -1) return false;
+                var tuts = window.tsDB.getSlotTutors(s);
+                if (!isOthersRoom && tuts.indexOf(user.username) === -1) return false;
+                if (isOthersRoom && _raporFilterTutor !== "ALL" && tuts.indexOf(_raporFilterTutor) === -1) return false;
                 if (_raporFilterProg !== "ALL" && s.programId !== _raporFilterProg) return false;
                 return true;
             }).sort(function(a, b) {
@@ -607,11 +636,13 @@
                 _raporFilterSesi = "ALL";
             }
 
-            var students = getAccessibleStudentsForRapor(user);
+            var students = getAccessibleStudentsForRapor(user, isOthersRoom ? "OTHERS" : "MINE");
             var pickedSch = _raporFilterSesi !== "ALL" ? allSch.find(function(s) { return s.id === _raporFilterSesi; }) : null;
+            var tutorFilterSet = (isOthersRoom && _raporFilterTutor !== "ALL") ? getTaughtStudentIdSet(_raporFilterTutor, mk) : null;
 
             var filteredStudents = students.filter(function(st) {
                 if (_raporFilterProg !== "ALL" && st.programId !== _raporFilterProg) return false;
+                if (tutorFilterSet && !tutorFilterSet[st.id]) return false;
                 if (pickedSch) {
                     var ids = Array.isArray(pickedSch.studentIds) ? pickedSch.studentIds : [];
                     if (ids.indexOf(st.id) === -1) return false;
@@ -627,7 +658,6 @@
                 return buildLiveRapor(st.id, mk);
             }).filter(Boolean);
 
-            // Urutkan siswa yang sudah punya presensi di bulan ini ke bagian atas
             liveRows.sort(function(a, b) {
                 if (b.agendaLogs.length !== a.agendaLogs.length) return b.agendaLogs.length - a.agendaLogs.length;
                 return String(a.studentName).localeCompare(String(b.studentName));
@@ -644,6 +674,18 @@
             var rapSesiOpts = '<option value="ALL"' + (_raporFilterSesi === "ALL" ? " selected" : "") + '>🎯 Semua Sesi</option>' + schCandidates.map(function(s) {
                 return '<option value="' + esc(s.id) + '"' + (_raporFilterSesi === s.id ? " selected" : "") + '>' + esc(s.hari.slice(0, 3) + " " + s.jamMulai + " • " + window.tsDB.getScheduleLabel(s) + " (" + s.ruangan + ")") + '</option>';
             }).join("");
+
+            var rapTutorFilterHtml = "";
+            if (isOthersRoom) {
+                var otherStaff = window.tsDB.getAllAssignableStaff().filter(function(stf) { return stf.username !== user.username; });
+                rapTutorFilterHtml =
+                    '<select class="ts-select" onchange="window.tsPdf.setAutoRaporFilter(null, null, null, null, this.value)">' +
+                        '<option value="ALL"' + (_raporFilterTutor === "ALL" ? " selected" : "") + '>👩‍🏫 Semua Pengajar Lain</option>' +
+                        otherStaff.map(function(stf) {
+                            return '<option value="' + esc(stf.username) + '"' + (_raporFilterTutor === stf.username ? " selected" : "") + '>' + esc(stf.nama) + '</option>';
+                        }).join("") +
+                    '</select>';
+            }
 
             var rowsHtml = liveRows.map(function(r, idx) {
                 var kh = r.kehadiran;
@@ -694,9 +736,14 @@
                     '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsAbsensiJurnal && window.tsAbsensiJurnal.openPresensiHub()">📝 Isi Presensi Mengajar</button>' +
                 '</div>' +
 
+                (isOthersRoom
+                    ? '<div style="background:#FFF7EA; border:1px solid #F9CEA0; border-left:4px solid var(--ts-orange); border-radius:12px; padding:10px 14px; margin-bottom:12px; font-size:12.5px; color:#8A4300;">🏫 <b>Ruang Khusus Admin &amp; Manager:</b> Menampilkan rapor siswa yang diajar oleh pengajar lain. Gunakan filter pengajar untuk mencetak satuan maupun paket <code>.zip</code>.</div>'
+                    : '<div style="background:#EEF2FF; border:1px solid #C7D4FE; border-left:4px solid var(--ts-blue); border-radius:12px; padding:9px 14px; margin-bottom:12px; font-size:12px; color:#1E3A8A;">👤 <b>Rapor Siswa Saya (' + esc(user ? user.nama : "") + '):</b> Hanya menampilkan siswa dari kelas yang Anda ajar (' + liveRows.length + ' siswa).</div>') +
+
                 '<div class="portal-toolbar">' +
                     '<div class="portal-toolbar-filters">' +
                         '<input type="month" class="ts-input" value="' + esc(mk) + '" onchange="window.tsPdf.setAutoRaporFilter(this.value, null, null, null)">' +
+                        rapTutorFilterHtml +
                         '<select class="ts-select" onchange="window.tsPdf.setAutoRaporFilter(null, this.value, null, null)">' + rapProgOpts + '</select>' +
                         '<select class="ts-select" onchange="window.tsPdf.setAutoRaporFilter(null, null, this.value, null)">' + rapSesiOpts + '</select>' +
                         '<input type="text" id="ts-rapor-search-inp" class="ts-input" placeholder="🔍 Cari nama siswa..." value="' + esc(_raporSearch) + '" oninput="window.tsPdf.onAutoRaporSearchLive(this.value)">' +
@@ -736,11 +783,12 @@
         // === MODAL BATCH PDF RAPOR (EDIT CATATAN KHUSUS TUTOR & PERKEMBANGAN + CETAK 1 / SEMUA) ===
         openBatchRaporPdfModal: function(studentIds, activeIndex, monthKeyOpt) {
             var mk = monthKeyOpt || this._batchMonthKey || ensureRaporMonth();
+            var curUser = window.tsAuth.getUser();
             var validIds = (Array.isArray(studentIds) ? studentIds : []).filter(function(sid) {
-                return Boolean(buildLiveRapor(sid, mk));
+                return canAccessStudentRapor(curUser, sid, mk) && Boolean(buildLiveRapor(sid, mk));
             });
             if (validIds.length === 0) {
-                window.tsApp.toast("Tidak ada rapor siswa untuk ditampilkan.", "error");
+                window.tsApp.toast("🔒 Anda hanya dapat mencetak rapor siswa yang Anda ajar.", "error");
                 return;
             }
 
@@ -890,8 +938,9 @@
 
         downloadBatchRaporZip: async function(studentIds, monthKeyOpt) {
             var mk = monthKeyOpt || this._batchMonthKey || ensureRaporMonth();
+            var curUser = window.tsAuth.getUser();
             var ids = (Array.isArray(studentIds) ? studentIds : []).filter(function(sid) {
-                return Boolean(buildLiveRapor(sid, mk));
+                return canAccessStudentRapor(curUser, sid, mk) && Boolean(buildLiveRapor(sid, mk));
             });
             if (ids.length === 0) {
                 window.tsApp.toast("Tidak ada data rapor siswa untuk diunduh.", "error");
@@ -1633,7 +1682,7 @@
                     '<td style="text-align:center;">' + (idx + 1) + '</td>' +
                     '<td style="white-space:nowrap;">' + window.tsApp.formatTanggalIndo(r.date) + '<div style="font-size:9.5px; color:#666;">' + esc(r.timeIn || "-") + ' WIB</div></td>' +
                     '<td><b>' + esc(ds.staffNameMap[r.tutorUsername] || r.tutorName || r.tutorUsername) + '</b></td>' +
-                    '<td>' + esc(r.className || "-") + (r.isOverride ? ' <small style="color:#7C3AED;">(' + esc(r.overrideBadge || "Pengganti") + ')</small>' : '') + '</td>' +
+                    '<td>' + esc(r.className || "-") + (r.isOverride ? ' <small style="color:' + (r.isSwapOverride ? '#EA580C' : '#7C3AED') + ';">(' + esc(r.overrideBadge || "Rencana Ulang") + ')</small>' : '') + '</td>' +
                     '<td style="text-align:center; font-weight:800;">' + r.sesiValue + '</td>' +
                     '<td style="font-size:10.5px;">' + (materiParts.join("<br>") || "-") + '</td>' +
                 '</tr>';
@@ -1676,23 +1725,28 @@
         if (!container) return;
         var user = window.tsAuth.getUser();
         var esc = window.tsApp.escapeHtml;
+        var allowOtherRoom = canPrintOtherStudentsRapor(user);
 
-        if (_subTab !== "cetak" && _subTab !== "history") _subTab = "cetak";
+        if (_subTab === "other-rapor" && !allowOtherRoom) _subTab = "cetak";
+        if (_subTab !== "cetak" && _subTab !== "other-rapor" && _subTab !== "history") _subTab = "cetak";
 
         var tabsHtml =
             '<div class="portal-subtabs">' +
-                '<button type="button" class="portal-subtab-btn' + (_subTab === "cetak" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'cetak\')">📄 Cetak Rapor</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "cetak" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'cetak\')">📄 Rapor Siswa Saya</button>' +
+                (allowOtherRoom ? '<button type="button" class="portal-subtab-btn' + (_subTab === "other-rapor" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'other-rapor\')">🏫 Rapor Siswa Lain (Admin/Manager)</button>' : '') +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "history" ? " active" : "") + '" onclick="window.tsPdf.setSubTab(\'history\')">🕒 Riwayat Kirim</button>' +
             '</div>';
 
         var bodyHtml = "";
+        var sigBanner = '<div class="ts-card" style="margin-bottom:16px; padding:12px 16px; background:#FFFBF6; border:1.5px dashed var(--ts-orange); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">' +
+            '<div><strong style="color:var(--ts-brown); font-size:14px;">✍️ Tanda Tangan Digital Rapor</strong><div style="font-size:12px; color:var(--ts-muted);">Upload foto tanda tangan Anda agar otomatis tercetak di PDF Rapor siswa.</div></div>' +
+            '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager && window.tsManager.openUploadSignatureModal()">📤 Upload Tanda Tangan</button>' +
+            '</div>';
 
         if (_subTab === "cetak") {
-            var sigBanner = '<div class="ts-card" style="margin-bottom:16px; padding:12px 16px; background:#FFFBF6; border:1.5px dashed var(--ts-orange); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">' +
-                '<div><strong style="color:var(--ts-brown); font-size:14px;">✍️ Tanda Tangan Digital Rapor</strong><div style="font-size:12px; color:var(--ts-muted);">Upload foto tanda tangan Anda agar otomatis tercetak di PDF Rapor siswa.</div></div>' +
-                '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager && window.tsManager.openUploadSignatureModal()">📤 Upload Tanda Tangan</button>' +
-                '</div>';
-            bodyHtml = sigBanner + window.tsPdf.renderAutoRaporPanelHtml(user);
+            bodyHtml = sigBanner + window.tsPdf.renderAutoRaporPanelHtml(user, "MINE");
+        } else if (_subTab === "other-rapor" && allowOtherRoom) {
+            bodyHtml = window.tsPdf.renderAutoRaporPanelHtml(user, "OTHERS");
         } else if (_subTab === "history") {
             var mk = ensureRaporMonth();
             var allSch = window.tsDB.get("schedules") || [];

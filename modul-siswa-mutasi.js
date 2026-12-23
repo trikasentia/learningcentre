@@ -323,12 +323,17 @@
                 var origTimeStr = baseRaw ? (baseRaw.jamMulai + "–" + window.tsDB.getSlotEndTime(baseRaw) + " (" + window.tsDB.formatDurasiLabel(baseRaw.durasiMenit) + ")") : "-";
                 var origRoomStr = baseRaw ? (baseRaw.ruangan || "-") : "-";
 
+                var isSwpOv = Boolean(item.isSwapOverride);
+                var ovPillCls = isSwpOv ? "swap-pill-tag" : "override-pill-tag";
+                var ovBoxStyle = isSwpOv
+                    ? "display:none; background:#FFF7ED; border:1.5px dashed #EA580C; border-radius:12px; padding:11px 13px; margin-bottom:12px; font-size:12px; color:#9A3412;"
+                    : "display:none; background:#F5F3FF; border:1.5px dashed #7C3AED; border-radius:12px; padding:11px 13px; margin-bottom:12px; font-size:12px; color:#4C1D95;";
                 origToggleSection =
                     '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">' +
-                        '<span class="override-pill-tag">' + esc(item.overrideBadge || "🔄 Sesi Pengganti (1x)") + '</span>' +
+                        '<span class="' + ovPillCls + '">' + esc(item.overrideBadge || (isSwpOv ? "🔄 Tukar Jadwal" : "🔄 Rencana Ulang")) + '</span>' +
                         '<button type="button" id="ts-btn-toggle-orig" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.toggleOriginalPlanBox()">👁️ Lihat Rencana Asli</button>' +
                     '</div>' +
-                    '<div id="ts-orig-plan-box" style="display:none; background:#F5F3FF; border:1.5px dashed #7C3AED; border-radius:12px; padding:11px 13px; margin-bottom:12px; font-size:12px; color:#4C1D95;">' +
+                    '<div id="ts-orig-plan-box" style="' + ovBoxStyle + '">' +
                         '<div style="font-weight:800; margin-bottom:5px;">📌 Rencana Jadwal Asli (Sebelum Diubah 1x):</div>' +
                         '<div>🗓️ Hari &amp; Tanggal Asli: <b>' + esc(item.overrideOrigDay || "-") + ', ' + window.tsApp.formatTanggalIndo(item.overrideOrigDate) + '</b></div>' +
                         '<div>⏰ Waktu &amp; Ruangan Asli: <b>' + esc(origTimeStr) + ' • ' + esc(origRoomStr) + '</b></div>' +
@@ -367,7 +372,7 @@
                     copyScheduleBtn +
                     swapScheduleBtn +
                     '<button type="button" class="ts-btn ts-btn-outline" onclick="window.tsSiswaMutasi.openFormSlotJadwal(\'' + esc(item.baseScheduleId) + '\')">✏️ Edit / Hapus</button>' +
-                    '<button type="button" class="ts-btn ts-btn-primary" onclick="window.tsSiswaMutasi.openRescheduleModal(\'' + esc(item.baseScheduleId) + '\', \'' + esc(item.isOverride ? item.overrideOrigDate : item.occurrenceDate) + '\', \'' + esc(item.overrideId || '') + '\')">📅 Pindah 1x</button>' +
+                    '<button type="button" class="ts-btn ts-btn-primary" onclick="window.tsSiswaMutasi.openRescheduleModal(\'' + esc(item.baseScheduleId) + '\', \'' + esc(item.isOverride ? item.overrideOrigDate : item.occurrenceDate) + '\', \'' + esc(item.overrideId || '') + '\')">📅 Rencanakan Ulang</button>' +
                     cancelActionBtn +
                   '</div>'
                 : '<div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:14px;">' + swapScheduleBtn + copyScheduleBtn + '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Tutup</button></div>';
@@ -613,6 +618,7 @@
             var me = window.tsAuth.getUser();
             var payload = {
                 id: existingOverrideId || ("ovr_" + Date.now()),
+                overrideType: "reschedule",
                 scheduleId: baseScheduleId,
                 origDate: origDateISO,
                 origDay: window.tsDB.getDayNameFromISO(origDateISO),
@@ -1501,6 +1507,7 @@
                 overrides = overrides.filter(function(o) { return !(o.scheduleId === slotObj.id && o.origDate === dateISO); });
                 overrides.push({
                     id: "ovr_swp_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+                    overrideType: "swap",
                     scheduleId: slotObj.id,
                     origDate: dateISO,
                     origDay: window.tsDB.getDayNameFromISO(dateISO),
@@ -2425,12 +2432,13 @@
                 var heightPx = Math.max(38, ((cEn - cSt) / 15) * ROW_HEIGHT_15M - 4);
                 var wPct = 100 / it.totalCols, lPct = it.col * wPct;
                 var prog = progsMap[ev.programId];
-                var colorCls = "col-" + (prog && prog.warnaTag ? prog.warnaTag : "orange") + (ev.isOverride ? " is-override-session" : "") + (ev.isCancelled ? " is-cancelled-session" : "");
+                var ovCls = ev.isOverride ? (ev.isSwapOverride ? " is-swap-session" : " is-override-session") : "";
+                var colorCls = "col-" + (prog && prog.warnaTag ? prog.warnaTag : "orange") + ovCls + (ev.isCancelled ? " is-cancelled-session" : "");
                 var q = window.tsDB.getSessionQuota(ev);
                 var names = formatStaffNames(window.tsDB.getSlotTutors(ev), staffNameMap);
                 var topRightBadge = ev.isCancelled
                     ? '<span class="cancel-pill-tag">' + esc(ev.cancelBadge) + '</span>'
-                    : (ev.isOverride ? '<span class="override-pill-tag">' + esc(ev.overrideBadge) + '</span>' : window.tsDB.formatDurasiLabel(ev.durasiMenit));
+                    : (ev.isOverride ? '<span class="' + (ev.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(ev.overrideBadge) + '</span>' : window.tsDB.formatDurasiLabel(ev.durasiMenit));
 
                 return '<div class="sched-event-block ' + colorCls + '" style="top:' + topPx + 'px; height:' + heightPx + 'px; left:calc(' + lPct + '% + 3px); width:calc(' + wPct + '% - 6px);" ' +
                     'onclick="event.stopPropagation(); window.tsSiswaMutasi.openSessionInfoModal(\'' + esc(ev.baseScheduleId) + '\', \'' + esc(ev.occurrenceDate) + '\', \'' + esc(ev.overrideId || '') + '\')" title="Klik untuk info sesi, edit, tukar jadwal, atau cancel">' +
@@ -2455,7 +2463,7 @@
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.setCalendarFilter(null,null,null,null, window.tsApp.getTodayISO())">Minggu Ini</button>' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSiswaMutasi.shiftCalendarWeek(7)">Minggu Depan ▶</button>' +
                     '</div>' +
-                    '<div style="display:flex; gap:5px; flex-wrap:wrap;"><span class="override-pill-tag">🔄 Pengganti</span><span class="ts-badge ts-badge-red">Calistung</span><span class="ts-badge ts-badge-brown">English</span><span class="ts-badge ts-badge-orange">SD</span><span class="ts-badge ts-badge-green">SMP</span><span class="ts-badge ts-badge-blue">SMA</span><span class="ts-badge" style="background:#F3E8FF; color:#6B21A8; border:1px solid #D8B4FE;">TKA SD/SMP</span></div>' +
+                    '<div style="display:flex; gap:5px; flex-wrap:wrap;"><span class="override-pill-tag">🔄 Rencana Ulang</span><span class="swap-pill-tag">🔄 Tukar Jadwal</span><span class="ts-badge ts-badge-red">Calistung</span><span class="ts-badge ts-badge-brown">English</span><span class="ts-badge ts-badge-orange">SD</span><span class="ts-badge ts-badge-green">SMP</span><span class="ts-badge ts-badge-blue">SMA</span><span class="ts-badge" style="background:#F3E8FF; color:#6B21A8; border:1px solid #D8B4FE;">TKA SD/SMP</span></div>' +
                 '</div>' +
                 '<div class="sched-cal-scroll"><div class="sched-cal-board"' + boardStyle + '>' +
                     headerBlockHtml +

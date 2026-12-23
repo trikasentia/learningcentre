@@ -891,8 +891,8 @@
    ========================================================================= */
 .sched-event-block.is-override-session {
     border: 2px dashed #7C3AED !important;
-    border-left: 5px solid #7C3AED !important;
-    background: linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%) !important;
+    border-left: 5px solid #6D28D9 !important;
+    background: linear-gradient(135deg, #EDE9FE 0%, #DDD6FE 100%) !important;
     color: #4C1D95 !important;
 }
 
@@ -935,7 +935,32 @@
 
 .presensi-slot-card.is-override {
     border: 2px dashed #7C3AED;
-    background: #FAF8FF;
+    background: #F5F3FF;
+}
+
+.sched-event-block.is-swap-session {
+    border: 2px dashed #EA580C !important;
+    border-left: 5px solid #C2410C !important;
+    background: linear-gradient(135deg, #FFEDD5 0%, #FED7AA 100%) !important;
+    color: #7C2D12 !important;
+}
+
+.swap-pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: #EA580C;
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.presensi-slot-card.is-swap {
+    border: 2px dashed #EA580C;
+    background: #FFF7ED;
 }
 /* =========================================================================
    PENANDA SESI CANCEL & AUTO-CANCEL (TIDAK TERHITUNG)

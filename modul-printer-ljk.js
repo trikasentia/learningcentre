@@ -76,9 +76,16 @@
             else if (rawType.indexOf("PGK") !== -1 || rawType.indexOf("KOMPLEKS") !== -1) tipe = "PGK";
 
             var rawOpts = Array.isArray(q.options) ? q.options : [];
+            var bersihRingan = function(s) {
+                return String(s === undefined || s === null ? "" : s)
+                    .replace(/^\s*#{1,6}\s*/gm, "")
+                    .replace(/#{2,}/g, "")
+                    .trim();
+            };
+
             var opsiBersih = rawOpts.map(function(opt, idx) {
                 var lbl = typeof opt === "object" ? String(opt.label || String.fromCharCode(65 + idx)).toUpperCase().trim() : String.fromCharCode(65 + idx);
-                var txt = typeof opt === "object" ? String(opt.text !== undefined ? opt.text : "").trim() : String(opt || "").trim().replace(/^[A-Ea-e][\.\)]\s*/, "");
+                var txt = typeof opt === "object" ? bersihRingan(opt.text !== undefined ? opt.text : "") : bersihRingan(opt || "").replace(/^[A-Ea-e][\.\)]\s*/, "");
                 return { label: lbl, text: txt };
             });
 
@@ -87,7 +94,7 @@
             var rawCorrect = q.correct || q.correctAnswers || q.kunci || [];
             if (typeof rawCorrect === "string") rawCorrect = tipe === "IS" ? rawCorrect.split("|") : [rawCorrect];
             else if (!Array.isArray(rawCorrect)) rawCorrect = Object.values(rawCorrect);
-            rawCorrect = rawCorrect.map(function(c) { return String(c || "").trim(); }).filter(Boolean);
+            rawCorrect = rawCorrect.map(function(c) { return bersihRingan(c); }).filter(Boolean);
 
             if (tipe === "PG" && opsiBersih.length > 0) {
                 var pecahan = normalisasiKunciPGK(rawCorrect, opsiBersih);
@@ -102,7 +109,7 @@
                 question: bersihkanTeksSoal(q.question || q.soal || ""),
                 options: opsiBersih,
                 correct: rawCorrect,
-                explanation: String(q.explanation || q.pembahasan || "").trim()
+                explanation: bersihRingan(q.explanation || q.pembahasan || "")
             };
         });
     }
@@ -174,26 +181,30 @@
     function bangunKopTrikaSentia() {
         var cfg = window.tsDB.get("config") || {};
         var brand = escHtml(cfg.brandName || "TRIKA SENTIA LEARNING CENTRE");
+        var levels = escHtml(cfg.levelsText || "TK - SD - SMP - SMA - UMUM");
         var tagline = escHtml(cfg.tagline || "Belajar Sepenuh Hati, Bertumbuh Setiap Hari.");
         var addr = escHtml(cfg.address || "Perum Pemda II Batu Aji, Jalan Pulau Mendora No. 159, Batam");
         var wa = escHtml(cfg.whatsappDisplay || "0878-8241-2877");
         var ig = escHtml(cfg.instagram || "@bimbeltrikasentia");
+        var email = escHtml(cfg.email || "trikasentia.lc@gmail.com");
+        var logoAbsUrl = window.location.href.replace(/[^/]*$/, "") + "icon-192.png";
 
         return '' +
             '<table style="width:100%; border-collapse:collapse; border-bottom:3px solid #5C371C; margin-bottom:2pt;">' +
                 '<tr>' +
-                    '<td style="width:14%; text-align:center; vertical-align:middle; padding-bottom:5pt;">' +
-                        '<img src="./icon-192.png" style="width:68px; height:68px; border-radius:10px; object-fit:contain;">' +
+                    '<td style="width:15%; text-align:center; vertical-align:middle; padding-bottom:5pt;">' +
+                        '<img src="' + logoAbsUrl + '" style="width:74px; height:74px; border-radius:10px; object-fit:contain;">' +
                     '</td>' +
-                    '<td style="width:86%; text-align:center; vertical-align:middle; line-height:1.25; padding-bottom:5pt;">' +
-                        '<div style="font-size:15.5pt; font-weight:bold; color:#5C371C; font-family:\'Times New Roman\',Times,serif; text-transform:uppercase;">' + brand + '</div>' +
-                        '<div style="font-size:10.5pt; font-weight:bold; color:#C25E00; font-style:italic; margin:2pt 0; font-family:\'Times New Roman\',Times,serif;">"' + tagline + '"</div>' +
-                        '<div style="font-size:8.5pt; color:#222; font-family:\'Times New Roman\',Times,serif;">' + addr + '</div>' +
-                        '<div style="font-size:8.5pt; color:#222; font-family:\'Times New Roman\',Times,serif;">WhatsApp: ' + wa + ' • Instagram: ' + ig + '</div>' +
+                    '<td style="width:85%; text-align:center; vertical-align:middle; line-height:1.22; padding-bottom:5pt;">' +
+                        '<div style="font-size:10pt; font-weight:bold; color:#8B5A2B; font-family:\'Times New Roman\',Times,serif;">BIMBINGAN BELAJAR ' + levels + '</div>' +
+                        '<div style="font-size:16pt; font-weight:bold; color:#5C371C; font-family:\'Times New Roman\',Times,serif; text-transform:uppercase; margin:1pt 0;">' + brand + '</div>' +
+                        '<div style="font-size:10pt; font-weight:bold; color:#C25E00; font-style:italic; margin-bottom:2pt; font-family:\'Times New Roman\',Times,serif;">"' + tagline + '"</div>' +
+                        '<div style="font-size:8.5pt; color:#111; font-family:\'Times New Roman\',Times,serif;">' + addr + '</div>' +
+                        '<div style="font-size:8.5pt; color:#111; font-family:\'Times New Roman\',Times,serif;">WhatsApp: ' + wa + ' • Instagram: ' + ig + ' • Email: ' + email + '</div>' +
                     '</td>' +
                 '</tr>' +
             '</table>' +
-            '<div style="border-top:1px solid #5C371C; width:100%; height:1px; margin-bottom:13pt;"></div>';
+            '<div style="border-top:1px solid #5C371C; width:100%; height:1px; margin-bottom:14pt;"></div>';
     }
 
     function bangunTabelPGLJK(startNo, endNo) {
@@ -431,6 +442,7 @@
                             'Jml IS: <input type="number" id="ts-ljk-is" min="0" max="80" value="' + jmlIS + '" style="width:54px; padding:3px 5px; border:1.5px solid var(--ts-blue); border-radius:6px; text-align:center;" oninput="window.tsPrinterSoal.updateLjkPreview()">' +
                             '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsPrinterSoal.setLjkPreset(' + jmlPG + ',' + jmlIS + ')">↺ Sesuai Soal</button>' +
                             '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsPrinterSoal.setLjkPreset(40,20)">40 PG + 20 IS</button>' +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsPrinterSoal.setLjkPreset(80,0)">80 PG</button>' +
                         '</div>' +
                         '<div id="ts-ljk-auto-info" style="margin-left:20px; background:var(--ts-blue-soft); border:1px dashed #93C5FD; border-radius:7px; padding:5px 9px; font-size:11px; color:#1D4ED8; font-weight:700;">' + ringkasanLayoutLJK(jmlPG, jmlIS) + '</div>' +
                     '</div>' +
@@ -600,15 +612,27 @@
                 for (var eP = 1; eP <= jmlHalEssay; eP++) ljkPages.push(bangunHalamanJawabanEssay(eP, jmlHalEssay, adaFoot));
             }
 
-            // EXPORT WORD (.doc)
+            // EXPORT WORD (.doc — PRINT LAYOUT 2 KOLOM + LJK)
             if (st.format === "word") {
                 var wordHtml =
                     '<html xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
                     '<head><meta charset="utf-8"><title>' + escHtml(judulUpper) + '</title>' +
-                    '<style>p.MsoNormal, div.MsoNormal { margin:0in; font-size:10pt; font-family:"Times New Roman",Times,serif; } @page Section1 { size:595.3pt 841.9pt; margin:36pt 36pt 0pt 36pt; } div.Section1 { page:Section1; } @page Section2 { size:595.3pt 841.9pt; margin:10pt 36pt 36pt 36pt; mso-columns:2 even 21.3pt; } div.Section2 { page:Section2; } @page Section3 { size:595.3pt 841.9pt; margin:36pt 36pt 14.4pt 36pt; } div.Section3 { page:Section3; }</style></head>' +
-                    '<body lang="ID"><div class="Section1">' + kopAktif + identitasSoalHtml + '</div><br clear="all" style="page-break-before:auto; mso-break-type:section-break"><div class="Section2">' + soalHtml + '</div>';
+                    '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]-->' +
+                    '<style>' +
+                        'p.MsoNormal, div.MsoNormal, li.MsoNormal { margin:0in; font-size:10.0pt; font-family:"Times New Roman",Times,serif; }' +
+                        '@page Section1 { size:595.3pt 841.9pt; margin:36.0pt 36.0pt 0pt 36.0pt; mso-header-margin:36.0pt; mso-footer-margin:36.0pt; mso-paper-source:0; }' +
+                        'div.Section1 { page:Section1; }' +
+                        '@page Section2 { size:595.3pt 841.9pt; margin:10pt 36.0pt 36.0pt 36.0pt; mso-columns:2 even 21.3pt; mso-header-margin:36.0pt; mso-footer-margin:36.0pt; mso-paper-source:0; }' +
+                        'div.Section2 { page:Section2; }' +
+                        '@page Section3 { size:595.3pt 841.9pt; margin:36.0pt 36.0pt 14.4pt 36.0pt; mso-header-margin:36.0pt; mso-footer-margin:14.4pt; mso-paper-source:0; }' +
+                        'div.Section3 { page:Section3; }' +
+                    '</style></head><body lang="ID" style="tab-interval:36.0pt; margin:0; padding:0;">' +
+                    '<div class="Section1">' + kopAktif + identitasSoalHtml + '</div>' +
+                    '<span style="font-size:10.0pt; font-family:\'Times New Roman\',Times,serif;"><br clear="all" style="page-break-before:auto; mso-break-type:section-break"></span>' +
+                    '<div class="Section2">' + soalHtml + '</div>';
                 ljkPages.forEach(function(pHtml) {
-                    wordHtml += '<br clear="all" style="page-break-before:always; mso-break-type:section-break"><div class="Section3">' + pHtml + '</div>';
+                    wordHtml += '<span style="font-size:10.0pt; font-family:\'Times New Roman\',Times,serif;"><br clear="all" style="page-break-before:always; mso-break-type:section-break"></span>' +
+                                '<div class="Section3">' + pHtml + '</div>';
                 });
                 wordHtml += "</body></html>";
 
@@ -624,7 +648,7 @@
                 return;
             }
 
-            // CETAK PDF (2 KOLOM + MATHJAX)
+            // CETAK PDF (A4 2 KOLOM TIMES NEW ROMAN + LJK + MATHJAX)
             var cssFoot = footerText.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, " ");
             var pageRule = cssFoot
                 ? '@page { size:A4 portrait; margin:0.5in 0.5in 0.72in 0.5in; @bottom-left { content:"' + cssFoot + '"; font-family:"Times New Roman",Times,serif; font-size:9pt; font-style:italic; color:#333; border-top:1px solid #000; padding-top:4pt; margin-top:6pt; vertical-align:top; } @bottom-right { content:"Hal. " counter(page); font-family:"Times New Roman",Times,serif; font-size:9pt; font-style:italic; color:#333; border-top:1px solid #000; padding-top:4pt; margin-top:6pt; vertical-align:top; white-space:nowrap; } }'
@@ -635,7 +659,7 @@
                 '<!DOCTYPE html><html><head><meta charset="utf-8"><base href="' + baseHref + '"><title>' + escHtml(judulUpper) + '</title>' +
                 '<script>window.MathJax = { tex: { inlineMath: [["$","$"],["\\\\(","\\\\)"]], displayMath: [["$$","$$"],["\\\\[","\\\\]"]] }, startup: { pageReady: function() { return MathJax.startup.defaultPageReady().then(function() { window.mathjaxRendered = true; }); } } };</script>' +
                 '<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>' +
-                '<style>' + pageRule + ' * { box-sizing:border-box; -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; } body { font-family:"Times New Roman",Times,serif; font-size:10pt; color:#000; margin:0; padding:0; background:#fff; } img { max-width:100%; height:auto; } .satu-kolom { width:100%; text-align:left; } .dua-kolom { column-count:2; column-gap:2.13ch; width:100%; text-align:left; column-fill:auto; } .soal-item-cetak, .dua-kolom p { break-inside:auto !important; page-break-inside:auto !important; orphans:1; widows:1; } .page-break { page-break-before:always; break-before:page; }</style></head>' +
+                '<style>' + pageRule + ' * { box-sizing:border-box; -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; } body { font-family:"Times New Roman",Times,serif; font-size:10pt; color:#000; margin:0; padding:0; background:#fff; } img { max-width:100%; height:auto; } .satu-kolom { width:100%; text-align:left; } .dua-kolom { column-count:2; column-gap:2.13ch; width:100%; text-align:left; column-fill:auto; } .soal-item-cetak, .dua-kolom p { break-inside:auto !important; page-break-inside:auto !important; orphans:1; widows:1; } .dua-kolom .soal-item-cetak:last-child { margin-bottom:0 !important; } .page-break { page-break-before:always; break-before:page; }</style></head>' +
                 '<body><div class="satu-kolom">' + kopAktif + identitasSoalHtml + '</div><div class="dua-kolom">' + soalHtml + '</div>';
             ljkPages.forEach(function(pHtml) { pdfHtml += '<div class="page-break satu-kolom">' + pHtml + '</div>'; });
             pdfHtml += "</body></html>";

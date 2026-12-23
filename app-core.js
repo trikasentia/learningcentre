@@ -1384,7 +1384,7 @@
                     '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsApp.openAbsensiFromSchedule(\'' + esc(item.baseScheduleId) + '\', \'' + esc(targetDate) + '\', \'' + esc(item.overrideId || '') + '\')">📝 Presensi Mengajar</button>' +
                     ((isMySlot || canManage) ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsSiswaMutasi && window.tsSiswaMutasi.openSwapScheduleModal(\'' + esc(item.baseScheduleId) + '\', \'' + esc(targetDate) + '\')">🔄 Tukar Jadwal</button>' : '') +
                     (canManage ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsSiswaMutasi && window.tsSiswaMutasi.openFormSlotJadwal(\'' + esc(item.baseScheduleId) + '\')">✏️ Edit / Hapus Sesi</button>' : '') +
-                    (canManage ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsSiswaMutasi && window.tsSiswaMutasi.openRescheduleModal(\'' + esc(item.baseScheduleId) + '\', \'' + esc(targetDate) + '\', \'' + esc(item.overrideId || '') + '\')">📅 Pindah 1x</button>' : '') +
+                    (canManage ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\'); window.tsSiswaMutasi && window.tsSiswaMutasi.openRescheduleModal(\'' + esc(item.baseScheduleId) + '\', \'' + esc(targetDate) + '\', \'' + esc(item.overrideId || '') + '\')">📅 Rencanakan Ulang</button>' : '') +
                 '</div>' +
                 (!canManage
                     ? '<div style="margin-top:12px; padding:9px 11px; background:#FFF7EA; border:1px dashed #F9CEA0; border-radius:10px; font-size:11.5px; color:#8A4300;">💡 Menghapus jadwal permanen hanya bisa dilakukan oleh <b>Manager, Admin, atau Full Timer</b>. Jika jadwal ini bukan milik Anda, pastikan filter kalender di Beranda disetel ke <b>👤 Jadwal Saya</b>.</div>'
@@ -1712,11 +1712,12 @@
 
                     if (it.kind === "class") {
                         var ev = it.data, prog = progsMap[ev.programId];
-                        var colorCls = "col-" + (prog && prog.warnaTag ? prog.warnaTag : "orange") + (ev.isOverride ? " is-override-session" : "") + (ev.isCancelled ? " is-cancelled-session" : "");
+                        var ovCls = ev.isOverride ? (ev.isSwapOverride ? " is-swap-session" : " is-override-session") : "";
+                        var colorCls = "col-" + (prog && prog.warnaTag ? prog.warnaTag : "orange") + ovCls + (ev.isCancelled ? " is-cancelled-session" : "");
                         var tNames = window.tsDB.getSlotTutors(ev).map(function(u) { return staffMap[u] || u; }).join(", ");
                         var rightTag = ev.isCancelled
                             ? '<span class="cancel-pill-tag">' + esc(ev.cancelBadge) + '</span>'
-                            : (ev.isOverride ? '<span class="override-pill-tag">' + esc(ev.overrideBadge) + '</span>' : '📝 Presensi');
+                            : (ev.isOverride ? '<span class="' + (ev.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(ev.overrideBadge) + '</span>' : '📝 Presensi');
                         return '<div class="sched-event-block ' + colorCls + '" style="top:' + topPx + 'px; height:' + heightPx + 'px; left:calc(' + lPct + '% + 3px); width:calc(' + wPct + '% - 6px);" ' +
                             'onclick="event.stopPropagation(); window.tsApp.openDashboardSessionAction(\'' + esc(ev.baseScheduleId) + '\', \'' + esc(ev.occurrenceDate) + '\', \'' + esc(ev.overrideId || '') + '\')" ' +
                             'title="Klik untuk Presensi, Tukar Jadwal, atau Kelola Sesi">' +
@@ -1757,7 +1758,7 @@
                 '<div class="sched-cal-shell">' +
                     '<div class="sched-cal-legend">' +
                         '<div><b>' + (!isWeek ? ('Kalender ' + esc(targetDayName) + ', ' + this.formatTanggalIndo(targetDate)) : ('Kalender Minggu: ' + this.formatTanggalIndo(weekDateMap["Senin"]) + ' – ' + this.formatTanggalIndo(weekDateMap["Sabtu"]))) + '</b> • ' + filtered.length + ' sesi mengajar.</div>' +
-                        '<div style="display:flex; gap:6px; flex-wrap:wrap;"><span class="override-pill-tag">🔄 Sesi Pengganti</span>' + (canFillEmptySlot ? '<span class="ts-badge ts-badge-green">✍️ Catatan Slot Kosong</span>' : '') + '</div>' +
+                        '<div style="display:flex; gap:6px; flex-wrap:wrap;"><span class="override-pill-tag">🔄 Rencana Ulang</span><span class="swap-pill-tag">🔄 Tukar Jadwal</span>' + (canFillEmptySlot ? '<span class="ts-badge ts-badge-green">✍️ Catatan Slot Kosong</span>' : '') + '</div>' +
                     '</div>' +
                     '<div class="sched-cal-scroll"><div class="sched-cal-board">' +
                         '<div class="sched-cal-header-row">' + headerHtml + '</div>' +

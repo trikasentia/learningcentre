@@ -25,6 +25,7 @@
     var _ppFilterKelas = "ALL";
     var _ppFilterMapel = "ALL";
     var _activeTestSession = null;
+    var _activePracticeSession = null;
 
     function stripHashSymbols(str) {
         return String(str === undefined || str === null ? "" : str)
@@ -435,16 +436,18 @@
             });
         },
 
-        // --- CETAK PDF & EXPORT WORD ---
+        // --- CETAK PDF & EXPORT WORD (PRINTER UNIVERSAL TRIKA SENTIA + LJK) ---
         exportBabDocument: function(format, kelas, mapel, bab, prePostId) {
             var gabungan = [];
             var judulDoc = "";
+            var metaInfo = { kelas: kelas || "", mapel: mapel || "" };
 
             if (prePostId) {
                 var pkt = (window.tsDB.get("bankPrePost") || {})[prePostId];
                 if (!pkt) return;
                 gabungan = pkt.soal || [];
                 judulDoc = pkt.judul + " (" + pkt.mapel + " - " + pkt.kelas + ")";
+                metaInfo = { kelas: pkt.kelas || "", mapel: pkt.mapel || "" };
             } else {
                 var bank = window.tsDB.get("bankSoal") || {};
                 var order = { LOTS: 1, MOTS: 2, HOTS: 3 };
@@ -457,56 +460,1155 @@
             }
 
             if (gabungan.length === 0) return window.tsApp.toast("Belum ada soal untuk dicetak.", "error");
-            var esc = window.tsApp.escapeHtml;
 
-            var itemsHtml = gabungan.map(function(q, i) {
-                var qTxt = stripHashSymbols(q.question);
-                if (q.type === "IS" && qTxt.indexOf("....") === -1) qTxt += " ....";
-                if (q.type === "Essay") qTxt += "<br>............................................................................................................";
-                var opts = "";
-                if (q.options && q.options.length > 0 && q.type !== "IS" && q.type !== "Essay") {
-                    opts = q.options.map(function(o) {
-                        return '<div style="padding-left:14px; font-size:11pt;">' + esc(o.label) + '. ' + stripHashSymbols(o.text) + '</div>';
-                    }).join("");
+            if (window.tsPrinterSoal && typeof window.tsPrinterSoal.cetakDokumen === "function") {
+                window.tsPrinterSoal.cetakDokumen(format, judulDoc, gabungan, metaInfo);
+            } else {
+                window.tsApp.toast("Mesin Printer Soal belum termuat. Silakan muat ulang halaman.", "error");
+            }
+        },
+
+        // --- MODE LATIHAN 1-SLIDE + MODE EDIT LANGSUNG & SISIP GAMBAR (CLOUDINARY) ---
+        startPractice: function(kelas, mapel, bab, prePostId) {
+            var allQuestions = [];
+            var titleStr = "";
+            var klsLabel = kelas || "";
+            var mplLabel = mapel || "";
+            var defaultStore = prePostId ? "bankPrePost" : "bankSoal";
+            var defaultKey = prePostId || "";
+
+            if (prePostId) {
+                var pkt = (window.tsDB.get("bankPrePost") || {})[prePostId];
+                if (!pkt || !Array.isArray(pkt.soal) || pkt.soal.length === 0) {
+                    return window.tsApp.toast("Belum ada soal di paket ini.", "error");
                 }
-                return '<div style="margin-bottom:11pt; break-inside:avoid;"><div style="font-size:11pt;"><b>' + (i + 1) + '.</b> ' + qTxt + '</div>' + opts + '</div>';
-            }).join("");
+                titleStr = pkt.judul;
+                klsLabel = pkt.kelas || "";
+                mplLabel = pkt.mapel || "";
+                pkt.soal.forEach(function(q, oIdx) {
+                    allQuestions.push(Object.assign({}, q, {
+                        _level: "PRE/POST",
+                        _store: "bankPrePost",
+                        _key: prePostId,
+                        _origIdx: oIdx
+                    }));
+                });
+            } else {
+                var bank = window.tsDB.get("bankSoal") || {};
+                var order = { LOTS: 1, MOTS: 2, HOTS: 3 };
+                var list = Object.keys(bank).map(function(k) { return { key: k, data: bank[k] }; }).filter(function(entry) {
+                    var it = entry.data;
+                    return it && it.kelas === kelas && it.mapel === mapel && it.bab === bab;
+                }).sort(function(a, b) { return (order[a.data.kesulitan] || 9) - (order[b.data.kesulitan] || 9); });
 
-            var kop = (window.tsPdf && typeof window.tsPdf.buildPdfKop === "function")
-                ? window.tsPdf.buildPdfKop("LEMBAR EVALUASI & LATIHAN")
-                : '<h2 style="text-align:center;">TRIKA SENTIA LEARNING CENTRE</h2>';
+                if (list.length > 0) defaultKey = list[0].key;
+                list.forEach(function(entry) {
+                    var pack = entry.data;
+                    (pack.soal || []).forEach(function(q, oIdx) {
+                        allQuestions.push(Object.assign({}, q, {
+                            _level: pack.kesulitan || "LOTS",
+                            _topik: pack.topik || "Umum",
+                            _store: "bankSoal",
+                            _key: entry.key,
+                            _origIdx: oIdx
+                        }));
+                    });
+                });
+                titleStr = bab;
+            }
 
-            var sheetHtml =
-                '<div class="pdf-sheet">' +
-                    kop +
-                    '<div style="text-align:center; margin-bottom:12px;">' +
-                        '<h3 style="margin:0; font-size:15.5px; color:#5C371C; text-transform:uppercase;">' + esc(judulDoc) + '</h3>' +
-                        '<div style="font-size:11.5px; color:#6E5A4B;">Jumlah Soal: ' + gabungan.length + ' Butir</div>' +
-                    '</div>' +
-                    '<table class="pdf-table" style="margin-bottom:14px;"><tr><th style="width:16%;">Nama Siswa</th><td style="width:34%;"></td><th style="width:16%;">Tanggal</th><td></td></tr></table>' +
-                    '<div style="column-count:2; column-gap:22px;">' + itemsHtml + '</div>' +
-                '</div>';
+            if (allQuestions.length === 0) {
+                return window.tsApp.toast("Belum ada soal untuk latihan.", "error");
+            }
 
-            if (format === "word") {
-                var wordDoc = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>' + esc(judulDoc) + '</title></head><body>' + sheetHtml + '</body></html>';
-                var blob = new Blob(["\ufeff", wordDoc], { type: "application/msword" });
-                var url = URL.createObjectURL(blob);
-                var a = document.createElement("a");
-                a.href = url;
-                a.download = judulDoc.replace(/[^a-zA-Z0-9]/g, "_") + ".doc";
-                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            var cleanDisplay = function(str) {
+                return stripHashSymbols(str).replace(/^soal\s*:\s*/i, "").trim();
+            };
+
+            var normList = allQuestions.map(function(q) {
+                var rawT = String(q.type || "PG").toUpperCase();
+                var tipe = "PG";
+                if (rawT === "IS" || rawT === "SHORT_ANSWER" || rawT === "ISIAN") tipe = "IS";
+                else if (rawT === "ESSAY" || rawT === "ESAI") tipe = "Essay";
+                else if (rawT.indexOf("PGK") !== -1) tipe = "PGK";
+
+                var opts = (Array.isArray(q.options) ? q.options : []).map(function(o, i) {
+                    if (typeof o === "object" && o !== null) {
+                        return { label: String(o.label || String.fromCharCode(65 + i)).toUpperCase(), text: stripHashSymbols(o.text || "") };
+                    }
+                    return { label: String.fromCharCode(65 + i), text: stripHashSymbols(o || "").replace(/^[A-Ea-e][\.\)]\s*/, "") };
+                });
+                if (opts.length === 0 && tipe === "PG") tipe = "IS";
+
+                var corr = Array.isArray(q.correct) ? q.correct.slice() : (q.correct ? [String(q.correct)] : []);
+                corr = corr.map(function(c) { return stripHashSymbols(c); }).filter(Boolean);
+                if (tipe === "PG" && corr.length > 1) tipe = "PGK";
+
+                return {
+                    type: tipe,
+                    level: q._level || "LOTS",
+                    topik: q._topik || "",
+                    question: cleanDisplay(q.question || ""),
+                    options: opts,
+                    correct: corr,
+                    explanation: stripHashSymbols(q.explanation || ""),
+                    _store: q._store || defaultStore,
+                    _key: q._key || defaultKey,
+                    _origIdx: q._origIdx
+                };
+            });
+
+            _activePracticeSession = {
+                title: titleStr,
+                kelas: klsLabel,
+                mapel: mplLabel,
+                prePostId: prePostId || "",
+                defaultStore: defaultStore,
+                defaultKey: defaultKey,
+                levelFilter: "ALL",
+                currentIdx: 0,
+                editMode: false,
+                fullscreen: false,
+                showSummary: false,
+                allQuestions: normList,
+                answered: {},
+                results: {},
+                bahasOpen: {}
+            };
+            rerenderBank();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+
+        closePractice: function() {
+            this._hidePracticeImgTools();
+            document.body.classList.remove("ts-lat-fs-lock");
+            _activePracticeSession = null;
+            rerenderBank();
+        },
+
+        resetPractice: function() {
+            if (!_activePracticeSession) return;
+            _activePracticeSession.answered = {};
+            _activePracticeSession.results = {};
+            _activePracticeSession.bahasOpen = {};
+            _activePracticeSession.currentIdx = 0;
+            _activePracticeSession.showSummary = false;
+            rerenderBank();
+        },
+
+        togglePracticeEditMode: function(toEdit) {
+            if (!_activePracticeSession) return;
+            this._hidePracticeImgTools();
+            _activePracticeSession.editMode = typeof toEdit === "boolean" ? toEdit : !_activePracticeSession.editMode;
+            _activePracticeSession.showSummary = false;
+            rerenderBank();
+        },
+
+        togglePracticeFullscreen: function(forceVal) {
+            if (!_activePracticeSession) return;
+            _activePracticeSession.fullscreen = typeof forceVal === "boolean" ? forceVal : !_activePracticeSession.fullscreen;
+            document.body.classList.toggle("ts-lat-fs-lock", _activePracticeSession.fullscreen);
+            rerenderBank();
+        },
+
+        setPracticeLevel: function(lvl) {
+            if (!_activePracticeSession) return;
+            this._hidePracticeImgTools();
+            _activePracticeSession.levelFilter = lvl || "ALL";
+            _activePracticeSession.currentIdx = 0;
+            _activePracticeSession.showSummary = false;
+            _activePracticeSession.answered = {};
+            _activePracticeSession.results = {};
+            _activePracticeSession.bahasOpen = {};
+            rerenderBank();
+        },
+
+        _getVisiblePracticeQuestions: function() {
+            if (!_activePracticeSession) return [];
+            var lf = _activePracticeSession.levelFilter;
+            return _activePracticeSession.allQuestions.filter(function(q) {
+                return lf === "ALL" || q.level === lf;
+            });
+        },
+
+        goPracticeSlide: function(targetIdxOrDelta, isDelta) {
+            if (!_activePracticeSession) return;
+            this._hidePracticeImgTools();
+            var vis = this._getVisiblePracticeQuestions();
+            if (vis.length === 0) return;
+            var nextIdx = isDelta ? (_activePracticeSession.currentIdx + targetIdxOrDelta) : targetIdxOrDelta;
+            if (nextIdx < 0) nextIdx = 0;
+            if (nextIdx >= vis.length) {
+                if (!_activePracticeSession.editMode && isDelta) {
+                    _activePracticeSession.showSummary = true;
+                    rerenderBank();
+                    return;
+                }
+                nextIdx = vis.length - 1;
+            }
+            _activePracticeSession.showSummary = false;
+            _activePracticeSession.currentIdx = nextIdx;
+            rerenderBank();
+        },
+
+        openPracticeSummary: function() {
+            if (!_activePracticeSession) return;
+            this._hidePracticeImgTools();
+            _activePracticeSession.editMode = false;
+            _activePracticeSession.showSummary = true;
+            rerenderBank();
+        },
+
+        onPracticeTouchStart: function(e) {
+            if (!e || !e.touches || e.touches.length !== 1) return;
+            this._swipeStartX = e.touches[0].clientX;
+            this._swipeStartY = e.touches[0].clientY;
+        },
+
+        onPracticeTouchEnd: function(e) {
+            if (!_activePracticeSession || _activePracticeSession.showSummary) return;
+            if (!e || !e.changedTouches || e.changedTouches.length !== 1) return;
+            var activeEl = document.activeElement;
+            if (activeEl && (activeEl.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName))) return;
+
+            var dx = e.changedTouches[0].clientX - (this._swipeStartX || 0);
+            var dy = e.changedTouches[0].clientY - (this._swipeStartY || 0);
+            if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                if (dx < 0) this.goPracticeSlide(1, true);
+                else this.goPracticeSlide(-1, true);
+            }
+        },
+
+        printPracticeDocument: function(format) {
+            if (!_activePracticeSession) return;
+            var sess = _activePracticeSession;
+            var list = this._getVisiblePracticeQuestions();
+            var ttl = sess.title + (sess.levelFilter !== "ALL" ? (" (" + sess.levelFilter + ")") : "") + " — " + sess.mapel + " (" + sess.kelas + ")";
+            if (window.tsPrinterSoal && typeof window.tsPrinterSoal.cetakDokumen === "function") {
+                window.tsPrinterSoal.cetakDokumen(format, ttl, list, { kelas: sess.kelas, mapel: sess.mapel });
+            }
+        },
+
+        // --- INTERAKSI MENJAWAB SOAL (OTOMATIS KELUAR PEMBAHASAN DI SLIDE AKTIF) ---
+        togglePracticeBahas: function(qIdx, forceOpen) {
+            if (!_activePracticeSession) return;
+            var cur = Boolean(_activePracticeSession.bahasOpen[qIdx]);
+            var willOpen = typeof forceOpen === "boolean" ? forceOpen : !cur;
+            _activePracticeSession.bahasOpen[qIdx] = willOpen;
+            var box = document.getElementById("ts-lat-bahas-" + qIdx);
+            var ico = document.getElementById("ts-lat-bahas-ico-" + qIdx);
+            if (box) box.style.display = willOpen ? "block" : "none";
+            if (ico) ico.textContent = willOpen ? "− Tutup Pembahasan" : "+ Buka Pembahasan";
+        },
+
+        answerPracticePG: function(qIdx, pickedLabel) {
+            var sess = _activePracticeSession;
+            if (!sess || sess.editMode || sess.answered[qIdx]) return;
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q) return;
+
+            var keyArr = (q.correct || []).map(function(k) { return String(k).toUpperCase().trim().charAt(0); });
+            var pickUp = String(pickedLabel || "").toUpperCase().trim().charAt(0);
+            var isOk = keyArr.indexOf(pickUp) !== -1;
+
+            sess.answered[qIdx] = pickUp;
+            sess.results[qIdx] = isOk ? "correct" : "wrong";
+            sess.bahasOpen[qIdx] = true;
+            rerenderBank();
+        },
+
+        checkPracticePGK: function(qIdx) {
+            var sess = _activePracticeSession;
+            if (!sess || sess.editMode || sess.answered[qIdx]) return;
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q) return;
+
+            var chks = Array.from(document.querySelectorAll(".ts-lat-pgk-chk-" + qIdx));
+            var picked = chks.filter(function(c) { return c.checked; }).map(function(c) { return c.value; }).sort();
+            if (picked.length === 0) {
+                window.tsApp.toast("Centang minimal 1 jawaban terlebih dahulu.", "error");
                 return;
             }
 
-            if (window.tsPdf && typeof window.tsPdf.openPrintPreviewModal === "function") {
-                window.tsPdf.openPrintPreviewModal("🖨️ Preview PDF Soal", sheetHtml, "Soal_" + judulDoc.replace(/[^a-zA-Z0-9]/g, "_"));
+            var keyArr = (q.correct || []).map(function(k) { return String(k).toUpperCase().trim().charAt(0); }).sort();
+            var isOk = (picked.length === keyArr.length) && picked.every(function(v, i) { return v === keyArr[i]; });
+
+            sess.answered[qIdx] = picked;
+            sess.results[qIdx] = isOk ? "correct" : "wrong";
+            sess.bahasOpen[qIdx] = true;
+            rerenderBank();
+        },
+
+        checkPracticeText: function(qIdx) {
+            var sess = _activePracticeSession;
+            if (!sess || sess.editMode || sess.answered[qIdx]) return;
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q) return;
+
+            var inp = document.getElementById("ts-lat-txt-" + qIdx);
+            var val = inp ? inp.value.trim() : "";
+            if (q.type === "IS" && !val) {
+                window.tsApp.toast("Ketik jawaban isian terlebih dahulu.", "error");
+                return;
+            }
+
+            if (q.type === "Essay") {
+                sess.answered[qIdx] = val || "(Dibuka)";
+                sess.results[qIdx] = "info";
+                sess.bahasOpen[qIdx] = true;
+                rerenderBank();
+                return;
+            }
+
+            var keys = [];
+            (q.correct || []).forEach(function(k) {
+                String(k).split("|").forEach(function(part) {
+                    var cl = part.trim().toLowerCase();
+                    if (cl) keys.push(cl);
+                });
+            });
+            var isOk = keys.indexOf(val.toLowerCase()) !== -1;
+            sess.answered[qIdx] = val;
+            sess.results[qIdx] = isOk ? "correct" : "wrong";
+            sess.bahasOpen[qIdx] = true;
+            rerenderBank();
+        },
+
+        // --- MODE EDIT LANGSUNG: AUTO-SIMPAN KE DB & UPLOAD GAMBAR CLOUDINARY ---
+        _persistPracticeQuestion: function(q, immediate) {
+            if (!q || !q._store || !q._key || typeof q._origIdx !== "number") return;
+            var doWrite = function() {
+                var storeObj = window.tsDB.get(q._store) || {};
+                var pack = storeObj[q._key];
+                if (!pack || !Array.isArray(pack.soal) || !pack.soal[q._origIdx]) return;
+                pack.soal[q._origIdx] = {
+                    type: q.type,
+                    question: q.question,
+                    options: (q.options || []).map(function(o) { return { label: o.label, text: o.text }; }),
+                    correct: Array.isArray(q.correct) ? q.correct.slice() : [],
+                    explanation: q.explanation || ""
+                };
+                pack.updatedAt = window.tsApp.getTodayISO();
+                window.tsDB.set(q._store, storeObj);
+                var ind = document.getElementById("ts-lat-save-ind");
+                if (ind) ind.innerHTML = "✅ Tersimpan";
+            };
+
+            var indEl = document.getElementById("ts-lat-save-ind");
+            if (indEl) indEl.innerHTML = "⏳ Menyimpan...";
+            clearTimeout(this._practiceSaveTimer);
+            if (immediate) doWrite();
+            else this._practiceSaveTimer = setTimeout(doWrite, 420);
+        },
+
+        _cleanEditableHtml: function(el) {
+            if (!el) return "";
+            var clone = el.cloneNode(true);
+            clone.querySelectorAll("img.ts-lat-img-selected").forEach(function(im) { im.classList.remove("ts-lat-img-selected"); });
+            clone.querySelectorAll(".ts-lat-img-ph").forEach(function(ph) { ph.remove(); });
+            return clone.innerHTML.trim();
+        },
+
+        onEditPracticeField: function(qIdx, field, optIdx, el, isImmediate) {
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q || !el) return;
+            var htmlVal = this._cleanEditableHtml(el);
+            if (field === "q") q.question = htmlVal;
+            else if (field === "o" && q.options && q.options[optIdx]) q.options[optIdx].text = htmlVal;
+            else if (field === "e") q.explanation = htmlVal;
+            this._persistPracticeQuestion(q, Boolean(isImmediate));
+        },
+
+        onEditPracticeType: function(qIdx, newType) {
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q) return;
+            q.type = newType;
+            if ((newType === "PG" || newType === "PGK") && (!Array.isArray(q.options) || q.options.length < 2)) {
+                q.options = [
+                    { label: "A", text: "" },
+                    { label: "B", text: "" },
+                    { label: "C", text: "" },
+                    { label: "D", text: "" }
+                ];
+                q.correct = ["A"];
+            }
+            this._persistPracticeQuestion(q, true);
+            rerenderBank();
+        },
+
+        onEditPracticeKeyPG: function(qIdx, optLabel) {
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q) return;
+            q.correct = [optLabel];
+            this._persistPracticeQuestion(q, true);
+        },
+
+        onEditPracticeKeyPGK: function(qIdx, optLabel, isChecked) {
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q) return;
+            var arr = Array.isArray(q.correct) ? q.correct.slice() : [];
+            if (isChecked && arr.indexOf(optLabel) === -1) arr.push(optLabel);
+            if (!isChecked) arr = arr.filter(function(x) { return x !== optLabel; });
+            q.correct = arr.sort();
+            this._persistPracticeQuestion(q, true);
+        },
+
+        onEditPracticeKeyText: function(qIdx, rawVal) {
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q) return;
+            var cleaned = String(rawVal || "").trim();
+            q.correct = q.type === "IS"
+                ? cleaned.split("|").map(function(s) { return s.trim(); }).filter(Boolean)
+                : (cleaned ? [cleaned] : []);
+            this._persistPracticeQuestion(q, false);
+        },
+
+        addPracticeOption: function(qIdx) {
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q) return;
+            if (!Array.isArray(q.options)) q.options = [];
+            if (q.options.length >= 6) return window.tsApp.toast("Maksimal 6 opsi (A–F).", "error");
+            var nextLabel = String.fromCharCode(65 + q.options.length);
+            q.options.push({ label: nextLabel, text: "" });
+            this._persistPracticeQuestion(q, true);
+            rerenderBank();
+        },
+
+        removePracticeOption: function(qIdx, optIdx) {
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q || !Array.isArray(q.options) || q.options.length <= 2) return;
+            q.options.splice(optIdx, 1);
+            q.options.forEach(function(o, i) { o.label = String.fromCharCode(65 + i); });
+            var validLabels = q.options.map(function(o) { return o.label; });
+            q.correct = (q.correct || []).filter(function(c) { return validLabels.indexOf(c) !== -1; });
+            if (q.correct.length === 0) q.correct = ["A"];
+            this._persistPracticeQuestion(q, true);
+            rerenderBank();
+        },
+
+        addPracticeQuestion: function() {
+            var sess = _activePracticeSession;
+            if (!sess) return;
+            var vis = this._getVisiblePracticeQuestions();
+            var curQ = vis[sess.currentIdx] || sess.allQuestions[sess.allQuestions.length - 1];
+            var targetStore = (curQ && curQ._store) ? curQ._store : sess.defaultStore;
+            var targetKey = (curQ && curQ._key) ? curQ._key : sess.defaultKey;
+            var storeObj = window.tsDB.get(targetStore) || {};
+            var pack = storeObj[targetKey];
+            if (!pack) return window.tsApp.toast("Paket soal tidak ditemukan.", "error");
+            if (!Array.isArray(pack.soal)) pack.soal = [];
+
+            var newRaw = {
+                type: "PG",
+                question: "Ketik pertanyaan baru di sini...",
+                options: [
+                    { label: "A", text: "Opsi A" },
+                    { label: "B", text: "Opsi B" },
+                    { label: "C", text: "Opsi C" },
+                    { label: "D", text: "Opsi D" }
+                ],
+                correct: ["A"],
+                explanation: "Ketik pembahasan di sini..."
+            };
+            var newOrigIdx = pack.soal.length;
+            pack.soal.push(newRaw);
+            pack.updatedAt = window.tsApp.getTodayISO();
+            window.tsDB.set(targetStore, storeObj);
+
+            var newItem = Object.assign({}, newRaw, {
+                level: (curQ && curQ.level) ? curQ.level : (pack.kesulitan || "LOTS"),
+                topik: (curQ && curQ.topik) ? curQ.topik : (pack.topik || "Umum"),
+                _store: targetStore,
+                _key: targetKey,
+                _origIdx: newOrigIdx
+            });
+            sess.allQuestions.push(newItem);
+            var nextVis = this._getVisiblePracticeQuestions();
+            sess.currentIdx = Math.max(0, nextVis.length - 1);
+            window.tsApp.toast("✅ Soal baru ditambahkan!", "success");
+            rerenderBank();
+        },
+
+        deletePracticeQuestion: function(qIdx) {
+            var sess = _activePracticeSession;
+            if (!sess) return;
+            var vis = this._getVisiblePracticeQuestions();
+            var q = vis[qIdx];
+            if (!q) return;
+            var self = this;
+
+            window.tsApp.dialog("confirm", "🗑️ Hapus Soal Nomor " + (qIdx + 1) + "?", "Soal ini akan dihapus permanen dari Bank Soal.", "", function(ok) {
+                if (!ok) return;
+                var storeObj = window.tsDB.get(q._store) || {};
+                var pack = storeObj[q._key];
+                if (pack && Array.isArray(pack.soal) && typeof q._origIdx === "number") {
+                    pack.soal.splice(q._origIdx, 1);
+                    pack.updatedAt = window.tsApp.getTodayISO();
+                    window.tsDB.set(q._store, storeObj);
+                }
+
+                // Geser indeks _origIdx untuk soal lain di paket yang sama
+                sess.allQuestions.forEach(function(item) {
+                    if (item._store === q._store && item._key === q._key && item._origIdx > q._origIdx) {
+                        item._origIdx -= 1;
+                    }
+                });
+                var allPos = sess.allQuestions.indexOf(q);
+                if (allPos !== -1) sess.allQuestions.splice(allPos, 1);
+
+                sess.answered = {};
+                sess.results = {};
+                sess.bahasOpen = {};
+                var rem = self._getVisiblePracticeQuestions();
+                if (rem.length === 0) {
+                    self.closePractice();
+                    window.tsApp.toast("Semua soal di paket ini telah dihapus.", "");
+                    return;
+                }
+                if (sess.currentIdx >= rem.length) sess.currentIdx = rem.length - 1;
+                window.tsApp.toast("Soal dihapus.", "");
+                rerenderBank();
+            });
+        },
+
+        _uploadPracticeImageToCloud: async function(fileBlob) {
+            var isGif = (fileBlob.type === "image/gif") || (fileBlob.name && /\.gif$/i.test(fileBlob.name));
+            var isPng = (fileBlob.type === "image/png") || (fileBlob.name && /\.png$/i.test(fileBlob.name));
+
+            var processed = await new Promise(function(resolve, reject) {
+                var reader = new FileReader();
+                reader.onload = function(ev) {
+                    if (isGif) {
+                        return resolve({ blob: fileBlob, dataUrl: ev.target.result, ext: "gif" });
+                    }
+                    var im = new Image();
+                    im.onload = function() {
+                        var w = im.width || 1, h = im.height || 1, maxDim = 1000;
+                        if (w > maxDim || h > maxDim) {
+                            var r = Math.min(maxDim / w, maxDim / h);
+                            w = Math.max(1, Math.round(w * r));
+                            h = Math.max(1, Math.round(h * r));
+                        }
+                        var cvs = document.createElement("canvas");
+                        cvs.width = w; cvs.height = h;
+                        var ctx = cvs.getContext("2d");
+                        if (!isPng) {
+                            ctx.fillStyle = "#ffffff";
+                            ctx.fillRect(0, 0, w, h);
+                        }
+                        ctx.drawImage(im, 0, 0, w, h);
+                        var mime = isPng ? "image/png" : "image/jpeg";
+                        var fallbackUrl = cvs.toDataURL(mime, 0.80);
+                        if (cvs.toBlob) {
+                            cvs.toBlob(function(b) {
+                                resolve({ blob: b || fileBlob, dataUrl: fallbackUrl, ext: isPng ? "png" : "jpg" });
+                            }, mime, 0.82);
+                        } else {
+                            resolve({ blob: fileBlob, dataUrl: fallbackUrl, ext: isPng ? "png" : "jpg" });
+                        }
+                    };
+                    im.onerror = function() { reject(new Error("File gambar tidak valid.")); };
+                    im.src = ev.target.result;
+                };
+                reader.onerror = function() { reject(new Error("Gagal membaca file gambar.")); };
+                reader.readAsDataURL(fileBlob);
+            });
+
+            if (navigator.onLine === false) return { url: processed.dataUrl, via: "offline" };
+
+            var cfg = (window.tsDB && window.tsDB.get("config")) || {};
+            var cl = cfg.cloudinary || {};
+            var cloudName = cl.cloudName || "gftacjon";
+            var uploadPreset = cl.uploadPreset || "trika_preset";
+
+            try {
+                var fd = new FormData();
+                fd.append("file", processed.blob, "soal_trika_" + Date.now() + "." + processed.ext);
+                fd.append("upload_preset", uploadPreset);
+                var res = await fetch("https://api.cloudinary.com/v1_1/" + cloudName + "/image/upload", { method: "POST", body: fd });
+                var json = await res.json().catch(function() { return {}; });
+                if (res.ok && json && json.secure_url) {
+                    return { url: json.secure_url, via: "cloudinary" };
+                }
+            } catch (e) {}
+
+            return { url: processed.dataUrl, via: "fallback" };
+        },
+
+        insertImageIntoPracticeField: async function(targetEl, fileBlob, rangeOpt) {
+            if (!targetEl || !fileBlob) return;
+            var ph = document.createElement("span");
+            ph.className = "ts-lat-img-ph";
+            ph.setAttribute("contenteditable", "false");
+            ph.style.cssText = "display:inline-block; padding:3px 9px; margin:4px 0; background:#E0F2FE; color:#0369A1; border:1px dashed #38BDF8; border-radius:6px; font-size:11px; font-weight:700;";
+            ph.textContent = "⏳ Mengunggah gambar...";
+
+            if (rangeOpt && targetEl.contains(rangeOpt.commonAncestorContainer)) {
+                try {
+                    rangeOpt.deleteContents();
+                    rangeOpt.insertNode(ph);
+                } catch (e) { targetEl.appendChild(ph); }
+            } else {
+                targetEl.appendChild(ph);
+            }
+
+            try {
+                var up = await this._uploadPracticeImageToCloud(fileBlob);
+                var img = document.createElement("img");
+                img.src = up.url;
+                img.alt = "Gambar Soal";
+                img.style.cssText = "max-width:100%; width:320px; height:auto; display:block; margin:6px 0; border-radius:8px;";
+                if (ph.parentNode) ph.parentNode.replaceChild(img, ph);
+                else targetEl.appendChild(img);
+
+                var qIdx = parseInt(targetEl.getAttribute("data-qidx"), 10);
+                var field = targetEl.getAttribute("data-field");
+                var optRaw = targetEl.getAttribute("data-oidx");
+                var optIdx = (optRaw !== null && optRaw !== "") ? parseInt(optRaw, 10) : null;
+                this.onEditPracticeField(qIdx, field, optIdx, targetEl, true);
+                window.tsApp.toast(up.via === "cloudinary" ? "☁️ Gambar tersimpan di Cloudinary & soal diperbarui!" : "✅ Gambar disisipkan ke soal!", "success");
+            } catch (err) {
+                if (ph.parentNode) ph.remove();
+                window.tsApp.toast("❌ Gagal menyisipkan gambar: " + (err ? err.message : "Error"), "error");
+            }
+        },
+
+        pickImageForPracticeField: function(qIdx, field, optIdx) {
+            var inp = document.getElementById("ts-lat-img-file-inp");
+            if (!inp) {
+                inp = document.createElement("input");
+                inp.type = "file";
+                inp.id = "ts-lat-img-file-inp";
+                inp.accept = "image/*";
+                inp.style.display = "none";
+                document.body.appendChild(inp);
+            }
+            var self = this;
+            inp.onchange = function() {
+                var f = this.files && this.files[0];
+                this.value = "";
+                if (!f) return;
+                var sel = '.ts-lat-editable[data-qidx="' + qIdx + '"][data-field="' + field + '"]';
+                if (field === "o" && typeof optIdx === "number") sel += '[data-oidx="' + optIdx + '"]';
+                var el = document.querySelector(sel);
+                if (el) self.insertImageIntoPracticeField(el, f, null);
+            };
+            inp.click();
+        },
+
+        _showPracticeImgTools: function(imgEl) {
+            this._hidePracticeImgTools();
+            if (!imgEl) return;
+            this._selectedPracticeImg = imgEl;
+            imgEl.classList.add("ts-lat-img-selected");
+
+            var bar = document.getElementById("ts-lat-img-mini-bar");
+            if (!bar) {
+                bar = document.createElement("div");
+                bar.id = "ts-lat-img-mini-bar";
+                bar.style.cssText = "position:fixed; z-index:100005; background:#0F172A; color:#fff; padding:5px 8px; border-radius:999px; display:flex; align-items:center; gap:5px; box-shadow:0 8px 20px rgba(0,0,0,0.35); border:1px solid #38BDF8;";
+                bar.innerHTML =
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="background:#1E293B; color:#fff; border-color:#475569;" onclick="window.tsBankSoal._resizeSelectedPracticeImg(-50)">➖</button>' +
+                    '<span id="ts-lat-img-w-lbl" style="font-size:11px; font-weight:800; color:#FDE047; padding:0 4px;"></span>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="background:#1E293B; color:#fff; border-color:#475569;" onclick="window.tsBankSoal._resizeSelectedPracticeImg(50)">➕</button>' +
+                    '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsBankSoal._deleteSelectedPracticeImg()">🗑️ Hapus</button>';
+                document.body.appendChild(bar);
+            }
+            var rect = imgEl.getBoundingClientRect();
+            bar.style.display = "flex";
+            bar.style.top = Math.max(8, rect.top - 40) + "px";
+            bar.style.left = Math.max(8, Math.min(window.innerWidth - 220, rect.left)) + "px";
+            var lbl = document.getElementById("ts-lat-img-w-lbl");
+            if (lbl) lbl.textContent = Math.round(imgEl.offsetWidth || 280) + "px";
+        },
+
+        _hidePracticeImgTools: function() {
+            if (this._selectedPracticeImg) {
+                this._selectedPracticeImg.classList.remove("ts-lat-img-selected");
+                this._selectedPracticeImg = null;
+            }
+            var bar = document.getElementById("ts-lat-img-mini-bar");
+            if (bar) bar.style.display = "none";
+        },
+
+        _resizeSelectedPracticeImg: function(delta) {
+            var img = this._selectedPracticeImg;
+            if (!img || !document.body.contains(img)) return;
+            var host = img.closest(".ts-lat-editable");
+            var maxW = host ? Math.max(120, host.clientWidth - 10) : 680;
+            var nextW = Math.max(60, Math.min(maxW, (img.offsetWidth || 280) + delta));
+            img.style.width = nextW + "px";
+            img.style.height = "auto";
+            this._showPracticeImgTools(img);
+            if (host) {
+                var qIdx = parseInt(host.getAttribute("data-qidx"), 10);
+                var field = host.getAttribute("data-field");
+                var optRaw = host.getAttribute("data-oidx");
+                this.onEditPracticeField(qIdx, field, (optRaw !== null && optRaw !== "") ? parseInt(optRaw, 10) : null, host, true);
+            }
+        },
+
+        _deleteSelectedPracticeImg: function() {
+            var img = this._selectedPracticeImg;
+            if (!img) return;
+            var host = img.closest(".ts-lat-editable");
+            img.remove();
+            this._hidePracticeImgTools();
+            if (host) {
+                var qIdx = parseInt(host.getAttribute("data-qidx"), 10);
+                var field = host.getAttribute("data-field");
+                var optRaw = host.getAttribute("data-oidx");
+                this.onEditPracticeField(qIdx, field, (optRaw !== null && optRaw !== "") ? parseInt(optRaw, 10) : null, host, true);
             }
         }
     };
 
+    // Event Global: Paste Gambar (Ctrl+V) di Mode Edit + Panah Kiri/Kanan Geser Slide + Klik Gambar untuk Resize/Hapus
+    if (!window._tsPracticeListenersBound) {
+        window._tsPracticeListenersBound = true;
+
+        document.addEventListener("paste", function(e) {
+            if (!_activePracticeSession || !_activePracticeSession.editMode) return;
+            var targetEd = (e.target && e.target.closest) ? e.target.closest(".ts-lat-editable") : null;
+            if (!targetEd) return;
+            var clip = e.clipboardData || window.clipboardData;
+            if (!clip || !clip.items) return;
+
+            for (var i = 0; i < clip.items.length; i++) {
+                var item = clip.items[i];
+                if (item && item.kind === "file" && item.type && item.type.indexOf("image/") === 0) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    var blob = item.getAsFile();
+                    var sel = window.getSelection();
+                    var rng = (sel && sel.rangeCount > 0) ? sel.getRangeAt(0).cloneRange() : null;
+                    if (blob) window.tsBankSoal.insertImageIntoPracticeField(targetEd, blob, rng);
+                    return;
+                }
+            }
+        }, true);
+
+        document.addEventListener("keydown", function(e) {
+            if (!_activePracticeSession) return;
+            if (e.key === "Escape" && _activePracticeSession.fullscreen) {
+                window.tsBankSoal.togglePracticeFullscreen(false);
+                return;
+            }
+            var activeEl = document.activeElement;
+            if (activeEl && (activeEl.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName))) return;
+            if (_activePracticeSession.showSummary) return;
+
+            if (e.key === "ArrowRight") {
+                e.preventDefault();
+                window.tsBankSoal.goPracticeSlide(1, true);
+            } else if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                window.tsBankSoal.goPracticeSlide(-1, true);
+            }
+        });
+
+        document.addEventListener("click", function(e) {
+            if (!_activePracticeSession || !_activePracticeSession.editMode) {
+                if (window.tsBankSoal && window.tsBankSoal._selectedPracticeImg) window.tsBankSoal._hidePracticeImgTools();
+                return;
+            }
+            if (e.target && e.target.tagName === "IMG" && e.target.closest(".ts-lat-editable")) {
+                e.stopPropagation();
+                window.tsBankSoal._showPracticeImgTools(e.target);
+            } else if (!e.target.closest("#ts-lat-img-mini-bar")) {
+                window.tsBankSoal._hidePracticeImgTools();
+            }
+        });
+    }
+
+    function ensurePracticeStyles() {
+        var old = document.getElementById("ts-latihan-inline-css");
+        if (old) old.remove();
+        var st = document.createElement("style");
+        st.id = "ts-latihan-inline-css";
+        st.textContent =
+            "body.ts-lat-fs-lock { overflow:hidden !important; }" +
+            ".ts-lat-stage { background:#0F172A; color:#F8FAFC; border-radius:16px; padding:16px 18px 18px; display:flex; flex-direction:column; gap:14px; box-shadow:0 12px 32px rgba(15,23,42,0.28); }" +
+            ".ts-lat-stage.is-fullscreen { position:fixed; inset:0; z-index:9600; border-radius:0; overflow-y:auto; padding:16px 24px 24px; }" +
+            ".ts-lat-topbar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding-bottom:12px; border-bottom:1px solid rgba(148,163,184,0.22); }" +
+            ".ts-lat-top-left { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }" +
+            ".ts-lat-top-title { font-family:var(--ts-font-display); font-size:17px; font-weight:700; color:#FFFFFF; }" +
+            ".ts-lat-top-pill { background:#FDE047; color:#3E2411; font-size:11px; font-weight:800; padding:3px 10px; border-radius:999px; }" +
+            ".ts-lat-top-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }" +
+            ".ts-lat-mode-switch { display:inline-flex; background:#1E293B; border:1px solid rgba(148,163,184,0.3); border-radius:999px; padding:3px; gap:3px; }" +
+            ".ts-lat-mode-btn { border:none; background:transparent; color:#CBD5E1; font-size:11.5px; font-weight:800; padding:5px 12px; border-radius:999px; cursor:pointer; transition:0.15s; }" +
+            ".ts-lat-mode-btn.active { background:#F58A1F; color:#FFFFFF; }" +
+            ".ts-lat-mode-btn.active-edit { background:#0284C7; color:#FFFFFF; }" +
+            ".ts-lat-dark-btn { border:1px solid rgba(148,163,184,0.35); background:#1E293B; color:#F8FAFC; font-size:11.5px; font-weight:700; padding:6px 12px; border-radius:999px; cursor:pointer; transition:0.15s; }" +
+            ".ts-lat-dark-btn:hover { border-color:#38BDF8; background:#334155; }" +
+            ".ts-lat-dark-btn.is-exit { background:#DC2626; border-color:#EF4444; color:#FFFFFF; }" +
+            ".ts-lat-dark-btn.is-exit:hover { background:#B91C1C; }" +
+            ".ts-lat-nav-strip { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }" +
+            ".ts-lat-nav-pills { display:flex; gap:6px; flex-wrap:wrap; }" +
+            ".ts-lat-nav-btn { min-width:34px; height:34px; padding:0 8px; border-radius:10px; border:1.5px solid #334155; background:#1E293B; color:#CBD5E1; font-weight:800; font-size:12.5px; cursor:pointer; transition:0.14s; }" +
+            ".ts-lat-nav-btn:hover { border-color:#38BDF8; color:#FFFFFF; }" +
+            ".ts-lat-nav-btn.is-current { background:#38BDF8; border-color:#7DD3FC; color:#0B3954; box-shadow:0 0 0 3px rgba(56,189,248,0.28); }" +
+            ".ts-lat-nav-btn.is-correct { background:#16A34A; border-color:#4ADE80; color:#FFFFFF; }" +
+            ".ts-lat-nav-btn.is-wrong { background:#DC2626; border-color:#F87171; color:#FFFFFF; }" +
+            ".ts-lat-nav-btn.is-info { background:#8E44AD; border-color:#C084FC; color:#FFFFFF; }" +
+            ".ts-lat-slide-card { background:#FFFFFF; color:#0F172A; border-radius:16px; padding:22px 24px; box-shadow:0 10px 28px rgba(0,0,0,0.25); min-height:360px; display:flex; flex-direction:column; gap:14px; animation:tsLatSlideIn 0.18s ease; }" +
+            "@keyframes tsLatSlideIn { from { opacity:0.65; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }" +
+            ".ts-lat-card-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }" +
+            ".ts-lat-qtext { font-size:18px; font-weight:700; color:#0F172A; line-height:1.55; }" +
+            ".ts-lat-qtext img, .ts-lat-opt-text img, .ts-lat-bahas-body img { max-width:100%; height:auto; border-radius:8px; margin:6px 0; }" +
+            ".ts-lat-opts { display:flex; flex-direction:column; gap:9px; }" +
+            ".ts-lat-opt-btn { width:100%; display:flex; align-items:center; gap:12px; text-align:left; background:#FFFFFF; border:1.5px solid #CBD5E1; border-radius:12px; padding:12px 15px; font-family:var(--ts-font-body); font-size:15px; color:#1E293B; cursor:pointer; transition:all 0.14s ease; }" +
+            ".ts-lat-opt-btn:hover:not(:disabled) { border-color:#38BDF8; background:#F0F9FF; }" +
+            ".ts-lat-opt-btn:disabled { cursor:not-allowed; }" +
+            ".ts-lat-opt-badge { width:28px; height:28px; border-radius:8px; background:#F1F5F9; border:1px solid #CBD5E1; color:#334155; font-size:12.5px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }" +
+            ".ts-lat-opt-text { flex:1; min-width:0; line-height:1.45; }" +
+            ".ts-lat-opt-btn.is-correct { background:#DCFCE7 !important; border-color:#16A34A !important; color:#14532D !important; font-weight:800; }" +
+            ".ts-lat-opt-btn.is-correct .ts-lat-opt-badge { background:#16A34A; border-color:#16A34A; color:#FFFFFF; }" +
+            ".ts-lat-opt-btn.is-wrong { background:#FEE2E2 !important; border-color:#DC2626 !important; color:#7F1D1D !important; font-weight:800; }" +
+            ".ts-lat-opt-btn.is-wrong .ts-lat-opt-badge { background:#DC2626; border-color:#DC2626; color:#FFFFFF; }" +
+            ".ts-lat-opt-btn.is-dim { opacity:0.58; }" +
+            ".ts-lat-feedback { padding:10px 14px; border-radius:10px; font-size:13.5px; }" +
+            ".ts-lat-feedback.is-correct { background:#DCFCE7; color:#166534; border:1px solid #86EFAC; }" +
+            ".ts-lat-feedback.is-wrong { background:#FEE2E2; color:#991B1B; border:1px solid #FCA5A5; }" +
+            ".ts-lat-feedback.is-info { background:#EEF2FF; color:#1E3A8A; border:1px solid #C7D4FE; }" +
+            ".ts-lat-bahas-box { padding:14px 16px; background:#FFFDF5; border:1px solid #FDE68A; border-left:4px solid #8E44AD; border-radius:10px; font-size:14px; color:#1E293B; line-height:1.55; }" +
+            ".ts-lat-bottom-nav { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:auto; }" +
+            ".ts-lat-step-btn { border:none; border-radius:12px; padding:10px 18px; font-size:13.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; transition:0.15s; }" +
+            ".ts-lat-step-btn.prev { background:#1E293B; color:#E2E8F0; border:1px solid #334155; }" +
+            ".ts-lat-step-btn.prev:hover:not(:disabled) { background:#334155; }" +
+            ".ts-lat-step-btn.next { background:#38BDF8; color:#0B3954; }" +
+            ".ts-lat-step-btn.next:hover { background:#0EA5E9; color:#FFFFFF; }" +
+            ".ts-lat-step-btn.finish { background:#16A34A; color:#FFFFFF; }" +
+            ".ts-lat-step-btn:disabled { opacity:0.4; cursor:not-allowed; }" +
+            ".ts-lat-editable { min-height:38px; padding:10px 12px; border:1.5px dashed #94A3B8; border-radius:10px; background:#F8FAFC; color:#0F172A; outline:none; line-height:1.5; font-size:14.5px; }" +
+            ".ts-lat-editable:focus { border-color:#0284C7; background:#FFFFFF; box-shadow:0 0 0 3px rgba(2,132,199,0.14); }" +
+            ".ts-lat-editable img { cursor:pointer; max-width:100%; height:auto; border-radius:8px; }" +
+            "img.ts-lat-img-selected { outline:3px solid #0284C7 !important; box-shadow:0 4px 14px rgba(2,132,199,0.35); }" +
+            ".ts-lat-edit-opt-row { display:flex; align-items:flex-start; gap:8px; }" +
+            ".ts-lat-summary-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin:12px 0; }" +
+            ".ts-lat-sum-box { background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); border-radius:12px; padding:14px; text-align:center; }" +
+            "@media (max-width:680px) { .ts-lat-slide-card { padding:15px 14px; } .ts-lat-qtext { font-size:15.5px; } .ts-lat-summary-grid { grid-template-columns:1fr; } }";
+        document.head.appendChild(st);
+    }
+
+    function renderPracticeModeView(container) {
+        ensurePracticeStyles();
+        var esc = window.tsApp.escapeHtml;
+        var sess = _activePracticeSession;
+        var vis = window.tsBankSoal._getVisiblePracticeQuestions();
+        if (sess.currentIdx >= vis.length) sess.currentIdx = Math.max(0, vis.length - 1);
+
+        var total = vis.length;
+        var ansCnt = Object.keys(sess.answered).length;
+        var okCnt = Object.keys(sess.results).filter(function(k) { return sess.results[k] === "correct"; }).length;
+
+        var lvlCounts = { LOTS: 0, MOTS: 0, HOTS: 0 };
+        sess.allQuestions.forEach(function(q) { if (lvlCounts[q.level] !== undefined) lvlCounts[q.level]++; });
+        var hasMultiLevels = !sess.prePostId && (["LOTS", "MOTS", "HOTS"].filter(function(l) { return lvlCounts[l] > 0; }).length > 1);
+
+        var levelPillsHtml = hasMultiLevels
+            ? '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+                '<button type="button" class="ts-lat-dark-btn" style="padding:3px 9px; font-size:10.5px;' + (sess.levelFilter === "ALL" ? ' background:#F58A1F; border-color:#F58A1F;' : '') + '" onclick="window.tsBankSoal.setPracticeLevel(\'ALL\')">Semua (' + sess.allQuestions.length + ')</button>' +
+                ["LOTS", "MOTS", "HOTS"].map(function(l) {
+                    if (lvlCounts[l] <= 0) return "";
+                    return '<button type="button" class="ts-lat-dark-btn" style="padding:3px 9px; font-size:10.5px;' + (sess.levelFilter === l ? ' background:#F58A1F; border-color:#F58A1F;' : '') + '" onclick="window.tsBankSoal.setPracticeLevel(\'' + l + '\')">' + l + ' (' + lvlCounts[l] + ')</button>';
+                }).join("") +
+              '</div>'
+            : "";
+
+        var topBarHtml =
+            '<div class="ts-lat-topbar">' +
+                '<div class="ts-lat-top-left">' +
+                    '<span class="ts-lat-top-title">🧩 ' + esc(sess.title) + '</span>' +
+                    '<span class="ts-lat-top-pill">' + esc(sess.kelas || "Umum") + ' • ' + esc(sess.mapel || "-") + '</span>' +
+                    levelPillsHtml +
+                '</div>' +
+                '<div class="ts-lat-top-actions">' +
+                    '<div class="ts-lat-mode-switch">' +
+                        '<button type="button" class="ts-lat-mode-btn' + (!sess.editMode ? " active" : "") + '" onclick="window.tsBankSoal.togglePracticeEditMode(false)">▶️ Latihan</button>' +
+                        '<button type="button" class="ts-lat-mode-btn' + (sess.editMode ? " active-edit" : "") + '" onclick="window.tsBankSoal.togglePracticeEditMode(true)">✏️ Mode Edit</button>' +
+                    '</div>' +
+                    '<button type="button" class="ts-lat-dark-btn" onclick="window.tsBankSoal.printPracticeDocument(\'pdf\')">🖨️ PDF</button>' +
+                    '<button type="button" class="ts-lat-dark-btn" onclick="window.tsBankSoal.printPracticeDocument(\'word\')">📄 Word</button>' +
+                    '<button type="button" class="ts-lat-dark-btn" onclick="window.tsBankSoal.togglePracticeFullscreen()">' + (sess.fullscreen ? "🗗 Perkecil" : "⛶ Layar Penuh") + '</button>' +
+                    '<button type="button" class="ts-lat-dark-btn is-exit" onclick="window.tsBankSoal.closePractice()">✕ Keluar</button>' +
+                '</div>' +
+            '</div>';
+
+        // === LAYAR RINGKASAN HASIL & PEMBAHASAN ===
+        if (sess.showSummary) {
+            var score = total > 0 ? Math.round((okCnt / total) * 100) : 0;
+            var reviewCards = vis.map(function(q, idx) {
+                var userAns = sess.answered[idx];
+                var res = sess.results[idx];
+                var ansDisp = Array.isArray(userAns) ? userAns.join(", ") : (userAns || "(Belum dijawab)");
+                var sep = (q.type === "IS" || q.type === "Essay") ? " | " : ", ";
+                var keyStr = (q.correct && q.correct.length > 0) ? q.correct.join(sep) : "-";
+                var statusPill = res === "correct"
+                    ? '<span class="ts-badge ts-badge-green">✅ Benar</span>'
+                    : (res === "wrong" ? '<span class="ts-badge ts-badge-red">❌ Perlu Pendalaman</span>' : '<span class="ts-badge ts-badge-orange">⬜ Belum Dijawab</span>');
+
+                return '<div style="background:#FFFFFF; color:#0F172A; border-radius:12px; padding:14px 16px; margin-bottom:10px; border-left:4px solid ' + (res === "correct" ? "#16A34A" : (res === "wrong" ? "#DC2626" : "#F59E0B")) + ';">' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">' +
+                        '<strong style="font-size:13.5px; color:#0B3954;">Soal #' + (idx + 1) + ' (' + esc(q.type) + ')</strong>' +
+                        statusPill +
+                    '</div>' +
+                    '<div style="font-size:14px; font-weight:600; margin-bottom:6px;">' + q.question + '</div>' +
+                    '<div style="font-size:12.5px; color:#475569; margin-bottom:6px;">Jawaban Anda: <b>' + esc(ansDisp) + '</b> &nbsp;|&nbsp; Kunci: <b style="color:#15803D;">' + esc(keyStr) + '</b></div>' +
+                    '<div style="background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:8px 10px; font-size:12.5px;">💡 <b>Pembahasan:</b> ' + (q.explanation || "Tidak ada pembahasan.") + '</div>' +
+                '</div>';
+            }).join("");
+
+            container.innerHTML =
+                '<div class="ts-lat-stage' + (sess.fullscreen ? " is-fullscreen" : "") + '">' +
+                    topBarHtml +
+                    '<div style="background:linear-gradient(135deg, #0369A1, #0284C7); border-radius:14px; padding:20px; text-align:center;">' +
+                        '<h3 style="margin:0 0 4px; color:#FFFFFF; font-size:20px;">📘 Latihan Selesai — Pelajari Pembahasannya</h3>' +
+                        '<div style="font-size:13px; color:#E0F2FE;">Anda menjawab benar ' + okCnt + ' dari ' + total + ' soal.</div>' +
+                        '<div class="ts-lat-summary-grid">' +
+                            '<div class="ts-lat-sum-box"><div style="font-size:26px; font-weight:900; color:#FDE047;">' + score + '</div><div style="font-size:11.5px; color:#E0F2FE;">Skor Latihan</div></div>' +
+                            '<div class="ts-lat-sum-box"><div style="font-size:26px; font-weight:900; color:#FFFFFF;">' + okCnt + ' / ' + total + '</div><div style="font-size:11.5px; color:#E0F2FE;">Jawaban Benar</div></div>' +
+                            '<div class="ts-lat-sum-box"><div style="font-size:26px; font-weight:900; color:#A7F3D0;">' + ansCnt + ' / ' + total + '</div><div style="font-size:11.5px; color:#E0F2FE;">Soal Terjawab</div></div>' +
+                        '</div>' +
+                        '<div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-top:8px;">' +
+                            '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsBankSoal.resetPractice()">🔄 Ulangi Latihan</button>' +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsBankSoal.goPracticeSlide(0, false)">◀ Kembali ke Slide</button>' +
+                            '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsBankSoal.closePractice()">✓ Kembali ke Bank Soal</button>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div>' + reviewCards + '</div>' +
+                '</div>';
+            return;
+        }
+
+        // === BAR NOMOR SLIDE (1, 2, 3...) ===
+        var navPillsHtml = vis.map(function(_, i) {
+            var res = sess.results[i];
+            var cls = "ts-lat-nav-btn" + (i === sess.currentIdx ? " is-current" : "") + (!sess.editMode && res ? (" is-" + res) : "");
+            return '<button type="button" class="' + cls + '" onclick="window.tsBankSoal.goPracticeSlide(' + i + ', false)">' + (i + 1) + '</button>';
+        }).join("");
+
+        var idx = sess.currentIdx;
+        var q = vis[idx];
+        var slideInnerHtml = "";
+
+        if (q && sess.editMode) {
+            // === MODE EDIT LANGSUNG (1 SLIDE: EDIT SOAL, OPSI, KUNCI, PEMBAHASAN, & GAMBAR) ===
+            var isChoice = (q.type === "PG" || q.type === "PGK");
+            var optsEditHtml = "";
+
+            if (isChoice) {
+                var corrList = Array.isArray(q.correct) ? q.correct : [];
+                optsEditHtml =
+                    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">' +
+                        '<span style="font-size:12px; font-weight:800; color:#0B3954;">Opsi Jawaban (' + (q.type === "PGK" ? "Centang semua jawaban benar" : "Pilih 1 kunci jawaban benar") + ')</span>' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsBankSoal.addPracticeOption(' + idx + ')">➕ Tambah Opsi</button>' +
+                    '</div>' +
+                    '<div style="display:flex; flex-direction:column; gap:8px;">' +
+                        (q.options || []).map(function(o, oIdx) {
+                            var isK = corrList.indexOf(o.label) !== -1;
+                            var keyCtrl = q.type === "PGK"
+                                ? '<input type="checkbox" ' + (isK ? "checked" : "") + ' style="width:18px; height:18px; margin-top:10px; accent-color:#16A34A; cursor:pointer;" onchange="window.tsBankSoal.onEditPracticeKeyPGK(' + idx + ',\'' + esc(o.label) + '\', this.checked)" title="Tandai sebagai kunci benar">'
+                                : '<input type="radio" name="ts-lat-ed-key-' + idx + '" ' + (isK ? "checked" : "") + ' style="width:18px; height:18px; margin-top:10px; accent-color:#16A34A; cursor:pointer;" onchange="window.tsBankSoal.onEditPracticeKeyPG(' + idx + ',\'' + esc(o.label) + '\')" title="Jadikan kunci jawaban">';
+                            return '<div class="ts-lat-edit-opt-row">' +
+                                keyCtrl +
+                                '<span class="ts-lat-opt-badge" style="margin-top:6px;">' + esc(o.label) + '</span>' +
+                                '<div class="ts-lat-editable" contenteditable="true" data-qidx="' + idx + '" data-field="o" data-oidx="' + oIdx + '" style="flex:1;" oninput="window.tsBankSoal.onEditPracticeField(' + idx + ',\'o\',' + oIdx + ',this,false)" onblur="window.tsBankSoal.onEditPracticeField(' + idx + ',\'o\',' + oIdx + ',this,true)">' + (o.text || "") + '</div>' +
+                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="margin-top:5px;" onclick="window.tsBankSoal.pickImageForPracticeField(' + idx + ',\'o\',' + oIdx + ')" title="Sisipkan Gambar ke Opsi ' + esc(o.label) + '">🖼️</button>' +
+                                (q.options.length > 2 ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" style="margin-top:5px;" onclick="window.tsBankSoal.removePracticeOption(' + idx + ',' + oIdx + ')" title="Hapus Opsi">✕</button>' : '') +
+                            '</div>';
+                        }).join("") +
+                    '</div>';
+            } else {
+                var kJoin = Array.isArray(q.correct) ? q.correct.join(" | ") : "";
+                optsEditHtml =
+                    '<div>' +
+                        '<label class="ts-label">🔑 Kunci Jawaban (' + (q.type === "IS" ? "Pisahkan alternatif jawaban dengan tanda |" : "Poin kunci uraian") + ')</label>' +
+                        '<input type="text" class="ts-input" value="' + esc(kJoin) + '" placeholder="Contoh: Fotosintesis | fotosintesis" oninput="window.tsBankSoal.onEditPracticeKeyText(' + idx + ', this.value)">' +
+                    '</div>';
+            }
+
+            slideInnerHtml =
+                '<div class="ts-lat-card-head">' +
+                    '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
+                        '<strong style="font-size:14px; color:#0284C7;">✏️ Edit Slide ' + (idx + 1) + ' dari ' + total + '</strong>' +
+                        '<select class="ts-select" style="width:auto; padding:4px 10px; font-size:12px; font-weight:700;" onchange="window.tsBankSoal.onEditPracticeType(' + idx + ', this.value)">' +
+                            '<option value="PG"' + (q.type === "PG" ? " selected" : "") + '>PG (1 Jawaban)</option>' +
+                            '<option value="PGK"' + (q.type === "PGK" ? " selected" : "") + '>PGK (Multi Jawaban)</option>' +
+                            '<option value="IS"' + (q.type === "IS" ? " selected" : "") + '>IS (Isian Singkat)</option>' +
+                            '<option value="Essay"' + (q.type === "Essay" ? " selected" : "") + '>Essay (Uraian)</option>' +
+                        '</select>' +
+                        '<span id="ts-lat-save-ind" style="font-size:11.5px; font-weight:700; color:#15803D;">✅ Auto-Simpan Aktif</span>' +
+                    '</div>' +
+                    '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
+                        '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsBankSoal.addPracticeQuestion()">➕ Tambah Slide Soal</button>' +
+                        '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsBankSoal.deletePracticeQuestion(' + idx + ')">🗑️ Hapus Soal</button>' +
+                    '</div>' +
+                '</div>' +
+
+                '<div style="background:#F0F9FF; border:1px dashed #38BDF8; border-radius:9px; padding:7px 11px; font-size:11.5px; color:#0369A1; font-weight:600;">' +
+                    '💡 Klik langsung kotak di bawah untuk mengedit teks, klik <b>🖼️</b> atau <b>Paste (Ctrl+V)</b> untuk memasukkan gambar, dan klik gambar yang sudah masuk untuk mengatur ukuran/menghapus.' +
+                '</div>' +
+
+                '<div>' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">' +
+                        '<span style="font-size:12px; font-weight:800; color:#0B3954;">Pertanyaan Soal #' + (idx + 1) + '</span>' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsBankSoal.pickImageForPracticeField(' + idx + ',\'q\',null)">🖼️ Sisip Gambar ke Soal</button>' +
+                    '</div>' +
+                    '<div class="ts-lat-editable" contenteditable="true" data-qidx="' + idx + '" data-field="q" style="min-height:68px; font-size:15.5px; font-weight:600;" oninput="window.tsBankSoal.onEditPracticeField(' + idx + ',\'q\',null,this,false)" onblur="window.tsBankSoal.onEditPracticeField(' + idx + ',\'q\',null,this,true)">' + (q.question || "") + '</div>' +
+                '</div>' +
+
+                '<div>' + optsEditHtml + '</div>' +
+
+                '<div>' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">' +
+                        '<span style="font-size:12px; font-weight:800; color:#6B21A8;">📖 Pembahasan Soal</span>' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsBankSoal.pickImageForPracticeField(' + idx + ',\'e\',null)">🖼️ Sisip Gambar ke Pembahasan</button>' +
+                    '</div>' +
+                    '<div class="ts-lat-editable" contenteditable="true" data-qidx="' + idx + '" data-field="e" style="min-height:64px; background:#FFFDF5; border-color:#C084FC;" oninput="window.tsBankSoal.onEditPracticeField(' + idx + ',\'e\',null,this,false)" onblur="window.tsBankSoal.onEditPracticeField(' + idx + ',\'e\',null,this,true)">' + (q.explanation || "") + '</div>' +
+                '</div>';
+        } else if (q) {
+            // === MODE LATIHAN (1 SLIDE PER SOAL — OTOMATIS KELUAR PEMBAHASAN) ===
+            var isAnswered = sess.answered[idx] !== undefined;
+            var userAns = sess.answered[idx];
+            var resState = sess.results[idx] || "";
+            var isBahasOpen = Boolean(sess.bahasOpen[idx]);
+            var kunciSep = (q.type === "IS" || q.type === "Essay") ? " | " : ", ";
+            var kunciStr = (q.correct && q.correct.length > 0) ? q.correct.join(kunciSep) : "-";
+            var keyUpperArr = (q.correct || []).map(function(k) { return String(k).toUpperCase().trim().charAt(0); });
+            var inputArea = "";
+
+            if (q.type === "IS") {
+                var inpStyle = isAnswered
+                    ? (resState === "correct" ? "border-color:#16A34A; background:#DCFCE7; font-weight:800;" : "border-color:#DC2626; background:#FEE2E2; font-weight:800;")
+                    : "";
+                inputArea =
+                    '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                        '<input type="text" id="ts-lat-txt-' + idx + '" class="ts-input" style="flex:1; min-width:200px; font-size:15px; ' + inpStyle + '" value="' + esc(isAnswered ? userAns : "") + '" ' + (isAnswered ? "disabled" : "") + ' placeholder="Ketik jawaban singkat lalu tekan Enter..." onkeydown="if(event.key===\'Enter\'){event.preventDefault(); window.tsBankSoal.checkPracticeText(' + idx + ');}">' +
+                        (!isAnswered ? '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsBankSoal.checkPracticeText(' + idx + ')">✅ Cek Jawaban</button>' : '') +
+                    '</div>';
+            } else if (q.type === "Essay") {
+                inputArea =
+                    '<textarea id="ts-lat-txt-' + idx + '" class="ts-textarea" rows="3" ' + (isAnswered ? "disabled" : "") + ' placeholder="Ketik poin jawaban uraian Anda di sini...">' + esc(isAnswered ? userAns : "") + '</textarea>' +
+                    (!isAnswered ? '<div style="margin-top:8px;"><button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsBankSoal.checkPracticeText(' + idx + ')">✅ Cek Kunci &amp; Pembahasan</button></div>' : '');
+            } else if (q.type === "PGK") {
+                var pickedArr = Array.isArray(userAns) ? userAns : [];
+                inputArea =
+                    '<div class="ts-lat-opts">' +
+                        (q.options || []).map(function(o) {
+                            var extraCls = "";
+                            if (isAnswered) {
+                                if (keyUpperArr.indexOf(o.label) !== -1) extraCls = " is-correct";
+                                else if (pickedArr.indexOf(o.label) !== -1) extraCls = " is-wrong";
+                                else extraCls = " is-dim";
+                            }
+                            return '<label class="ts-lat-opt-btn' + extraCls + '">' +
+                                '<input type="checkbox" class="ts-lat-pgk-chk-' + idx + '" value="' + esc(o.label) + '" ' + (pickedArr.indexOf(o.label) !== -1 ? "checked" : "") + ' ' + (isAnswered ? "disabled" : "") + ' style="width:18px; height:18px; accent-color:#16A34A; flex-shrink:0;">' +
+                                '<span class="ts-lat-opt-badge">' + esc(o.label) + '</span>' +
+                                '<span class="ts-lat-opt-text">' + o.text + '</span>' +
+                            '</label>';
+                        }).join("") +
+                    '</div>' +
+                    (!isAnswered ? '<div style="margin-top:10px;"><button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsBankSoal.checkPracticePGK(' + idx + ')">✅ Cek Jawaban PGK</button></div>' : '');
+            } else {
+                inputArea =
+                    '<div class="ts-lat-opts">' +
+                        (q.options || []).map(function(o) {
+                            var extraCls = "";
+                            if (isAnswered) {
+                                if (keyUpperArr.indexOf(o.label) !== -1) extraCls = " is-correct";
+                                else if (o.label === userAns && resState === "wrong") extraCls = " is-wrong";
+                                else extraCls = " is-dim";
+                            }
+                            return '<button type="button" class="ts-lat-opt-btn' + extraCls + '" ' + (isAnswered ? "disabled" : "") + ' onclick="window.tsBankSoal.answerPracticePG(' + idx + ',\'' + esc(o.label) + '\')">' +
+                                '<span class="ts-lat-opt-badge">' + esc(o.label) + '</span>' +
+                                '<span class="ts-lat-opt-text">' + o.text + '</span>' +
+                            '</button>';
+                        }).join("") +
+                    '</div>';
+            }
+
+            var feedbackHtml = "";
+            if (isAnswered) {
+                var fbTxt = resState === "correct"
+                    ? "🎉 <b>Jawaban Benar!</b> Simak pembahasannya di bawah ini."
+                    : (resState === "wrong"
+                        ? ("❌ <b>Kurang Tepat.</b> Kunci jawaban: <b>" + esc(kunciStr) + "</b>.")
+                        : "📝 <b>Cocokkan jawaban uraian Anda dengan kunci &amp; pembahasan di bawah ini.</b>");
+                feedbackHtml = '<div class="ts-lat-feedback is-' + resState + '">' + fbTxt + '</div>';
+            }
+
+            slideInnerHtml =
+                '<div class="ts-lat-card-head">' +
+                    '<strong style="font-size:13.5px; color:#334155;">Soal ' + (idx + 1) + ' dari ' + total + '</strong>' +
+                    '<div style="display:flex; gap:6px; align-items:center;">' +
+                        '<span class="ts-badge ts-badge-green" style="font-size:10.5px;">' + esc(q.level) + '</span>' +
+                        '<span class="ts-badge ts-badge-blue" style="font-size:10.5px;">' + esc(q.type) + '</span>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="ts-lat-qtext">' + q.question + '</div>' +
+                inputArea +
+                feedbackHtml +
+                '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px dashed #E2E8F0; flex-wrap:wrap;">' +
+                    '<button type="button" class="ts-btn ts-btn-xs" style="background:#8E44AD; color:#fff;" onclick="window.tsBankSoal.togglePracticeBahas(' + idx + ')">' +
+                        '<span id="ts-lat-bahas-ico-' + idx + '">' + (isBahasOpen ? "− Tutup Pembahasan" : "+ Buka Pembahasan") + '</span>' +
+                    '</button>' +
+                    '<span class="ts-text-muted" style="font-size:11.5px;">Geser kiri/kanan atau pakai tombol panah ◀ ▶</span>' +
+                '</div>' +
+                '<div id="ts-lat-bahas-' + idx + '" class="ts-lat-bahas-box" style="display:' + (isBahasOpen ? "block" : "none") + ';">' +
+                    '<div style="margin-bottom:5px; color:#5C371C;">🔑 <b>Kunci Jawaban:</b> ' + esc(kunciStr) + '</div>' +
+                    '<div class="ts-lat-bahas-body">📖 <b>Pembahasan:</b><br>' + (q.explanation || '<span class="ts-text-muted">Belum ada catatan pembahasan pada soal ini.</span>') + '</div>' +
+                '</div>';
+        }
+
+        var isFirst = (idx <= 0);
+        var isLast = (idx >= total - 1);
+        var rightStepBtn = (!sess.editMode && isLast)
+            ? '<button type="button" class="ts-lat-step-btn finish" onclick="window.tsBankSoal.openPracticeSummary()">🏁 Selesai &amp; Ringkasan ▶</button>'
+            : '<button type="button" class="ts-lat-step-btn next" ' + (isLast ? "disabled" : "") + ' onclick="window.tsBankSoal.goPracticeSlide(1, true)">Selanjutnya ▶</button>';
+
+        container.innerHTML =
+            '<div class="ts-lat-stage' + (sess.fullscreen ? " is-fullscreen" : "") + '">' +
+                topBarHtml +
+                '<div class="ts-lat-nav-strip">' +
+                    '<div class="ts-lat-nav-pills">' + navPillsHtml + '</div>' +
+                    '<div style="font-size:13px; font-weight:700; color:#E2E8F0;">' +
+                        (sess.editMode
+                            ? '✏️ Slide ' + (idx + 1) + ' / ' + total
+                            : 'Terjawab: <b style="color:#38BDF8;">' + ansCnt + ' / ' + total + '</b> &nbsp;•&nbsp; Benar: <b style="color:#4ADE80;">' + okCnt + '</b>') +
+                    '</div>' +
+                '</div>' +
+                '<div class="ts-lat-slide-card" ontouchstart="window.tsBankSoal.onPracticeTouchStart(event)" ontouchend="window.tsBankSoal.onPracticeTouchEnd(event)">' +
+                    slideInnerHtml +
+                '</div>' +
+                '<div class="ts-lat-bottom-nav">' +
+                    '<button type="button" class="ts-lat-step-btn prev" ' + (isFirst ? "disabled" : "") + ' onclick="window.tsBankSoal.goPracticeSlide(-1, true)">◀ Sebelumnya</button>' +
+                    '<div style="display:flex; gap:8px; align-items:center;">' +
+                        (!sess.editMode && ansCnt > 0 ? '<button type="button" class="ts-lat-dark-btn" onclick="window.tsBankSoal.openPracticeSummary()">📊 Ringkasan (' + okCnt + '/' + total + ')</button>' : '') +
+                        (!sess.editMode ? '<button type="button" class="ts-lat-dark-btn" onclick="window.tsBankSoal.resetPractice()">🔄 Ulangi</button>' : '') +
+                    '</div>' +
+                    rightStepBtn +
+                '</div>' +
+            '</div>';
+    }
+
     // --- 3. RENDERER RUANG BANK SOAL (KARTU BAB SEPERTI FOTO) ---
     window.renderTabBankSoal = function(container) {
         if (!container) return;
+        if (_activePracticeSession) {
+            renderPracticeModeView(container);
+            return;
+        }
         var esc = window.tsApp.escapeHtml;
 
         var klsFilterOpts = '<option value="ALL">Semua Kelas (SD 1-6 &amp; SMP 7-9)</option>' + KELAS_LIST.map(function(k) {
@@ -557,6 +1659,7 @@
                     '</div>' +
                     '<div style="font-size:13px; font-weight:800; color:var(--ts-teal);">' + jml + ' Total Soal</div>' +
                     '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">' +
+                        '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsBankSoal.startPractice(\'\',\'\',\'\',\'' + esc(it.id) + '\')">▶️ Mulai Latihan</button>' +
                         '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsBankSoal.exportBabDocument(\'pdf\',\'\',\'\',\'\',\'' + esc(it.id) + '\')">🖨️ PDF</button>' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsBankSoal.exportBabDocument(\'word\',\'\',\'\',\'\',\'' + esc(it.id) + '\')">📄 Word</button>' +
                         '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsBankSoal.openModalPrePostSoal(\'' + esc(it.id) + '\')">✏️ Edit</button>' +
@@ -617,6 +1720,7 @@
                 '</div>' +
                 '<div style="font-size:13px; font-weight:800; color:var(--ts-teal);">' + g.total + ' Total Soal</div>' +
                 '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">' +
+                    '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsBankSoal.startPractice(\'' + sKls + '\',\'' + sMpl + '\',\'' + sBab + '\',\'\')">▶️ Mulai Latihan</button>' +
                     '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsBankSoal.exportBabDocument(\'pdf\',\'' + sKls + '\',\'' + sMpl + '\',\'' + sBab + '\')">🖨️ PDF</button>' +
                     '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsBankSoal.exportBabDocument(\'word\',\'' + sKls + '\',\'' + sMpl + '\',\'' + sBab + '\')">📄 Word</button>' +
                     '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsBankSoal.openModalArsipSoal(\'\',\'' + sKls + '\',\'' + sMpl + '\',\'' + sBab + '\')">➕ Tambah</button>' +

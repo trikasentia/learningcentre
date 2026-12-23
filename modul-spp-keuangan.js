@@ -500,21 +500,20 @@
             if (!st) return;
 
             var existing = spp[monthKey][studentId];
-            var user = window.tsAuth.getUser();
-            var receiverName = user ? user.nama : "Admin";
-            var receiverUser = user ? user.username : "admin";
             var self = this;
 
             if (existing && existing.paid) {
                 window.tsApp.dialog(
                     "confirm",
                     "Batalkan Status Lunas SPP?",
-                    "Status bayar SPP " + formatMonthLabel(monthKey) + " untuk \"" + st.nama + "\" akan dibatalkan. Lanjutkan?",
+                    "Status bayar SPP " + formatMonthLabel(monthKey) + " untuk \"" + st.nama + "\" akan dibatalkan (catatan kasir masuk & kembalian ikut direset). Lanjutkan?",
                     "",
                     function(ok) {
                         if (!ok) return;
                         existing.paid = false;
                         existing.paidAt = "";
+                        existing.cashReceived = 0;
+                        existing.changeAmount = 0;
                         existing.receivedBy = "";
                         existing.receivedByUsername = "";
                         existing.by = "";
@@ -528,34 +527,278 @@
                 return;
             }
 
-            var methodNow = normalizePayMethod(existing && existing.method);
-            if (methodNow === "Transfer" && !(existing && existing.proofFile)) {
-                window.tsApp.toast("Metode Transfer wajib upload bukti transfer terlebih dahulu sebelum mencentang Lunas!", "error");
+            // Buka Layar Kasir SPP agar uang masuk & kembalian tercatat jelas
+            this.openKasirSppModal("reguler", studentId, monthKey, Boolean(reopenHistoryAfter));
+        },
+
+        // === SISTEM KASIR PEMBAYARAN SPP (TERCATAT UANG MASUK & KEMBALIAN) ===
+        openKasirSppModal: function(mode, studentId, periodOrPkgKey, reopenHistoryAfter) {
+            var st = (window.tsDB.get("students") || []).find(function(x) { return x.id === studentId; });
+            if (!st) return;
+            var esc = window.tsApp.escapeHtml;
+            var rp = window.tsApp.formatRupiah;
+            var isKhusus = (mode === "khusus");
+            var rec = null;
+            var periodText = "";
+
+            if (isKhusus) {
+                rec = ((window.tsDB.get("sppKhususRecords") || {})[studentId] || {})[periodOrPkgKey] || {};
+                var progK = (typeof window.tsDB.getKhususStudentProgress === "function") ? window.tsDB.getKhususStudentProgress(studentId) : null;
+                var pkgObj = progK ? progK.packages.find(function(p) { return p.pkgKey === periodOrPkgKey; }) : null;
+                periodText = "Paket " + (pkgObj ? pkgObj.pkgNum : periodOrPkgKey.replace("pkg_", "")) + " (" + (rec.periodLabel || (pkgObj ? pkgObj.periodLabel : "-")) + ")";
+            } else {
+                rec = ((window.tsDB.get("sppRecords") || {})[periodOrPkgKey] || {})[studentId] || {};
+                periodText = formatMonthLabel(periodOrPkgKey);
+            }
+
+            var fin = computeRowFinancial(st, rec);
+            this._kasirState = {
+                mode: mode,
+                studentId: studentId,
+                key: periodOrPkgKey,
+                reopenHistory: Boolean(reopenHistoryAfter),
+                baseTarif: fin.baseTarif,
+                discount: fin.discount,
+                netTotal: fin.netTotal,
+                proofFile: fin.proofFile || "",
+                proofName: fin.proofName || "",
+                proofType: fin.proofType || ""
+            };
+
+            var quickAmounts = [fin.netTotal];
+            [50000, 100000, 150000, 200000, 250000, 300000, 500000].forEach(function(n) {
+                if (n > fin.netTotal && quickAmounts.indexOf(n) === -1) quickAmounts.push(n);
+            });
+            quickAmounts = quickAmounts.slice(0, 5);
+
+            var quickBtnsHtml = quickAmounts.map(function(amt, i) {
+                return '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSpp.setKasirQuickCash(' + amt + ')">' + (i === 0 ? "💵 Uang Pas (" + rp(amt) + ")" : rp(amt)) + '</button>';
+            }).join("");
+
+            var html =
+                '<form onsubmit="window.tsSpp.commitKasirPayment(event)">' +
+                    '<div style="background:linear-gradient(135deg, #FFF9F2, #FCE7CC); border:1.5px solid var(--ts-orange); border-radius:14px; padding:14px; margin-bottom:14px;">' +
+                        '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">' +
+                            '<div>' +
+                                '<div style="font-size:15px; font-weight:800; color:var(--ts-brown-dark);">🧾 Kasir SPP — ' + esc(st.nama) + '</div>' +
+                                '<div class="ts-text-muted" style="font-size:12px;">Periode: <b>' + esc(periodText) + '</b> • Tarif ' + rp(fin.baseTarif) + (fin.discount > 0 ? ' (Diskon -' + rp(fin.discount) + ')' : '') + '</div>' +
+                            '</div>' +
+                            '<div style="text-align:right;">' +
+                                '<div style="font-size:11px; font-weight:700; color:var(--ts-muted);">TOTAL TAGIHAN</div>' +
+                                '<div style="font-family:var(--ts-font-display); font-size:24px; font-weight:700; color:#116D54; line-height:1.1;">' + rp(fin.netTotal) + '</div>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>' +
+
+                    '<div class="ts-form-group">' +
+                        '<label class="ts-label">1. Metode Pembayaran *</label>' +
+                        '<select id="kasir-method" class="ts-select" style="font-weight:700;" onchange="window.tsSpp.onKasirMethodChange(this.value)">' +
+                            '<option value="Cash"' + (fin.method === "Cash" ? " selected" : "") + '>💵 Cash (Tunai)</option>' +
+                            '<option value="QRIS"' + (fin.method === "QRIS" ? " selected" : "") + '>📱 QRIS</option>' +
+                            '<option value="Transfer"' + (fin.method === "Transfer" ? " selected" : "") + '>🏦 Transfer (Wajib Bukti)</option>' +
+                        '</select>' +
+                    '</div>' +
+
+                    '<div id="kasir-proof-box" class="ts-form-group" style="display:' + (fin.method === "Transfer" ? "block" : "none") + '; background:#F8FAFC; border:1px dashed #94A3B8; border-radius:10px; padding:10px 12px;">' +
+                        '<label class="ts-label">📤 Bukti Transfer (Wajib untuk Transfer)</label>' +
+                        '<div style="display:flex; gap:8px; margin-bottom:6px;">' +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'kasir-proof-cam\').click()">📸 Kamera</button>' +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="document.getElementById(\'kasir-proof-file\').click()">📤 Upload File</button>' +
+                        '</div>' +
+                        '<input type="file" id="kasir-proof-cam" accept="image/*" capture="environment" style="display:none;" onchange="window.tsSpp.handleKasirProofFile(this)">' +
+                        '<input type="file" id="kasir-proof-file" accept="image/*,application/pdf" style="display:none;" onchange="window.tsSpp.handleKasirProofFile(this)">' +
+                        '<div id="kasir-proof-status" style="font-size:12px; font-weight:700; color:' + (fin.proofFile ? 'var(--ts-teal)' : '#B83227') + ';">' + (fin.proofFile ? '✅ Bukti tersedia: ' + esc(fin.proofName || "bukti_transfer") : '⚠️ Belum ada bukti transfer terlampir.') + '</div>' +
+                    '</div>' +
+
+                    '<div class="ts-form-group">' +
+                        '<label class="ts-label">2. Uang Masuk / Diterima Kasir (Rp) *</label>' +
+                        '<input type="number" id="kasir-cash-in" class="ts-input" min="0" value="' + fin.netTotal + '" required style="font-size:18px; font-weight:800; color:var(--ts-brown-dark);" oninput="window.tsSpp.recalcKasirSummary()">' +
+                        '<div id="kasir-quick-btns" style="display:flex; gap:5px; flex-wrap:wrap; margin-top:7px;">' + quickBtnsHtml + '</div>' +
+                    '</div>' +
+
+                    '<div id="kasir-calc-box" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; background:#F0FDF4; border:1.5px solid #86EFAC; border-radius:12px; padding:12px 14px; margin-bottom:14px;">' +
+                        '<div><div style="font-size:11px; font-weight:700; color:#166534;">UANG MASUK</div><strong id="kasir-disp-in" style="font-size:17px; color:#166534;">' + rp(fin.netTotal) + '</strong></div>' +
+                        '<div style="text-align:right;"><div style="font-size:11px; font-weight:700; color:#9A3412;">KEMBALIAN</div><strong id="kasir-disp-change" style="font-size:19px; color:#C2410C;">Rp0</strong></div>' +
+                    '</div>' +
+
+                    '<div class="ts-form-group">' +
+                        '<label class="ts-label">Catatan Kasir (Opsional)</label>' +
+                        '<input type="text" id="kasir-note" class="ts-input" value="' + esc(fin.note) + '" placeholder="Misal: Bayar dititip lewat siswa / uang tunai pas">' +
+                    '</div>' +
+
+                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
+                        '<button type="submit" id="kasir-submit-btn" class="ts-btn ts-btn-success ts-btn-sm">✅ Proses &amp; Catat Kasir</button>' +
+                    '</div>' +
+                '</form>';
+
+            window.tsApp.openDynamicModal("🧾 Kasir Pembayaran SPP", html, 540);
+            this.recalcKasirSummary();
+            setTimeout(function() {
+                var inp = document.getElementById("kasir-cash-in");
+                if (inp) { inp.focus(); inp.select(); }
+            }, 70);
+        },
+
+        setKasirQuickCash: function(amount) {
+            var inp = document.getElementById("kasir-cash-in");
+            if (inp) {
+                inp.value = String(amount);
+                this.recalcKasirSummary();
+            }
+        },
+
+        onKasirMethodChange: function(val) {
+            var st = this._kasirState;
+            var proofBox = document.getElementById("kasir-proof-box");
+            var cashInp = document.getElementById("kasir-cash-in");
+            var qBtns = document.getElementById("kasir-quick-btns");
+            if (proofBox) proofBox.style.display = (val === "Transfer") ? "block" : "none";
+            if (val !== "Cash" && cashInp && st) {
+                cashInp.value = String(st.netTotal);
+            }
+            if (qBtns) qBtns.style.display = (val === "Cash") ? "flex" : "none";
+            this.recalcKasirSummary();
+        },
+
+        handleKasirProofFile: function(inputEl) {
+            var file = inputEl && inputEl.files ? inputEl.files[0] : null;
+            if (!file) return;
+            var stEl = document.getElementById("kasir-proof-status");
+            var self = this;
+            if (stEl) stEl.textContent = "⏳ Mengunggah bukti transfer ke Cloud...";
+            readAndCompressProofFile(file, function(res, errMsg) {
+                if (errMsg || !res) {
+                    if (stEl) { stEl.style.color = "#B83227"; stEl.textContent = "❌ " + (errMsg || "Gagal upload bukti."); }
+                    return;
+                }
+                if (self._kasirState) {
+                    self._kasirState.proofFile = res.dataUrl;
+                    self._kasirState.proofName = res.name;
+                    self._kasirState.proofType = res.type;
+                }
+                if (stEl) { stEl.style.color = "var(--ts-teal)"; stEl.textContent = "✅ Bukti tersimpan: " + res.name; }
+            });
+        },
+
+        recalcKasirSummary: function() {
+            var st = this._kasirState;
+            if (!st) return;
+            var rp = window.tsApp.formatRupiah;
+            var cashIn = Math.max(0, parseInt((document.getElementById("kasir-cash-in") || {}).value, 10) || 0);
+            var diff = cashIn - st.netTotal;
+            var box = document.getElementById("kasir-calc-box");
+            var dispIn = document.getElementById("kasir-disp-in");
+            var dispChg = document.getElementById("kasir-disp-change");
+            var btn = document.getElementById("kasir-submit-btn");
+
+            if (dispIn) dispIn.textContent = rp(cashIn);
+            if (diff < 0) {
+                if (dispChg) { dispChg.textContent = "KURANG " + rp(Math.abs(diff)); dispChg.style.color = "#DC2626"; }
+                if (box) { box.style.background = "#FEF2F2"; box.style.borderColor = "#FCA5A5"; }
+                if (btn) btn.disabled = true;
+            } else {
+                if (dispChg) { dispChg.textContent = rp(diff); dispChg.style.color = diff > 0 ? "#C2410C" : "#116D54"; }
+                if (box) { box.style.background = "#F0FDF4"; box.style.borderColor = "#86EFAC"; }
+                if (btn) btn.disabled = false;
+            }
+        },
+
+        commitKasirPayment: function(e) {
+            e.preventDefault();
+            var ks = this._kasirState;
+            if (!ks) return;
+
+            var methodVal = normalizePayMethod((document.getElementById("kasir-method") || {}).value);
+            if (methodVal === "Transfer" && !ks.proofFile) {
+                window.tsApp.toast("Metode Transfer wajib upload bukti transfer terlebih dahulu!", "error");
                 return;
             }
 
-            var baseTarif = (existing && existing.baseAmount !== undefined) ? Number(existing.baseAmount) : getProgramTarif(st.programId);
-            var disc = (existing && existing.discount !== undefined) ? Number(existing.discount) : 0;
-            var net = Math.max(0, baseTarif - disc);
+            var cashIn = Math.max(0, parseInt((document.getElementById("kasir-cash-in") || {}).value, 10) || 0);
+            if (cashIn < ks.netTotal) {
+                window.tsApp.toast("Uang masuk kurang dari total tagihan!", "error");
+                return;
+            }
+            var changeAmt = Math.max(0, cashIn - ks.netTotal);
+            var noteVal = ((document.getElementById("kasir-note") || {}).value || "").trim();
+            var user = window.tsAuth.getUser();
+            var receiverName = user ? user.nama : "Admin";
+            var receiverUser = user ? user.username : "admin";
+            var st = (window.tsDB.get("students") || []).find(function(x) { return x.id === ks.studentId; });
+            var rp = window.tsApp.formatRupiah;
 
-            var receiptCode = (existing && existing.receiptNo) ? existing.receiptNo : window.tsDB.generateReceiptNo(monthKey);
-            spp[monthKey][studentId] = Object.assign({}, existing || {}, {
+            if (ks.mode === "khusus") {
+                var progK = (typeof window.tsDB.getKhususStudentProgress === "function") ? window.tsDB.getKhususStudentProgress(ks.studentId) : null;
+                var pkgObj = progK ? progK.packages.find(function(p) { return p.pkgKey === ks.key; }) : null;
+                var allK = window.tsDB.get("sppKhususRecords") || {};
+                if (!allK[ks.studentId]) allK[ks.studentId] = {};
+                var exK = allK[ks.studentId][ks.key] || {};
+                var nowMk = window.tsApp.getMonthKey();
+                var sYm = exK.startMonth || (pkgObj && pkgObj.firstDate ? pkgObj.firstDate.slice(0, 7) : nowMk);
+                var eYm = exK.endMonth || (pkgObj && pkgObj.lastDate ? pkgObj.lastDate.slice(0, 7) : sYm);
+                var pLabel = exK.periodLabel || (pkgObj ? pkgObj.periodLabel : formatMonthRangeIndo(sYm, eYm));
+
+                allK[ks.studentId][ks.key] = Object.assign({}, exK, {
+                    pkgNum: pkgObj ? pkgObj.pkgNum : (Number(ks.key.replace("pkg_", "")) || 1),
+                    paid: true,
+                    receiptNo: exK.receiptNo || window.tsDB.generateReceiptNo(nowMk),
+                    paidAt: getNowTimestamp(),
+                    startMonth: sYm,
+                    endMonth: eYm,
+                    periodLabel: pLabel,
+                    baseAmount: ks.baseTarif,
+                    discount: ks.discount,
+                    amount: ks.netTotal,
+                    cashReceived: cashIn,
+                    changeAmount: changeAmt,
+                    method: methodVal,
+                    proofFile: methodVal === "Transfer" ? ks.proofFile : "",
+                    proofName: methodVal === "Transfer" ? ks.proofName : "",
+                    proofType: methodVal === "Transfer" ? ks.proofType : "",
+                    receivedBy: receiverName,
+                    receivedByUsername: receiverUser,
+                    by: receiverName,
+                    note: noteVal
+                });
+                window.tsDB.set("sppKhususRecords", allK);
+                window.tsDB.logAudit("Kasir SPP Khusus", (st ? st.nama : ks.studentId) + " • Tagihan " + rp(ks.netTotal) + " | Masuk " + rp(cashIn) + " | Kembali " + rp(changeAmt) + " (" + methodVal + ")");
+                window.tsApp.closeModal("modal-ts-dynamic");
+                window.tsApp.updateAlertBadge();
+                window.tsApp.toast("✅ Kasir SPP Khusus tercatat! Masuk " + rp(cashIn) + " • Kembalian " + rp(changeAmt), "success");
+                rerender();
+                if (ks.reopenHistory) this.openKhususHistoryModal(ks.studentId);
+                return;
+            }
+
+            var spp = window.tsDB.get("sppRecords") || {};
+            if (!spp[ks.key]) spp[ks.key] = {};
+            var exR = spp[ks.key][ks.studentId] || {};
+            spp[ks.key][ks.studentId] = Object.assign({}, exR, {
                 paid: true,
-                receiptNo: receiptCode,
+                receiptNo: exR.receiptNo || window.tsDB.generateReceiptNo(ks.key),
                 paidAt: getNowTimestamp(),
-                baseAmount: baseTarif,
-                discount: disc,
-                amount: net,
-                method: normalizePayMethod(existing && existing.method),
+                baseAmount: ks.baseTarif,
+                discount: ks.discount,
+                amount: ks.netTotal,
+                cashReceived: cashIn,
+                changeAmount: changeAmt,
+                method: methodVal,
+                proofFile: methodVal === "Transfer" ? ks.proofFile : "",
+                proofName: methodVal === "Transfer" ? ks.proofName : "",
+                proofType: methodVal === "Transfer" ? ks.proofType : "",
                 receivedBy: receiverName,
                 receivedByUsername: receiverUser,
                 by: receiverName,
-                note: (existing && existing.note) ? existing.note : ""
+                note: noteVal
             });
             window.tsDB.set("sppRecords", spp);
-            window.tsApp.toast("SPP " + st.nama + " LUNAS (" + window.tsApp.formatRupiah(net) + ") • Diterima oleh " + receiverName, "success");
+            window.tsDB.logAudit("Kasir SPP Reguler", (st ? st.nama : ks.studentId) + " (" + formatMonthLabel(ks.key) + ") • Tagihan " + rp(ks.netTotal) + " | Masuk " + rp(cashIn) + " | Kembali " + rp(changeAmt) + " (" + methodVal + ")");
+            window.tsApp.closeModal("modal-ts-dynamic");
+            window.tsApp.updateAlertBadge();
+            window.tsApp.toast("✅ Kasir tercatat! Uang Masuk: " + rp(cashIn) + " • Kembalian: " + rp(changeAmt), "success");
             rerender();
-            this.runAutoReceiptExportAndWa(studentId, monthKey);
+            if (ks.reopenHistory) this.openStudentHistoryModal(ks.studentId);
         },
 
         // KLIK NAMA SISWA -> MODAL RIWAYAT LENGKAP SEMUA SPP (LUNAS & BELUM BAYAR) + CETAK PDF PER ANAK
@@ -1883,8 +2126,6 @@
             var allK = window.tsDB.get("sppKhususRecords") || {};
             if (!allK[studentId]) allK[studentId] = {};
             var ex = allK[studentId][pkgKey] || {};
-            var user = window.tsAuth.getUser();
-            var receiverName = user ? user.nama : "Admin";
             var self = this;
 
             if (ex.paid) {
@@ -1892,6 +2133,8 @@
                     if (!ok) return;
                     ex.paid = false;
                     ex.paidAt = "";
+                    ex.cashReceived = 0;
+                    ex.changeAmount = 0;
                     ex.receivedBy = "";
                     ex.by = "";
                     allK[studentId][pkgKey] = ex;
@@ -1904,43 +2147,7 @@
                 return;
             }
 
-            var methodNow = normalizePayMethod(ex.method);
-            if (methodNow === "Transfer" && !ex.proofFile) {
-                window.tsApp.toast("Metode Transfer wajib upload bukti transfer terlebih dahulu!", "error");
-                return;
-            }
-
-            var baseTarif = ex.baseAmount !== undefined ? Number(ex.baseAmount) : getProgramTarif(st.programId);
-            var disc = ex.discount !== undefined ? Number(ex.discount) : 0;
-            var net = Math.max(0, baseTarif - disc);
-            var nowMk = window.tsApp.getMonthKey();
-            var rcpt = ex.receiptNo || window.tsDB.generateReceiptNo(nowMk);
-            var sYm = ex.startMonth || (pkgObj && pkgObj.firstDate ? pkgObj.firstDate.slice(0, 7) : nowMk);
-            var eYm = ex.endMonth || (pkgObj && pkgObj.lastDate ? pkgObj.lastDate.slice(0, 7) : sYm);
-            var pLabel = ex.periodLabel || (pkgObj ? pkgObj.periodLabel : formatMonthRangeIndo(sYm, eYm));
-
-            allK[studentId][pkgKey] = Object.assign({}, ex, {
-                pkgNum: pkgObj ? pkgObj.pkgNum : (Number(pkgKey.replace("pkg_", "")) || 1),
-                paid: true,
-                receiptNo: rcpt,
-                paidAt: getNowTimestamp(),
-                startMonth: sYm,
-                endMonth: eYm,
-                periodLabel: pLabel,
-                baseAmount: baseTarif,
-                discount: disc,
-                amount: net,
-                method: methodNow,
-                receivedBy: receiverName,
-                by: receiverName
-            });
-            window.tsDB.set("sppKhususRecords", allK);
-            window.tsDB.logAudit("Lunas SPP Khusus", st.nama + " • Paket " + allK[studentId][pkgKey].pkgNum + " (" + pLabel + ") • " + window.tsApp.formatRupiah(net));
-            window.tsApp.updateAlertBadge();
-            window.tsApp.toast("SPP Khusus " + st.nama + " (Paket " + allK[studentId][pkgKey].pkgNum + ") LUNAS!", "success");
-            rerender();
-            if (reopenHist) self.openKhususHistoryModal(studentId);
-            else self.runAutoKhususReceiptAndWa(studentId, pkgKey);
+            this.openKasirSppModal("khusus", studentId, pkgKey, Boolean(reopenHist));
         },
 
         openEditKhususModal: function(studentId, pkgKey) {
@@ -2585,8 +2792,14 @@
                         '<option value="Transfer"' + (fin.method === "Transfer" ? " selected" : "") + '>🏦 Transfer</option>' +
                     '</select>' + proofHtml +
                 '</td>' +
-                '<td><button type="button" class="spp-check-btn' + (fin.isPaid ? ' paid' : '') + '" ' + (isLocked ? 'disabled style="opacity:0.55; cursor:not-allowed;"' : '') + ' onclick="window.tsSpp.toggleKhususPaidQuick(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\', false)">' + (fin.isPaid ? '✅ LUNAS' : (isLocked ? '🔒 Bukti' : '⬜ Centang')) + '</button></td>' +
-                '<td style="font-size:11.5px;">' + (fin.isPaid ? '<b>' + esc(fin.receivedBy) + '</b><div class="ts-text-muted">' + esc(fin.paidAt) + '</div>' : '<span class="ts-text-muted">Belum bayar</span>') + '</td>' +
+                '<td><button type="button" class="spp-check-btn' + (fin.isPaid ? ' paid' : '') + '" onclick="window.tsSpp.toggleKhususPaidQuick(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\', false)">' + (fin.isPaid ? '✅ LUNAS' : '🧾 Bayar') + '</button></td>' +
+                '<td style="font-size:11.5px; white-space:nowrap;">' +
+                    (fin.isPaid
+                        ? '<div>Masuk: <b style="color:#116D54;">' + rp(fin.cashReceived > 0 ? fin.cashReceived : fin.netTotal) + '</b></div>' +
+                          '<div>Kembali: <b style="color:' + (fin.changeAmount > 0 ? '#C25E00' : 'var(--ts-muted)') + ';">' + rp(fin.changeAmount) + '</b></div>' +
+                          '<div class="ts-text-muted" style="font-size:10.5px;">👤 ' + esc(fin.receivedBy) + ' • ' + esc(fin.paidAt) + '</div>'
+                        : '<span class="ts-text-muted">Belum bayar</span>') +
+                '</td>' +
                 '<td><div style="display:flex; gap:4px; flex-wrap:wrap;">' +
                     '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSpp.openEditKhususModal(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\')" title="Edit Periode Bulan Awal-Akhir & Nominal">✏️</button>' +
                     (fin.isPaid ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSpp.runAutoKhususReceiptAndWa(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\')" title="Kuitansi PDF">🧾</button>' : '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsSpp.sendKhususReminderWa(\'' + esc(s.id) + '\', \'' + esc(pkg.pkgKey) + '\')" title="Kirim Pengingat WA">💬 WA</button>') +
@@ -2772,16 +2985,17 @@
                         proofCtrlHtml +
                     '</td>' +
                     '<td>' +
-                        (function() {
-                            var isLocked = (!fin.isPaid && fin.method === "Transfer" && !fin.proofFile);
-                            return '<button type="button" class="spp-check-btn' + (fin.isPaid ? " paid" : "") + '" ' +
-                                (isLocked ? 'disabled style="opacity:0.55; cursor:not-allowed; background:#F3F4F6; color:#6B7280;" title="Upload bukti transfer dulu agar tombol Centang aktif"' : '') +
-                                ' onclick="window.tsSpp.togglePaidQuick(\'' + esc(s.id) + '\')">' +
-                                (fin.isPaid ? "✅ LUNAS" : (isLocked ? "🔒 Upload Bukti" : "⬜ Centang")) +
-                            '</button>';
-                        })() +
+                        '<button type="button" class="spp-check-btn' + (fin.isPaid ? " paid" : "") + '" onclick="window.tsSpp.togglePaidQuick(\'' + esc(s.id) + '\')">' +
+                            (fin.isPaid ? "✅ LUNAS" : "🧾 Bayar") +
+                        '</button>' +
                     '</td>' +
-                    '<td>' + (fin.isPaid ? '<span class="ts-badge ts-badge-brown">👤 ' + esc(fin.receivedBy) + '</span>' : '<span class="ts-text-muted">-</span>') + '</td>' +
+                    '<td style="font-size:11.5px; white-space:nowrap;">' +
+                        (fin.isPaid
+                            ? '<div>Masuk: <b style="color:#116D54;">' + rp(fin.cashReceived > 0 ? fin.cashReceived : fin.netTotal) + '</b></div>' +
+                              '<div>Kembali: <b style="color:' + (fin.changeAmount > 0 ? '#C25E00' : 'var(--ts-muted)') + ';">' + rp(fin.changeAmount) + '</b></div>' +
+                              '<div class="ts-text-muted" style="font-size:10.5px;">👤 ' + esc(fin.receivedBy) + '</div>'
+                            : '<span class="ts-text-muted">-</span>') +
+                    '</td>' +
                     '<td style="font-size:11.5px; white-space:nowrap;">' + (fin.isPaid ? '<b>' + esc(fin.paidAt) + '</b>' + (fin.receiptNo && fin.receiptNo !== "-" ? '<div class="ts-text-muted" style="font-size:10px;">' + esc(fin.receiptNo) + '</div>' : '') : '<span class="ts-text-muted">Belum bayar</span>') + '</td>' +
                     '<td>' +
                         '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
@@ -2829,11 +3043,36 @@
                 '</div>' +
             '</div>' +
 
-            '<div class="ts-text-muted" style="font-size:12px; margin-bottom:8px;">💡 <b>Tips:</b> Klik langsung <b>Nama Siswa</b> pada tabel untuk melihat riwayat SPP anak tersebut. Pilih <b>Transfer</b> pada kolom Metode untuk mengunggah bukti foto/PDF.</div>' +
+            (function() {
+                var todayStr = window.tsApp.getTodayISO();
+                var trxToday = 0, kasirIn = 0, kasirOut = 0, kasirNet = 0;
+                Object.keys(monthData).forEach(function(sid) {
+                    var r = monthData[sid];
+                    if (!r || !r.paid) return;
+                    if (String(r.paidAt || "").indexOf(todayStr) !== 0) return;
+                    trxToday++;
+                    var net = Number(r.amount) || 0;
+                    var recIn = Number(r.cashReceived) > 0 ? Number(r.cashReceived) : net;
+                    var chg = Math.max(0, Number(r.changeAmount) || (recIn - net));
+                    kasirIn += recIn;
+                    kasirOut += chg;
+                    kasirNet += net;
+                });
+                return '<div style="background:#F0FDF4; border:1.5px solid #86EFAC; border-radius:12px; padding:10px 14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:#166534;">' +
+                    '<div>🧾 <b>Catatan Kasir Hari Ini (' + window.tsApp.formatTanggalIndo(todayStr) + '):</b> ' + trxToday + ' transaksi</div>' +
+                    '<div style="display:flex; gap:12px; flex-wrap:wrap;">' +
+                        '<span>Uang Masuk: <b>' + rp(kasirIn) + '</b></span>' +
+                        '<span>Kembalian: <b style="color:#C2410C;">' + rp(kasirOut) + '</b></span>' +
+                        '<span>Kas Bersih: <b>' + rp(kasirNet) + '</b></span>' +
+                    '</div>' +
+                '</div>';
+            })() +
+
+            '<div class="ts-text-muted" style="font-size:12px; margin-bottom:8px;">💡 <b>Tips Kasir:</b> Klik <b>🧾 Bayar</b> untuk mencatat uang masuk &amp; kembalian otomatis. Klik <b>Nama Siswa</b> untuk riwayat penuh.</div>' +
 
             '<div class="ts-table-wrap">' +
                 '<table class="ts-table">' +
-                    '<thead><tr><th>No</th><th>Nama Siswa (Klik Riwayat)</th><th>Tarif SPP</th><th>Diskon (Rp)</th><th>Total Bayar</th><th>Metode Pembayaran</th><th>Centang Bayar</th><th>Diterima Oleh</th><th>Tanggal Bayar</th><th>Aksi</th></tr></thead>' +
+                    '<thead><tr><th>No</th><th>Nama Siswa (Klik Riwayat)</th><th>Tarif SPP</th><th>Diskon (Rp)</th><th>Total Bayar</th><th>Metode</th><th>Kasir Bayar</th><th>Kasir (Masuk &amp; Kembali)</th><th>Tanggal Bayar</th><th>Aksi</th></tr></thead>' +
                     '<tbody>' + (rowsHtml || '<tr><td colspan="10" class="ts-text-center" style="padding:24px; color:var(--ts-muted);">Tidak ada siswa aktif.</td></tr>') + '</tbody>' +
                 '</table>' +
             '</div>';

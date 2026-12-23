@@ -482,6 +482,7 @@
                 slotId: activeSlot.baseScheduleId,
                 overrideId: activeSlot.overrideId || "",
                 isOverride: Boolean(activeSlot.isOverride),
+                isSwapOverride: Boolean(activeSlot.isSwapOverride),
                 overrideBadge: activeSlot.overrideBadge || "",
                 programId: activeSlot.programId,
                 jenisKelas: activeSlot.jenisKelas || "Reguler",
@@ -521,6 +522,7 @@
                 slotId: activeSlot.baseScheduleId,
                 className: sesiLabel + " (" + activeSlot.ruangan + ")",
                 isOverride: Boolean(activeSlot.isOverride),
+                isSwapOverride: Boolean(activeSlot.isSwapOverride),
                 overrideBadge: activeSlot.overrideBadge || "",
                 tutorUsername: pengajarUser,
                 tutorName: pengajarName,
@@ -800,7 +802,7 @@
                 '<td>' + (idx + 1) + '</td>' +
                 '<td style="white-space:nowrap;"><b>' + window.tsApp.formatTanggalIndo(r.date) + '</b><div class="ts-text-muted" style="font-size:11px;">' + esc(r.timeIn || "-") + ' WIB</div></td>' +
                 '<td><strong>' + esc(ds.staffNameMap[r.tutorUsername] || r.tutorName || r.tutorUsername) + '</strong></td>' +
-                '<td><b>' + esc(r.className || "-") + '</b>' + (r.isOverride ? ' <div><span class="override-pill-tag">' + esc(r.overrideBadge || "🔄 Pengganti") + '</span></div>' : '') + '</td>' +
+                '<td><b>' + esc(r.className || "-") + '</b>' + (r.isOverride ? ' <div><span class="' + (r.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(r.overrideBadge || "🔄 Rencana Ulang") + '</span></div>' : '') + '</td>' +
                 '<td><span class="ts-badge ' + (Number(r.sesiValue) < 1 ? "ts-badge-orange" : "ts-badge-green") + '">' + r.sesiValue + ' Sesi</span><div class="ts-text-muted" style="font-size:11px;">' + esc(r.note || "-") + '</div></td>' +
                 '<td style="font-size:12px;">' +
                     (r.mapel ? '<div><b>' + esc(r.mapel) + '</b> — ' + esc(r.judulMateri || "-") + '</div>' : '') +
@@ -915,7 +917,7 @@
             var tNames = window.tsDB.getSlotTutors(sl).map(function(u) { return staffNameMap[u] || u; }).join(", ");
             var q = window.tsDB.getSessionQuota(sl);
 
-            var cardCls = "presensi-slot-card" + (isSaved ? " is-saved" : "") + (sl.isOverride ? " is-override" : "") + (sl.isCancelled ? " is-cancelled" : "");
+            var cardCls = "presensi-slot-card" + (isSaved ? " is-saved" : "") + (sl.isOverride ? (sl.isSwapOverride ? " is-swap" : " is-override") : "") + (sl.isCancelled ? " is-cancelled" : "");
             var activeStyle = isSelected ? "box-shadow:0 0 0 2.5px var(--ts-orange); border-color:var(--ts-orange);" : "";
             var slotStateTag = sl.isCancelled
                 ? '<span class="cancel-pill-tag">' + esc(sl.cancelBadge) + '</span>'
@@ -928,7 +930,7 @@
                 '</div>' +
                 '<div style="font-size:14px; font-weight:800; color:var(--ts-brown-dark);">' + esc(window.tsDB.getScheduleLabel(sl)) + '</div>' +
                 '<div style="font-size:11.5px; color:var(--ts-muted);">🏠 ' + esc(sl.ruangan) + ' • 👩‍🏫 ' + esc(tNames) + ' • 👥 ' + q.filled + ' siswa</div>' +
-                (sl.isOverride ? '<div><span class="override-pill-tag">' + esc(sl.overrideBadge) + '</span></div>' : '') +
+                (sl.isOverride ? '<div><span class="' + (sl.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(sl.overrideBadge) + '</span></div>' : '') +
             '</button>';
         }).join("");
 
@@ -1024,7 +1026,7 @@
                                 '<span class="ts-badge ts-badge-orange">⭐ ' + esc(window.tsDB.getScheduleLabel(activeSlot)) + '</span>' +
                                 '<span class="ts-badge ts-badge-brown">🏠 ' + esc(activeSlot.ruangan) + '</span>' +
                                 '<span class="ts-badge ts-badge-blue">⏰ ' + esc(activeSlot.jamMulai) + '–' + window.tsDB.getSlotEndTime(activeSlot) + '</span>' +
-                                (activeSlot.isOverride ? '<span class="override-pill-tag">' + esc(activeSlot.overrideBadge) + '</span>' : '') +
+                                (activeSlot.isOverride ? '<span class="' + (activeSlot.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(activeSlot.overrideBadge) + '</span>' : '') +
                             '</div>' +
                             '<div style="font-size:12.5px; color:var(--ts-muted);">Kalkulasi Sesi: <b style="color:var(--ts-brown);">' + previewSesi + '</b> • Hadir: <b>' + presentCount + '/' + sesiStudents.length + ' siswa</b> • <span style="color:var(--ts-teal); font-weight:700;">✨ Otomatis tergenerate ke Rapor Siswa</span></div>' +
                         '</div>' +

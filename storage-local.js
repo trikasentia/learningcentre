@@ -1452,6 +1452,8 @@
                     baseScheduleId: sch.id,
                     occurrenceDate: dateISO,
                     isOverride: false,
+                    isSwapOverride: false,
+                    overrideType: "",
                     overrideId: "",
                     overrideBadge: ""
                 });
@@ -1462,8 +1464,14 @@
                 if (ov.newDate !== dateISO) return;
                 var base = schMap[ov.scheduleId];
                 if (!base) return;
+                var isSwap = ov.overrideType
+                    ? (ov.overrideType === "swap")
+                    : (String(ov.id || "").indexOf("ovr_swp_") === 0 || /^tukar jadwal/i.test(String(ov.reason || "").trim()));
+                var overrideType = isSwap ? "swap" : "reschedule";
                 var movedDay = ov.origDate !== ov.newDate;
-                var badgeText = movedDay ? "🔄 Pindahan 1x" : "🔄 Tutor Pengganti";
+                var badgeText = isSwap
+                    ? "🔄 Tukar Jadwal"
+                    : (movedDay ? "🔄 Rencana Ulang" : "🔄 Rencana Ulang (Pengganti)");
 
                 var item = {
                     id: base.id,
@@ -1481,6 +1489,8 @@
                         ? ov.newTutorUsernames.slice()
                         : (base.tutorUsernames || []),
                     isOverride: true,
+                    isSwapOverride: isSwap,
+                    overrideType: overrideType,
                     overrideId: ov.id,
                     overrideBadge: badgeText,
                     overrideOrigDate: ov.origDate,
