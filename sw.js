@@ -2,7 +2,7 @@
    TRIKA SENTIA — SERVICE WORKER (PWA & FIREBASE PUSH NOTIFICATIONS)
    ========================================================================= */
 
-var CACHE_NAME = "trika-sentia-v7";
+var CACHE_NAME = "trika-sentia-v8";
 var CORE_ASSETS = [
     "./",
     "./index.html",
@@ -105,24 +105,31 @@ var messaging = firebase.messaging();
 messaging.onBackgroundMessage(function(payload) {
     var notif = (payload && payload.notification) ? payload.notification : {};
     var data = (payload && payload.data) ? payload.data : {};
-    var notificationTitle = notif.title || data.title || "Trika Sentia";
+    var notificationTitle = data.title || notif.title || "Trika Sentia";
+    var isUrgent = data.category === "urgent";
     var notificationOptions = {
-        body: notif.body || data.body || "Ada pembaruan baru di Trika Sentia.",
+        body: data.body || notif.body || "Ada pembaruan baru di Trika Sentia.",
         icon: "./icon-192.png",
-        badge: "./icon-192.png"
+        badge: "./icon-192.png",
+        tag: "ts_notif_" + (data.notifId || Date.now()),
+        renotify: true,
+        requireInteraction: isUrgent,
+        vibrate: isUrgent ? [250, 100, 250, 100, 250] : [180, 90, 180],
+        data: { url: data.url || "./#portal", notifId: data.notifId || "" }
     };
     return self.registration.showNotification(notificationTitle, notificationOptions);
 });
 
 self.addEventListener("notificationclick", function(event) {
     event.notification.close();
+    var targetUrl = (event.notification && event.notification.data && event.notification.data.url) || "./#portal";
     event.waitUntil(
         clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(clientList) {
             for (var i = 0; i < clientList.length; i++) {
                 var c = clientList[i];
                 if ("focus" in c) return c.focus();
             }
-            if (clients.openWindow) return clients.openWindow("./");
+            if (clients.openWindow) return clients.openWindow(targetUrl);
         })
     );
 });

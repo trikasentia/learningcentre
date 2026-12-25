@@ -267,9 +267,20 @@
             ".rb-fr-opt { width:100%; text-align:left; padding:13px 16px; border:2px solid #CBD5E1; border-radius:11px; background:#FFFFFF; font-family:var(--ts-font-body); font-size:15px; font-weight:600; cursor:pointer; display:flex; gap:10px; align-items:flex-start; }" +
             ".rb-fr-opt:hover { border-color:#38BDF8; background:#F0F9FF; }" +
             ".rb-fr-opt.is-picked { border-color:#0284C7; background:#E0F2FE; color:#072531; font-weight:800; }" +
+            ".rb-fr-opt.is-correct { border-color:#16A34A !important; background:#DCFCE7 !important; color:#14532D !important; font-weight:800; }" +
+            ".rb-fr-opt.is-wrong { border-color:#DC2626 !important; background:#FEE2E2 !important; color:#7F1D1D !important; font-weight:800; }" +
+            ".rb-fr-opt.is-dim { opacity:0.6; }" +
+            ".rb-fr-opt:disabled { cursor:not-allowed; }" +
+            ".rb-fr-fb { margin-top:12px; padding:10px 14px; border-radius:10px; font-size:13.5px; }" +
+            ".rb-fr-fb.is-correct { background:#DCFCE7; color:#166534; border:1px solid #86EFAC; }" +
+            ".rb-fr-fb.is-wrong { background:#FEE2E2; color:#991B1B; border:1px solid #FCA5A5; }" +
+            ".rb-fr-fb.is-info { background:#EEF2FF; color:#1E3A8A; border:1px solid #C7D4FE; }" +
+            ".rb-fr-bahas { margin-top:10px; padding:13px 15px; background:#FFFDF5; border:1px solid #FDE68A; border-left:4px solid #8E44AD; border-radius:10px; font-size:14px; color:#1E293B; line-height:1.55; }" +
             ".rb-fr-numbtn { width:34px; height:34px; border-radius:9px; border:1.5px solid rgba(255,255,255,0.3); background:rgba(255,255,255,0.1); color:#FFFFFF; font-weight:800; cursor:pointer; }" +
             ".rb-fr-numbtn.is-done { background:#16A34A; border-color:#86EFAC; }" +
-            ".rb-fr-numbtn.is-cur { background:#FBC02D; color:#072531; border-color:#FFFFFF; }" +
+            ".rb-fr-numbtn.is-wrong { background:#DC2626; border-color:#FCA5A5; }" +
+            ".rb-fr-numbtn.is-info { background:#8E44AD; border-color:#D8B4FE; }" +
+            ".rb-fr-numbtn.is-cur { background:#FBC02D; color:#072531; border-color:#FFFFFF; box-shadow:0 0 0 2px rgba(251,192,45,0.45); }" +
 
             "@media (max-width: 780px) { .rb-toolbar-wrap { top:54px; padding:5px 6px; } .rb-sheet-shell.is-a4, .rb-sheet-shell.is-media { width:100% !important; min-width:0 !important; max-width:100% !important; zoom:1 !important; } .rb-sheet-shell.is-a4 .rb-a4-body { width:100% !important; min-height:260px !important; padding:16px 14px !important; font-size:14.5px !important; } .rb-cols-grid.cols-2 { grid-template-columns:1fr; } .rb-a4-editable.col-2 { border-left:none; border-top:2px dashed #CBD5E1; padding-left:0; padding-top:12px; } }";
         document.head.appendChild(st);
@@ -1559,74 +1570,271 @@
             if (window.tsPdf && typeof window.tsPdf.openPrintPreviewModal === "function") window.tsPdf.openPrintPreviewModal("🖨️ Preview PDF Kuis", sheet, sanitizeKey(judul));
         },
 
-        // === RUANG KUIS FOKUS ===
+        // === RUANG KUIS FOKUS (1 SLIDE — OTOMATIS KELUAR JAWABAN & PEMBAHASAN) ===
         startFocusQuiz: function(bIdx) {
             var ctx = window.tsRuangBelajar.getActivePageContext(); if (!ctx) return;
             var b = getBlocksForSlug(ctx.page.slug)[bIdx];
             if (!b || !Array.isArray(b.questions) || b.questions.length === 0) return;
-            _focusQuizSession = { title: b.title || "Kuis Pemahaman", questions: JSON.parse(JSON.stringify(b.questions)), answers: {}, curIdx: 0, finished: false };
+            var cleanQs = JSON.parse(JSON.stringify(b.questions)).map(function(q) {
+                q.question = String(q.question || "").replace(/^\s*#{1,6}\s*/gm, "").replace(/#{2,}/g, "").replace(/^soal\s*:\s*/i, "").trim();
+                q.explanation = String(q.explanation || "").replace(/^\s*#{1,6}\s*/gm, "").replace(/#{2,}/g, "").trim();
+                if (Array.isArray(q.options)) {
+                    q.options.forEach(function(o) {
+                        if (o && typeof o.text === "string") {
+                            o.text = o.text.replace(/^\s*#{1,6}\s*/gm, "").replace(/#{2,}/g, "").trim();
+                        }
+                    });
+                }
+                return q;
+            });
+            _focusQuizSession = {
+                title: b.title || "Kuis Pemahaman",
+                questions: cleanQs,
+                answers: {},
+                drafts: {},
+                locked: {},
+                results: {},
+                bahasOpen: {},
+                curIdx: 0,
+                finished: false
+            };
             this.renderFocusQuizOverlay();
         },
         closeFocusQuiz: function() { _focusQuizSession = null; var ov = document.getElementById("rb-focus-overlay"); if (ov) ov.remove(); },
+        resetFocusQuiz: function() {
+            if (!_focusQuizSession) return;
+            _focusQuizSession.answers = {};
+            _focusQuizSession.drafts = {};
+            _focusQuizSession.locked = {};
+            _focusQuizSession.results = {};
+            _focusQuizSession.bahasOpen = {};
+            _focusQuizSession.curIdx = 0;
+            _focusQuizSession.finished = false;
+            this.renderFocusQuizOverlay();
+        },
         renderFocusQuizOverlay: function() {
             var s = _focusQuizSession; if (!s) return;
             var ov = document.getElementById("rb-focus-overlay");
             if (!ov) { ov = document.createElement("div"); ov.id = "rb-focus-overlay"; document.body.appendChild(ov); }
+
             if (s.finished) {
                 var benar = 0;
                 var revHtml = s.questions.map(function(q, i) {
-                    var ans = s.answers[i], kArr = Array.isArray(q.correct) ? q.correct : [], ok = false;
-                    if (q.type === "PG") ok = Boolean(ans && kArr[0] && String(ans).toUpperCase() === String(kArr[0]).toUpperCase());
-                    else if (q.type === "PGK") {
-                        var aS = Array.isArray(ans) ? ans.slice().sort() : [], kS = kArr.map(function(x) { return String(x).toUpperCase(); }).sort();
-                        ok = aS.length > 0 && aS.length === kS.length && aS.every(function(v, idx) { return v === kS[idx]; });
-                    } else if (q.type === "IS") {
-                        var cl = String(ans || "").trim().toLowerCase();
-                        ok = Boolean(cl && kArr.some(function(x) { return String(x).trim().toLowerCase() === cl; }));
-                    } else ok = true;
+                    var ans = s.answers[i], kArr = Array.isArray(q.correct) ? q.correct : [];
+                    var res = s.results[i];
+                    var ok = (res === "correct");
+                    if (res === undefined) {
+                        if (q.type === "PG") ok = Boolean(ans && kArr[0] && String(ans).toUpperCase() === String(kArr[0]).toUpperCase());
+                        else if (q.type === "PGK") {
+                            var aS = Array.isArray(ans) ? ans.slice().sort() : [], kS = kArr.map(function(x) { return String(x).toUpperCase(); }).sort();
+                            ok = aS.length > 0 && aS.length === kS.length && aS.every(function(v, idx) { return v === kS[idx]; });
+                        } else if (q.type === "IS") {
+                            var cl = String(ans || "").trim().toLowerCase();
+                            ok = Boolean(cl && kArr.some(function(x) { return String(x).trim().toLowerCase() === cl; }));
+                        } else ok = Boolean(ans);
+                    }
                     if (ok) benar++;
-                    return '<div class="ts-card" style="border-left:5px solid ' + (ok ? '#16A34A' : '#DC2626') + ';">' +
-                        '<div style="display:flex; justify-content:space-between; margin-bottom:6px;"><strong>Soal #' + (i + 1) + '</strong><span class="ts-badge ' + (ok ? 'ts-badge-green' : 'ts-badge-red') + '">' + (ok ? '✅ Benar' : '❌ Review') + '</span></div>' +
+                    return '<div class="ts-card" style="border-left:5px solid ' + (ok ? '#16A34A' : (res === "info" ? '#8E44AD' : '#DC2626')) + ';">' +
+                        '<div style="display:flex; justify-content:space-between; margin-bottom:6px;"><strong>Soal #' + (i + 1) + ' (' + esc(q.type || "PG") + ')</strong><span class="ts-badge ' + (ok ? 'ts-badge-green' : (res === "info" ? 'ts-badge-blue' : 'ts-badge-red')) + '">' + (ok ? '✅ Benar' : (res === "info" ? '📝 Uraian' : '❌ Review')) + '</span></div>' +
                         '<div style="font-size:14px; margin-bottom:6px;">' + q.question + '</div>' +
                         '<div style="font-size:12.5px;">Jawabanmu: <b>' + esc(Array.isArray(ans) ? ans.join(", ") : (ans || "-")) + '</b> • Kunci: <b style="color:#15803D;">' + esc(kArr.join(q.type === "IS" ? " | " : ", ")) + '</b></div>' +
-                        (q.explanation ? '<div style="margin-top:6px; padding:8px 10px; background:#F8FAFC; border-radius:8px; font-size:12.5px;"><b>💡 Pembahasan:</b> ' + esc(q.explanation) + '</div>' : '') +
+                        (q.explanation ? '<div style="margin-top:6px; padding:8px 10px; background:#FFFDF5; border:1px solid #FDE68A; border-radius:8px; font-size:12.5px;"><b>💡 Pembahasan:</b> ' + q.explanation + '</div>' : '') +
                     '</div>';
                 }).join("");
                 var sc = Math.round((benar / Math.max(1, s.questions.length)) * 100);
-                ov.innerHTML = '<div class="rb-fr-top"><strong>🧩 ' + esc(s.title) + ' — Hasil Kuis</strong><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsRbBlocks.closeFocusQuiz()">✕ Tutup</button></div><div class="rb-fr-body"><div class="rb-fr-stage"><div class="rb-quiz-start"><h2 style="margin:0 0 6px; color:#fff;">🏆 Skor Akhir: ' + sc + '</h2><div style="color:#BAE6FD;">Benar ' + benar + ' dari ' + s.questions.length + ' soal</div></div>' + revHtml + '</div></div>';
+                ov.innerHTML =
+                    '<div class="rb-fr-top">' +
+                        '<strong>🧩 ' + esc(s.title) + ' — Hasil Kuis</strong>' +
+                        '<div style="display:flex; gap:6px;">' +
+                            '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsRbBlocks.resetFocusQuiz()">🔄 Ulangi</button>' +
+                            '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsRbBlocks.closeFocusQuiz()">✕ Tutup</button>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div class="rb-fr-body"><div class="rb-fr-stage"><div class="rb-quiz-start"><h2 style="margin:0 0 6px; color:#fff;">🏆 Skor Akhir: ' + sc + '</h2><div style="color:#BAE6FD;">Benar ' + benar + ' dari ' + s.questions.length + ' soal</div></div>' + revHtml + '</div></div>';
                 return;
             }
-            var q = s.questions[s.curIdx], ans = s.answers[s.curIdx];
+
+            var idx = s.curIdx;
+            var q = s.questions[idx];
+            var isLocked = Boolean(s.locked[idx]);
+            var ans = isLocked ? s.answers[idx] : s.drafts[idx];
+            var resState = s.results[idx] || "";
+            var isBahasOpen = Boolean(s.bahasOpen[idx]);
+            var kArr = Array.isArray(q.correct) ? q.correct : [];
+            var kUpper = kArr.map(function(x) { return String(x).toUpperCase().trim().charAt(0); });
+            var kStr = kArr.join((q.type === "IS" || q.type === "Essay") ? " | " : ", ") || "-";
+
+            var answeredCnt = Object.keys(s.locked).length;
+            var okCnt = Object.keys(s.results).filter(function(k) { return s.results[k] === "correct"; }).length;
+
             var nums = s.questions.map(function(_, i) {
-                var done = s.answers[i] !== undefined && s.answers[i] !== "" && (!Array.isArray(s.answers[i]) || s.answers[i].length > 0);
-                return '<button type="button" class="rb-fr-numbtn' + (i === s.curIdx ? ' is-cur' : (done ? ' is-done' : '')) + '" onclick="window.tsRbBlocks.jumpQuiz(' + i + ')">' + (i + 1) + '</button>';
+                var r = s.results[i];
+                var cls = "rb-fr-numbtn" + (i === idx ? " is-cur" : (r === "correct" ? " is-done" : (r === "wrong" ? " is-wrong" : (r === "info" ? " is-info" : ""))));
+                return '<button type="button" class="' + cls + '" onclick="window.tsRbBlocks.jumpQuiz(' + i + ')">' + (i + 1) + '</button>';
             }).join("");
+
             var inpArea = "";
             if (q.type === "IS" || q.type === "Essay" || !q.options || q.options.length === 0) {
-                inpArea = '<input type="text" class="ts-input" value="' + esc(ans || "") + '" placeholder="Ketik jawaban..." oninput="window.tsRbBlocks.answerQuizText(this.value)">';
+                var isEssay = (q.type === "Essay");
+                var inpStyle = isLocked
+                    ? (resState === "correct" ? "border-color:#16A34A; background:#DCFCE7; font-weight:800;" : (resState === "wrong" ? "border-color:#DC2626; background:#FEE2E2; font-weight:800;" : "background:#F8FAFC;"))
+                    : "";
+                if (isEssay) {
+                    inpArea =
+                        '<textarea id="rb-fr-txt-inp" class="ts-textarea" rows="3" style="' + inpStyle + '" ' + (isLocked ? "disabled" : "") + ' placeholder="Ketik jawaban uraian..." oninput="window.tsRbBlocks.answerQuizText(this.value)">' + esc(ans || "") + '</textarea>' +
+                        (!isLocked ? '<div style="margin-top:8px;"><button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsRbBlocks.checkFocusText()">✅ Cek Kunci &amp; Pembahasan</button></div>' : '');
+                } else {
+                    inpArea =
+                        '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                            '<input type="text" id="rb-fr-txt-inp" class="ts-input" style="flex:1; min-width:200px; ' + inpStyle + '" value="' + esc(ans || "") + '" ' + (isLocked ? "disabled" : "") + ' placeholder="Ketik jawaban singkat lalu tekan Enter..." oninput="window.tsRbBlocks.answerQuizText(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault(); window.tsRbBlocks.checkFocusText();}">' +
+                            (!isLocked ? '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsRbBlocks.checkFocusText()">✅ Cek Jawaban</button>' : '') +
+                        '</div>';
+                }
             } else if (q.type === "PGK") {
                 var arr = Array.isArray(ans) ? ans : [];
-                inpArea = '<div style="display:flex; flex-direction:column; gap:8px;">' + q.options.map(function(o) {
-                    var picked = arr.indexOf(o.label) !== -1;
-                    return '<button type="button" class="rb-fr-opt' + (picked ? ' is-picked' : '') + '" onclick="window.tsRbBlocks.toggleQuizPgk(\'' + escJs(o.label) + '\')"><b>' + (picked ? '☑' : '☐') + ' ' + esc(o.label) + '.</b><span>' + o.text + '</span></button>';
-                }).join("") + '</div>';
+                inpArea =
+                    '<div style="display:flex; flex-direction:column; gap:8px;">' +
+                        q.options.map(function(o) {
+                            var picked = arr.indexOf(o.label) !== -1;
+                            var stCls = "";
+                            if (isLocked) {
+                                if (kUpper.indexOf(o.label) !== -1) stCls = " is-correct";
+                                else if (picked) stCls = " is-wrong";
+                                else stCls = " is-dim";
+                            } else if (picked) {
+                                stCls = " is-picked";
+                            }
+                            return '<button type="button" class="rb-fr-opt' + stCls + '" ' + (isLocked ? "disabled" : "") + ' onclick="window.tsRbBlocks.toggleQuizPgk(\'' + escJs(o.label) + '\')"><b>' + (picked ? '☑' : '☐') + ' ' + esc(o.label) + '.</b><span>' + o.text + '</span></button>';
+                        }).join("") +
+                    '</div>' +
+                    (!isLocked ? '<div style="margin-top:10px;"><button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsRbBlocks.checkFocusPgk()">✅ Cek Jawaban PGK</button></div>' : '');
             } else {
-                inpArea = '<div style="display:flex; flex-direction:column; gap:8px;">' + q.options.map(function(o) {
-                    var picked = ans === o.label;
-                    return '<button type="button" class="rb-fr-opt' + (picked ? ' is-picked' : '') + '" onclick="window.tsRbBlocks.pickQuizPg(\'' + escJs(o.label) + '\')"><b>' + esc(o.label) + '.</b><span>' + o.text + '</span></button>';
-                }).join("") + '</div>';
+                inpArea =
+                    '<div style="display:flex; flex-direction:column; gap:8px;">' +
+                        q.options.map(function(o) {
+                            var picked = (ans === o.label);
+                            var stCls = "";
+                            if (isLocked) {
+                                if (kUpper.indexOf(o.label) !== -1) stCls = " is-correct";
+                                else if (picked) stCls = " is-wrong";
+                                else stCls = " is-dim";
+                            }
+                            return '<button type="button" class="rb-fr-opt' + stCls + '" ' + (isLocked ? "disabled" : "") + ' onclick="window.tsRbBlocks.pickQuizPg(\'' + escJs(o.label) + '\')"><b>' + esc(o.label) + '.</b><span>' + o.text + '</span></button>';
+                        }).join("") +
+                    '</div>';
             }
-            ov.innerHTML = '<div class="rb-fr-top"><strong>🧩 ' + esc(s.title) + ' (' + (s.curIdx + 1) + '/' + s.questions.length + ')</strong><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsRbBlocks.closeFocusQuiz()">✕ Keluar</button></div><div class="rb-fr-body"><div class="rb-fr-stage"><div style="display:flex; gap:6px; flex-wrap:wrap;">' + nums + '</div><div class="ts-card" style="padding:24px;"><div style="font-size:13px; font-weight:800; color:#0284C7; margin-bottom:8px;">Soal #' + (s.curIdx + 1) + ' (' + esc(q.type) + ')</div><div style="font-size:18px; font-weight:600; margin-bottom:18px; line-height:1.55;">' + q.question + '</div>' + inpArea + '</div><div style="display:flex; justify-content:space-between; gap:8px;"><button type="button" class="ts-btn ts-btn-outline" ' + (s.curIdx === 0 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.jumpQuiz(' + (s.curIdx - 1) + ')">◀ Sebelumnya</button>' + (s.curIdx < s.questions.length - 1 ? '<button type="button" class="ts-btn ts-btn-primary" onclick="window.tsRbBlocks.jumpQuiz(' + (s.curIdx + 1) + ')">Selanjutnya ▶</button>' : '<button type="button" class="ts-btn ts-btn-success" onclick="window.tsRbBlocks.finishFocusQuiz()">✅ Selesai &amp; Hasil</button>') + '</div></div></div>';
+
+            var feedbackHtml = "";
+            if (isLocked) {
+                var fbMsg = resState === "correct"
+                    ? "🎉 <b>Jawaban Benar!</b> Simak pembahasannya di bawah ini."
+                    : (resState === "wrong"
+                        ? ("❌ <b>Kurang Tepat.</b> Jawaban yang benar adalah <b>" + esc(kStr) + "</b>.")
+                        : "📝 <b>Cocokkan jawaban uraian Anda dengan kunci &amp; pembahasan di bawah ini.</b>");
+                feedbackHtml = '<div class="rb-fr-fb is-' + resState + '">' + fbMsg + '</div>';
+            }
+
+            var bahasHtml =
+                '<div style="margin-top:12px; padding-top:10px; border-top:1px dashed #E2E8F0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
+                    '<button type="button" class="ts-btn ts-btn-xs" style="background:#8E44AD; color:#fff;" onclick="window.tsRbBlocks.toggleFocusBahas()">' +
+                        (isBahasOpen ? "− Tutup Pembahasan" : "+ Buka Pembahasan") +
+                    '</button>' +
+                    '<span class="ts-text-muted" style="font-size:11.5px;">Jawaban &amp; pembahasan otomatis tampil setelah menjawab</span>' +
+                '</div>' +
+                '<div class="rb-fr-bahas" style="display:' + (isBahasOpen ? "block" : "none") + ';">' +
+                    '<div style="margin-bottom:5px; color:#5C371C;">🔑 <b>Kunci Jawaban:</b> ' + esc(kStr) + '</div>' +
+                    '<div>💡 <b>Pembahasan:</b><br>' + (q.explanation || '<span class="ts-text-muted">Belum ada pembahasan pada soal ini.</span>') + '</div>' +
+                '</div>';
+
+            ov.innerHTML =
+                '<div class="rb-fr-top">' +
+                    '<div><strong>🧩 ' + esc(s.title) + ' (' + (idx + 1) + '/' + s.questions.length + ')</strong> <span style="font-size:12px; color:#BAE6FD; margin-left:8px;">Terjawab: ' + answeredCnt + '/' + s.questions.length + ' • Benar: ' + okCnt + '</span></div>' +
+                    '<div style="display:flex; gap:6px;">' +
+                        '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsRbBlocks.resetFocusQuiz()">🔄 Ulangi</button>' +
+                        '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsRbBlocks.closeFocusQuiz()">✕ Keluar</button>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="rb-fr-body">' +
+                    '<div class="rb-fr-stage">' +
+                        '<div style="display:flex; gap:6px; flex-wrap:wrap;">' + nums + '</div>' +
+                        '<div class="ts-card" style="padding:24px;">' +
+                            '<div style="font-size:13px; font-weight:800; color:#0284C7; margin-bottom:8px;">Soal #' + (idx + 1) + ' (' + esc(q.type || "PG") + ')</div>' +
+                            '<div style="font-size:18px; font-weight:600; margin-bottom:18px; line-height:1.55;">' + q.question + '</div>' +
+                            inpArea + feedbackHtml + bahasHtml +
+                        '</div>' +
+                        '<div style="display:flex; justify-content:space-between; gap:8px;">' +
+                            '<button type="button" class="ts-btn ts-btn-outline" style="background:#1E293B; color:#fff; border-color:#334155;" ' + (idx === 0 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.jumpQuiz(' + (idx - 1) + ')">◀ Sebelumnya</button>' +
+                            (idx < s.questions.length - 1
+                                ? '<button type="button" class="ts-btn ts-btn-primary" onclick="window.tsRbBlocks.jumpQuiz(' + (idx + 1) + ')">Selanjutnya ▶</button>'
+                                : '<button type="button" class="ts-btn ts-btn-success" onclick="window.tsRbBlocks.finishFocusQuiz()">🏁 Selesai &amp; Ringkasan</button>') +
+                        '</div>' +
+                    '</div>' +
+                '</div>';
         },
         jumpQuiz: function(i) { if (_focusQuizSession && i >= 0 && i < _focusQuizSession.questions.length) { _focusQuizSession.curIdx = i; this.renderFocusQuizOverlay(); } },
-        pickQuizPg: function(lbl) { if (_focusQuizSession) { _focusQuizSession.answers[_focusQuizSession.curIdx] = lbl; this.renderFocusQuizOverlay(); } },
-        toggleQuizPgk: function(lbl) {
+        toggleFocusBahas: function() {
             if (!_focusQuizSession) return;
-            var cur = Array.isArray(_focusQuizSession.answers[_focusQuizSession.curIdx]) ? _focusQuizSession.answers[_focusQuizSession.curIdx].slice() : [];
-            var p = cur.indexOf(lbl); if (p === -1) cur.push(lbl); else cur.splice(p, 1);
-            _focusQuizSession.answers[_focusQuizSession.curIdx] = cur.sort(); this.renderFocusQuizOverlay();
+            var i = _focusQuizSession.curIdx;
+            _focusQuizSession.bahasOpen[i] = !_focusQuizSession.bahasOpen[i];
+            this.renderFocusQuizOverlay();
         },
-        answerQuizText: function(v) { if (_focusQuizSession) _focusQuizSession.answers[_focusQuizSession.curIdx] = v; },
+        pickQuizPg: function(lbl) {
+            var s = _focusQuizSession;
+            if (!s || s.locked[s.curIdx]) return;
+            var i = s.curIdx, q = s.questions[i];
+            var kArr = (Array.isArray(q.correct) ? q.correct : []).map(function(x) { return String(x).toUpperCase().trim().charAt(0); });
+            var pickUp = String(lbl || "").toUpperCase().trim().charAt(0);
+            var ok = kArr.indexOf(pickUp) !== -1;
+            s.answers[i] = pickUp;
+            s.locked[i] = true;
+            s.results[i] = ok ? "correct" : "wrong";
+            s.bahasOpen[i] = true;
+            this.renderFocusQuizOverlay();
+        },
+        toggleQuizPgk: function(lbl) {
+            var s = _focusQuizSession;
+            if (!s || s.locked[s.curIdx]) return;
+            var cur = Array.isArray(s.drafts[s.curIdx]) ? s.drafts[s.curIdx].slice() : [];
+            var p = cur.indexOf(lbl); if (p === -1) cur.push(lbl); else cur.splice(p, 1);
+            s.drafts[s.curIdx] = cur.sort();
+            this.renderFocusQuizOverlay();
+        },
+        checkFocusPgk: function() {
+            var s = _focusQuizSession;
+            if (!s || s.locked[s.curIdx]) return;
+            var i = s.curIdx, q = s.questions[i];
+            var picked = Array.isArray(s.drafts[i]) ? s.drafts[i].slice().sort() : [];
+            if (picked.length === 0) { window.tsApp.toast("Centang minimal 1 jawaban terlebih dahulu.", "error"); return; }
+            var kArr = (Array.isArray(q.correct) ? q.correct : []).map(function(x) { return String(x).toUpperCase().trim().charAt(0); }).sort();
+            var ok = (picked.length === kArr.length) && picked.every(function(v, idx) { return v === kArr[idx]; });
+            s.answers[i] = picked;
+            s.locked[i] = true;
+            s.results[i] = ok ? "correct" : "wrong";
+            s.bahasOpen[i] = true;
+            this.renderFocusQuizOverlay();
+        },
+        answerQuizText: function(v) { if (_focusQuizSession && !_focusQuizSession.locked[_focusQuizSession.curIdx]) _focusQuizSession.drafts[_focusQuizSession.curIdx] = v; },
+        checkFocusText: function() {
+            var s = _focusQuizSession;
+            if (!s || s.locked[s.curIdx]) return;
+            var i = s.curIdx, q = s.questions[i];
+            var inp = document.getElementById("rb-fr-txt-inp");
+            var val = inp ? inp.value.trim() : String(s.drafts[i] || "").trim();
+            if (q.type !== "Essay" && !val) { window.tsApp.toast("Ketik jawaban terlebih dahulu.", "error"); return; }
+            s.answers[i] = val || "(Dibuka)";
+            s.locked[i] = true;
+            if (q.type === "Essay") {
+                s.results[i] = "info";
+            } else {
+                var keys = [];
+                (Array.isArray(q.correct) ? q.correct : []).forEach(function(k) {
+                    String(k).split("|").forEach(function(part) { var cl = part.trim().toLowerCase(); if (cl) keys.push(cl); });
+                });
+                s.results[i] = keys.indexOf(val.toLowerCase()) !== -1 ? "correct" : "wrong";
+            }
+            s.bahasOpen[i] = true;
+            this.renderFocusQuizOverlay();
+        },
         finishFocusQuiz: function() { if (_focusQuizSession) { _focusQuizSession.finished = true; this.renderFocusQuizOverlay(); } },
 
         // === MODE PRESENTASI 1-PAGE FULLSCREEN (FIT A4 LANDSCAPE) ===

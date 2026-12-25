@@ -106,7 +106,10 @@
     // 1. PARSER & SERIALIZER SOAL UNIVERSAL (SINKRON BANK SOAL)
     // =========================================================================
     function parseRawQuestions(rawText) {
-        var text = String(rawText || "").replace(/\r\n/g, "\n");
+        var text = String(rawText || "")
+            .replace(/\r\n/g, "\n")
+            .replace(/^\s*#{1,6}\s*/gm, "")
+            .replace(/#{2,}/g, "");
         var lines = text.split("\n");
         var blocks = [];
         var cur = [];

@@ -1937,25 +1937,30 @@
     function initPushNotification(swRegistration) {
         try {
             if (typeof window.firebase === "undefined" || typeof firebase.messaging !== "function") return;
+            var cfgFb = (window.tsDB.get("config") || {}).firebase || {};
+            var fullOpts = {
+                apiKey: cfgFb.apiKey || "AIzaSyCQB1IfInDdd82PmcTeirG_uBrcTUSMZYY",
+                authDomain: cfgFb.authDomain || ((cfgFb.projectId || "trika-sentia") + ".firebaseapp.com"),
+                databaseURL: cfgFb.databaseURL || "https://trika-sentia-default-rtdb.asia-southeast1.firebasedatabase.app",
+                projectId: cfgFb.projectId || "trika-sentia",
+                messagingSenderId: cfgFb.messagingSenderId || "394389832173",
+                appId: cfgFb.appId || "1:394389832173:web:128fed31b943261064e7e4"
+            };
+
+            var targetApp = null;
             if (!firebase.apps.length) {
-                var cfgFb = (window.tsDB.get("config") || {}).firebase || {};
-                if (!cfgFb.apiKey) return;
-                firebase.initializeApp({
-                    apiKey: cfgFb.apiKey,
-                    authDomain: cfgFb.authDomain || (cfgFb.projectId + ".firebaseapp.com"),
-                    databaseURL: cfgFb.databaseURL,
-                    projectId: cfgFb.projectId,
-                    messagingSenderId: cfgFb.messagingSenderId || "394389832173",
-                    appId: cfgFb.appId || "1:394389832173:web:128fed31b943261064e7e4"
-                });
+                targetApp = firebase.initializeApp(fullOpts);
+            } else if (firebase.app().options && firebase.app().options.appId) {
+                targetApp = firebase.app();
+            } else {
+                targetApp = firebase.apps.find(function(a) { return a.name === "ts_fcm_app"; }) || firebase.initializeApp(fullOpts, "ts_fcm_app");
             }
-            var messaging = firebase.messaging();
-            if ("Notification" in window && Notification.permission === "default") {
-                Notification.requestPermission().catch(function() {});
-            }
+
+            var messaging = firebase.messaging(targetApp);
             messaging.onMessage(function(payload) {
-                if (payload && payload.notification && window.tsApp && window.tsApp.toast) {
-                    window.tsApp.toast("🔔 " + payload.notification.title + ": " + payload.notification.body, "success");
+                var n = (payload && payload.notification) || (payload && payload.data) || null;
+                if (n && n.title && window.tsApp && window.tsApp.toast) {
+                    window.tsApp.toast("🔔 " + n.title + ": " + (n.body || ""), "success");
                 }
             });
         } catch (e) {

@@ -238,7 +238,9 @@
                 authDomain: fb.authDomain || (fb.projectId + ".firebaseapp.com"),
                 databaseURL: fb.databaseURL,
                 projectId: fb.projectId,
-                storageBucket: fb.storageBucket || (fb.projectId + ".firebasestorage.app")
+                storageBucket: fb.storageBucket || (fb.projectId + ".firebasestorage.app"),
+                messagingSenderId: fb.messagingSenderId || "394389832173",
+                appId: fb.appId || "1:394389832173:web:128fed31b943261064e7e4"
             });
         }
 

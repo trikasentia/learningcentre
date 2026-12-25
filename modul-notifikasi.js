@@ -187,6 +187,182 @@
     }
 
     // =========================================================================
+    // 1B. BACKGROUND PUSH ENGINE (FCM TOKEN + GOOGLE APPS SCRIPT RELAY)
+    // =========================================================================
+    var _lastRegisteredFcmToken = "";
+    var _lastRegisteredForUid = "";
+    var _isRegisteringFcm = false;
+    var _lastFcmAttemptTs = 0;
+
+    function getFcmPushConfig() {
+        var cfg = (window.tsDB && window.tsDB.get("config")) || {};
+        return (cfg && cfg.fcmPush && typeof cfg.fcmPush === "object")
+            ? cfg.fcmPush
+            : { vapidKey: "", gasPushUrl: "" };
+    }
+
+    function getSafeMessagingInstance() {
+        if (typeof window.firebase === "undefined" || typeof firebase.messaging !== "function") return null;
+        var cfgFb = ((window.tsDB && window.tsDB.get("config")) || {}).firebase || {};
+        var fullOpts = {
+            apiKey: cfgFb.apiKey || "AIzaSyCQB1IfInDdd82PmcTeirG_uBrcTUSMZYY",
+            authDomain: cfgFb.authDomain || ((cfgFb.projectId || "trika-sentia") + ".firebaseapp.com"),
+            databaseURL: cfgFb.databaseURL || "https://trika-sentia-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: cfgFb.projectId || "trika-sentia",
+            messagingSenderId: cfgFb.messagingSenderId || "394389832173",
+            appId: cfgFb.appId || "1:394389832173:web:128fed31b943261064e7e4"
+        };
+        var targetApp = null;
+        if (!firebase.apps.length) {
+            targetApp = firebase.initializeApp(fullOpts);
+        } else if (firebase.app().options && firebase.app().options.appId) {
+            targetApp = firebase.app();
+        } else {
+            targetApp = firebase.apps.find(function(a) { return a.name === "ts_fcm_app"; }) || firebase.initializeApp(fullOpts, "ts_fcm_app");
+        }
+        return firebase.messaging(targetApp);
+    }
+
+    function hashTokenKey(tokenStr) {
+        var h = 0x811c9dc5;
+        var s = String(tokenStr || "");
+        for (var i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 0x01000193);
+        }
+        return "dev_" + (h >>> 0).toString(36) + "_" + s.slice(-8).replace(/[^a-zA-Z0-9]/g, "");
+    }
+
+    async function registerFcmDeviceToken(silent) {
+        var user = getCurrentUser();
+        if (!user) return { ok: false, reason: "Belum login" };
+        var uid = getUserId(user);
+        if (!uid) return { ok: false, reason: "Akun tidak valid" };
+        if (!("Notification" in window) || Notification.permission !== "granted") return { ok: false, reason: "Izin notif belum aktif" };
+        if (!("serviceWorker" in navigator)) return { ok: false, reason: "Browser tidak mendukung Service Worker" };
+        if (typeof window.firebase === "undefined" || typeof firebase.database !== "function") {
+            return { ok: false, reason: "Firebase SDK belum siap" };
+        }
+
+        var pushCfg = getFcmPushConfig();
+        var vapidKey = String(pushCfg.vapidKey || "").trim();
+        if (!vapidKey) return { ok: false, reason: "VAPID Key belum diisi" };
+
+        if (_isRegisteringFcm) return { ok: false, reason: "Sedang mendaftar" };
+        _isRegisteringFcm = true;
+        _lastFcmAttemptTs = Date.now();
+
+        try {
+            var swReg = await navigator.serviceWorker.ready;
+            var messaging = getSafeMessagingInstance();
+            if (!messaging) return { ok: false, reason: "Messaging tidak tersedia" };
+
+            var token = await messaging.getToken({
+                vapidKey: vapidKey,
+                serviceWorkerRegistration: swReg
+            });
+            if (!token) return { ok: false, reason: "Gagal mendapatkan token FCM" };
+
+            var devKey = hashTokenKey(token);
+            var ua = navigator.userAgent || "";
+            var deviceLabel = /iphone|ipad/i.test(ua) ? "iOS" : (/android/i.test(ua) ? "Android" : "Desktop");
+
+            await firebase.database().ref("fcmTokens/" + uid + "/" + devKey).set({
+                token: token,
+                userId: uid,
+                nama: user.nama || uid,
+                role: user.role || "tutor",
+                device: deviceLabel,
+                updatedAt: Date.now()
+            });
+
+            _lastRegisteredFcmToken = token;
+            _lastRegisteredForUid = uid;
+            if (document.getElementById("ts-notif-modal-root") && _modalTab === "permissions") {
+                renderNotificationModalContent();
+            }
+            return { ok: true, token: token, device: deviceLabel };
+        } catch (err) {
+            if (!silent) console.warn("FCM register gagal:", err);
+            return { ok: false, reason: (err && err.message) ? err.message : "Error FCM" };
+        } finally {
+            _isRegisteringFcm = false;
+        }
+    }
+
+    function autoEnsureFcmRegistered() {
+        var user = getCurrentUser();
+        var uid = getUserId(user);
+        if (!user || !uid) return;
+        if (!("Notification" in window) || Notification.permission !== "granted") return;
+        var pushCfg = getFcmPushConfig();
+        if (!String(pushCfg.vapidKey || "").trim()) return;
+        if (_lastRegisteredFcmToken && _lastRegisteredForUid === uid) return;
+        if (_isRegisteringFcm || (Date.now() - _lastFcmAttemptTs < 15000)) return;
+        registerFcmDeviceToken(true);
+    }
+
+    async function dispatchBackgroundPush(notifObj) {
+        var pushCfg = getFcmPushConfig();
+        var gasUrl = String(pushCfg.gasPushUrl || "").trim();
+        if (!gasUrl || typeof window.firebase === "undefined" || typeof firebase.database !== "function") {
+            return { skipped: true };
+        }
+
+        try {
+            var snap = await firebase.database().ref("fcmTokens").once("value");
+            var allUsersTokens = snap.val() || {};
+            var targetTokens = [];
+            var tokenPathMap = {};
+
+            Object.keys(allUsersTokens).forEach(function(uidKey) {
+                var devMap = allUsersTokens[uidKey] || {};
+                Object.keys(devMap).forEach(function(devKey) {
+                    var rec = devMap[devKey];
+                    if (!rec || !rec.token) return;
+                    if (rec.userId === notifObj.senderId) return;
+                    var roleMatch = (notifObj.target === "ALL" || rec.role === notifObj.target || rec.role === "manager");
+                    if (!roleMatch) return;
+                    if (targetTokens.indexOf(rec.token) === -1) {
+                        targetTokens.push(rec.token);
+                        tokenPathMap[rec.token] = "fcmTokens/" + uidKey + "/" + devKey;
+                    }
+                });
+            });
+
+            if (targetTokens.length === 0) {
+                return { success: true, sent: 0 };
+            }
+
+            var res = await fetch(gasUrl, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                    tokens: targetTokens,
+                    title: "Trika Sentia — " + (notifObj.title || "Pengumuman Baru"),
+                    body: String(notifObj.message || "").slice(0, 180) + (notifObj.senderName ? ("\n— " + notifObj.senderName) : ""),
+                    notifId: notifObj.id,
+                    category: notifObj.category || "umum"
+                })
+            });
+            var data = await res.json().catch(function() { return {}; });
+
+            // Bersihkan otomatis token HP yang sudah kedaluwarsa / tidak aktif
+            if (Array.isArray(data.invalidTokens) && data.invalidTokens.length > 0) {
+                data.invalidTokens.forEach(function(deadTk) {
+                    if (tokenPathMap[deadTk]) {
+                        firebase.database().ref(tokenPathMap[deadTk]).remove().catch(function() {});
+                    }
+                });
+            }
+            return data;
+        } catch (err) {
+            console.warn("Background push gagal:", err);
+            return { success: false, error: err && err.message ? err.message : "Error" };
+        }
+    }
+
+    // =========================================================================
     // 2. MESIN IZIN PERANGKAT (PUSH NOTIFIKASI + GPS GEOLOCATION)
     // =========================================================================
     function getNotificationPermStatus() {
@@ -525,8 +701,38 @@
                 '</div>' +
 
                 ((nPerm === "denied" || gPerm === "denied")
-                    ? '<div style="background:#FEE2E2; border:1px solid #FCA5A5; color:#991B1B; border-radius:10px; padding:9px 11px; font-size:11.5px;">⚠️ Izin sedang diblokir browser. Buka Pengaturan Situs browser HP Anda, ubah <b>Notifications</b> &amp; <b>Location</b> ke <b>Izinkan</b>, lalu muat ulang.</div>'
-                    : '');
+                    ? '<div style="background:#FEE2E2; border:1px solid #FCA5A5; color:#991B1B; border-radius:10px; padding:9px 11px; font-size:11.5px; margin-bottom:10px;">⚠️ Izin sedang diblokir browser. Buka Pengaturan Situs browser HP Anda, ubah <b>Notifications</b> &amp; <b>Location</b> ke <b>Izinkan</b>, lalu muat ulang.</div>'
+                    : '') +
+
+                (function() {
+                    var pCfg = getFcmPushConfig();
+                    var isReadyBg = Boolean(pCfg.vapidKey && pCfg.gasPushUrl);
+                    var uidNow = getUserId(user);
+                    var isRegistered = Boolean(_lastRegisteredFcmToken && _lastRegisteredForUid === uidNow);
+                    var autoBadge = isRegistered
+                        ? '<span class="ts-badge ts-badge-green">✅ Terhubung Otomatis</span>'
+                        : (nPerm === "granted" && isReadyBg
+                            ? '<span class="ts-badge ts-badge-orange">⏳ Menghubungkan Otomatis...</span>'
+                            : (isReadyBg ? '<span class="ts-badge ts-badge-orange">Izinkan Notif di atas agar aktif</span>' : '<span class="ts-badge ts-badge-red">⚙️ Belum Diatur Manager</span>'));
+
+                    var infoRow =
+                        '<div class="ts-perm-row">' +
+                            '<div style="flex:1; min-width:180px;">' +
+                                '<div style="font-weight:800; font-size:13px;">📡 Notifikasi Saat Aplikasi Ditutup ' + autoBadge + '</div>' +
+                                '<div class="ts-text-muted" style="font-size:11.5px; margin-top:2px;">Otomatis aktif begitu Anda menyetujui izin notifikasi. Khusus iPhone: buka dari ikon hasil <b>Add to Home Screen</b>.</div>' +
+                            '</div>' +
+                        '</div>';
+
+                    if (!mgr) return infoRow;
+
+                    return infoRow +
+                        '<form onsubmit="window.tsNotif.saveFcmPushConfig(event)" style="background:#FFFBF6; border:1.5px dashed var(--ts-orange); border-radius:12px; padding:12px 13px; margin-top:8px;">' +
+                            '<div style="font-weight:800; font-size:12.5px; color:var(--ts-brown); margin-bottom:8px;">⚙️ Pengaturan Background Push (Khusus Manager)</div>' +
+                            '<div class="ts-form-group" style="margin-bottom:8px;"><label class="ts-label" style="font-size:11.5px;">Web Push VAPID Key (Firebase Console ➔ Cloud Messaging)</label><input type="text" id="ts-fcm-vapid" class="ts-input" value="' + esc(pCfg.vapidKey || "") + '" placeholder="Tempel key pair Web Push (berawalan B...)"></div>' +
+                            '<div class="ts-form-group" style="margin-bottom:10px;"><label class="ts-label" style="font-size:11.5px;">URL Web App Google Apps Script Push Relay</label><input type="url" id="ts-fcm-gas" class="ts-input" value="' + esc(pCfg.gasPushUrl || "") + '" placeholder="https://script.google.com/macros/s/.../exec"></div>' +
+                            '<div style="display:flex; justify-content:flex-end;"><button type="submit" class="ts-btn ts-btn-success ts-btn-xs">💾 Simpan &amp; Aktifkan Background Push</button></div>' +
+                        '</form>';
+                })();
         } else {
             var usersTotal = getTotalUsersCount();
             var headerTools =
@@ -622,9 +828,42 @@
             renderNotificationModalContent();
         },
 
+        saveFcmPushConfig: async function(e) {
+            e.preventDefault();
+            if (!isManager()) return;
+            var cfg = window.tsDB.get("config") || {};
+            cfg.fcmPush = {
+                vapidKey: ((document.getElementById("ts-fcm-vapid") || {}).value || "").trim(),
+                gasPushUrl: ((document.getElementById("ts-fcm-gas") || {}).value || "").trim()
+            };
+            window.tsDB.set("config", cfg);
+            window.tsApp.toast("✅ Pengaturan Background Push tersimpan & tersinkron ke semua perangkat!", "success");
+            if (Notification.permission === "granted") {
+                await registerFcmDeviceToken(false);
+            }
+            renderNotificationModalContent();
+        },
+
+        registerDeviceNow: async function() {
+            var nRes = await requestNotificationPermission();
+            if (nRes !== "granted") {
+                window.tsApp.toast("❌ Izinkan notifikasi browser terlebih dahulu.", "error");
+                return;
+            }
+            window.tsApp.toast("📡 Mendaftarkan perangkat ini ke server Push...", "");
+            var reg = await registerFcmDeviceToken(false);
+            if (reg.ok) {
+                window.tsApp.toast("✅ HP ini terdaftar Background Push (" + reg.device + ")!", "success");
+            } else {
+                window.tsApp.toast("⚠️ Gagal daftar: " + (reg.reason || "Periksa VAPID Key & koneksi."), "error");
+            }
+            renderNotificationModalContent();
+        },
+
         enableNotificationOnly: async function() {
             var res = await requestNotificationPermission();
             if (res === "granted") {
+                await registerFcmDeviceToken(true);
                 window.tsApp.toast("✅ Push Notifikasi perangkat berhasil diaktifkan!", "success");
                 this.sendTestLocalNotif();
             } else if (res === "denied") {
@@ -646,6 +885,7 @@
 
         requestAllDevicePermissions: async function(closeOnFinish) {
             var nRes = await requestNotificationPermission();
+            if (nRes === "granted") await registerFcmDeviceToken(true);
             var gRes = await requestGpsPermission();
 
             var msgs = [];
@@ -715,10 +955,16 @@
             saveSeenMap(uid, seen);
             _knownIds[newNotif.id] = true;
 
-            window.tsApp.toast("🚀 Notifikasi realtime terkirim ke karyawan!", "success");
+            window.tsApp.toast("🚀 Notifikasi terkirim! Mengirim Background Push ke HP karyawan...", "success");
             _modalTab = "inbox";
             renderNotificationModalContent();
             updateBellBadge();
+
+            dispatchBackgroundPush(newNotif).then(function(res) {
+                if (res && !res.skipped && res.success) {
+                    window.tsApp.toast("📡 Background Push terkirim ke " + (res.sent || 0) + " perangkat!", "success");
+                }
+            });
         },
 
         markAsRead: function(notifId) {
@@ -790,9 +1036,12 @@
         if (_initializedForUser !== uid) {
             _initializedForUser = uid;
             _knownIds = {};
+            _lastRegisteredFcmToken = "";
+            _lastRegisteredForUid = "";
             bindRealtimeListener();
             setTimeout(maybeShowPermissionPrompt, 1200);
         }
+        autoEnsureFcmRegistered();
         updateBellBadge();
     }
 
