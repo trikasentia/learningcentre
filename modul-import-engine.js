@@ -11,10 +11,10 @@
     var TARGET_SPEC = {
         siswa: {
             title: "Import Data Siswa",
-            cols: ["Nama Siswa", "Nama Orang Tua", "No WA", "Program", "Kelas", "Tgl Masuk", "Sekolah", "Alamat", "Catatan Khusus"],
+            cols: ["Nama Siswa", "Nama Orang Tua", "No WA", "Program", "Kelas", "Tgl Masuk", "Sekolah", "Alamat", "Catatan Khusus", "Jenjang (1 SD - 9 SMP)"],
             sample: [
-                ["Nadia Kusuma", "Ibu Ratih", "081234567890", "Calistung", "Reguler", "2026-11-01", "TK Pembina", "Perum Pemda II Blok A", ""],
-                ["Raka Pratama", "Bapak Budi", "081398765432", "Bimbel SD", "Intensif", "2026-11-05", "SDN 004 Batu Aji", "Perum Griya Prima", "Perlu latihan berhitung"]
+                ["Nadia Kusuma", "Ibu Ratih", "081234567890", "Calistung", "Reguler", "2026-11-01", "TK Pembina", "Perum Pemda II Blok A", "", "TK B"],
+                ["Raka Pratama", "Bapak Budi", "081398765432", "Bimbel SD", "Intensif", "2026-11-05", "SDN 004 Batu Aji", "Perum Griya Prima", "Perlu latihan berhitung", "Kelas 5 SD"]
             ]
         },
         tutor: {
@@ -390,6 +390,7 @@
                         ortuNama: cleanStr(r[1]) || "Orang Tua",
                         ortuWa: cleanStr(r[2]) || "",
                         programId: matchProgramId(r[3]),
+                        jenjang: cleanStr(r[9]) || "",
                         jenisKelas: jenisKelasVal,
                         tglMasuk: cleanStr(r[5]) || today,
                         tglKeluar: "",

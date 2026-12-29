@@ -32,7 +32,7 @@
         "users", "adminDailyLogs", "staffCalendarLogs", "personalTodos",
         "tutorStudentNotes", "moodLogs", "sessionNotes", "lessonPlans",
         "sppRecords", "sppKhususRecords", "monthlyClosings", "bankSoal",
-        "bankPrePost", "rbContents", "rbTPs", "honorPayouts", "honorBonuses",
+        "bankPrePost", "rbContents", "rbTPs", "rbLatihanTp", "honorPayouts", "honorBonuses",
         "receiptCounters", "alphaResolutions", "raporSentStatus", "pendingReset"
     ];
 

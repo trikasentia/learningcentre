@@ -23,6 +23,8 @@
     var _presentActive = false;
     var _presentIdx = 0;
     var _presentSlug = "";
+    var _presentPickerOpen = false;
+    var _presentDrawActive = false;
     var _qFormState = { slug: "", blockIdx: -1, qIdx: -1, options: ["", "", "", "", ""], correct: ["A"] };
 
     // State Mode Coret (Draw)
@@ -259,30 +261,75 @@
             ".rb-quiz-qcard { background:#F8FAFC; border:1.5px solid #CBD5E1; border-left:4px solid #0284C7; border-radius:10px; padding:12px 14px; }" +
             ".rb-quiz-start { background:linear-gradient(135deg, #072531 0%, #0E4D64 60%, #0284C7 100%); color:#FFFFFF; border-radius:14px; padding:32px 20px; text-align:center; }" +
 
-            /* OVERLAY FOCUS KUIS & PRESENTASI 1-PAGE */
+            /* OVERLAY FOCUS KUIS (FULL-SCREEN EFISIEN) & PRESENTASI 1-PAGE */
             "#rb-focus-overlay { position:fixed; inset:0; z-index:99500; background:#0F172A; display:flex; flex-direction:column; color:#0F172A; }" +
-            ".rb-fr-top { background:#072531; color:#FFFFFF; padding:10px 18px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; border-bottom:2px solid #38BDF8; }" +
-            ".rb-fr-body { flex:1; overflow-y:auto; padding:18px; display:flex; justify-content:center; align-items:flex-start; }" +
-            ".rb-fr-stage { width:100%; max-width:860px; display:flex; flex-direction:column; gap:14px; }" +
-            ".rb-fr-opt { width:100%; text-align:left; padding:13px 16px; border:2px solid #CBD5E1; border-radius:11px; background:#FFFFFF; font-family:var(--ts-font-body); font-size:15px; font-weight:600; cursor:pointer; display:flex; gap:10px; align-items:flex-start; }" +
-            ".rb-fr-opt:hover { border-color:#38BDF8; background:#F0F9FF; }" +
+            ".rb-fr-top { background:#072531; color:#FFFFFF; padding:8px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:nowrap; border-bottom:2px solid #38BDF8; flex-shrink:0; }" +
+            ".rb-fr-top-left { display:flex; align-items:center; gap:10px; flex-shrink:0; min-width:0; }" +
+            ".rb-fr-nums-strip { display:flex; align-items:center; gap:5px; overflow-x:auto; flex:1; justify-content:center; padding:2px 4px; scrollbar-width:none; }" +
+            ".rb-fr-nums-strip::-webkit-scrollbar { display:none; }" +
+            ".rb-fr-body { flex:1; min-height:0; overflow-y:auto; padding:12px 16px; display:flex; flex-direction:column; align-items:stretch; }" +
+            ".rb-fr-stage { width:100%; max-width:none; flex:1; display:flex; flex-direction:column; gap:12px; min-height:0; }" +
+            ".rb-fr-card { flex:1; width:100%; background:#FFFFFF; border-radius:14px; padding:26px 36px; box-shadow:0 12px 34px rgba(0,0,0,0.35); display:flex; flex-direction:column; box-sizing:border-box; }" +
+            ".rb-fr-qmeta { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; padding-bottom:10px; border-bottom:1.5px solid #F1F5F9; }" +
+            ".rb-fr-qtext { font-size:clamp(19px, 2vw, 25px); font-weight:700; color:#0F172A; margin-bottom:22px; line-height:1.52; }" +
+            ".rb-fr-qtext img, .rb-fr-opt img, .rb-fr-bahas img { max-width:100%; height:auto; border-radius:8px; margin:6px 0; }" +
+            ".rb-fr-opts-grid { display:grid; grid-template-columns:1fr; gap:12px; }" +
+            ".rb-fr-opts-grid.is-2col { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }" +
+            ".rb-fr-opt { width:100%; text-align:left; padding:15px 18px; border:2px solid #CBD5E1; border-radius:12px; background:#FFFFFF; font-family:var(--ts-font-body); font-size:clamp(16px, 1.45vw, 20px); font-weight:600; color:#1E293B; cursor:pointer; display:flex; gap:12px; align-items:flex-start; line-height:1.4; transition:0.14s; }" +
+            ".rb-fr-opt:hover:not(:disabled) { border-color:#0284C7; background:#F0F9FF; transform:translateY(-1px); }" +
+            ".rb-fr-opt-key { min-width:32px; height:32px; border-radius:8px; background:#F1F5F9; border:1.5px solid #CBD5E1; color:#072531; font-size:15px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }" +
             ".rb-fr-opt.is-picked { border-color:#0284C7; background:#E0F2FE; color:#072531; font-weight:800; }" +
+            ".rb-fr-opt.is-picked .rb-fr-opt-key { background:#0284C7; border-color:#0284C7; color:#FFFFFF; }" +
             ".rb-fr-opt.is-correct { border-color:#16A34A !important; background:#DCFCE7 !important; color:#14532D !important; font-weight:800; }" +
+            ".rb-fr-opt.is-correct .rb-fr-opt-key { background:#16A34A; border-color:#16A34A; color:#FFFFFF; }" +
             ".rb-fr-opt.is-wrong { border-color:#DC2626 !important; background:#FEE2E2 !important; color:#7F1D1D !important; font-weight:800; }" +
-            ".rb-fr-opt.is-dim { opacity:0.6; }" +
+            ".rb-fr-opt.is-wrong .rb-fr-opt-key { background:#DC2626; border-color:#DC2626; color:#FFFFFF; }" +
+            ".rb-fr-opt.is-dim { opacity:0.58; }" +
             ".rb-fr-opt:disabled { cursor:not-allowed; }" +
-            ".rb-fr-fb { margin-top:12px; padding:10px 14px; border-radius:10px; font-size:13.5px; }" +
-            ".rb-fr-fb.is-correct { background:#DCFCE7; color:#166534; border:1px solid #86EFAC; }" +
-            ".rb-fr-fb.is-wrong { background:#FEE2E2; color:#991B1B; border:1px solid #FCA5A5; }" +
-            ".rb-fr-fb.is-info { background:#EEF2FF; color:#1E3A8A; border:1px solid #C7D4FE; }" +
-            ".rb-fr-bahas { margin-top:10px; padding:13px 15px; background:#FFFDF5; border:1px solid #FDE68A; border-left:4px solid #8E44AD; border-radius:10px; font-size:14px; color:#1E293B; line-height:1.55; }" +
-            ".rb-fr-numbtn { width:34px; height:34px; border-radius:9px; border:1.5px solid rgba(255,255,255,0.3); background:rgba(255,255,255,0.1); color:#FFFFFF; font-weight:800; cursor:pointer; }" +
+            ".rb-fr-fb { margin-top:16px; padding:12px 16px; border-radius:11px; font-size:clamp(14.5px, 1.25vw, 17px); }" +
+            ".rb-fr-fb.is-correct { background:#DCFCE7; color:#166534; border:1.5px solid #86EFAC; }" +
+            ".rb-fr-fb.is-wrong { background:#FEE2E2; color:#991B1B; border:1.5px solid #FCA5A5; }" +
+            ".rb-fr-fb.is-info { background:#EEF2FF; color:#1E3A8A; border:1.5px solid #C7D4FE; }" +
+            ".rb-fr-bahas { margin-top:12px; padding:15px 18px; background:#FFFDF5; border:1.5px solid #FDE68A; border-left:5px solid #8E44AD; border-radius:11px; font-size:clamp(14.5px, 1.25vw, 17px); color:#1E293B; line-height:1.58; }" +
+            ".rb-fr-bottom { background:#072531; border-top:1px solid rgba(148,163,184,0.28); padding:10px 18px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; flex-shrink:0; }" +
+            ".rb-fr-numbtn { min-width:30px; height:30px; padding:0 6px; border-radius:8px; border:1.5px solid rgba(255,255,255,0.28); background:rgba(255,255,255,0.1); color:#FFFFFF; font-size:12.5px; font-weight:800; cursor:pointer; flex-shrink:0; }" +
             ".rb-fr-numbtn.is-done { background:#16A34A; border-color:#86EFAC; }" +
             ".rb-fr-numbtn.is-wrong { background:#DC2626; border-color:#FCA5A5; }" +
             ".rb-fr-numbtn.is-info { background:#8E44AD; border-color:#D8B4FE; }" +
             ".rb-fr-numbtn.is-cur { background:#FBC02D; color:#072531; border-color:#FFFFFF; box-shadow:0 0 0 2px rgba(251,192,45,0.45); }" +
+            ".rb-fr-rev-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(460px, 1fr)); gap:12px; }" +
+            "@media (max-width: 820px) { .rb-fr-top { flex-wrap:wrap; padding:8px 12px; } .rb-fr-nums-strip { order:3; flex:1 0 100%; justify-content:flex-start; } .rb-fr-body { padding:8px 10px; } .rb-fr-card { padding:16px; } .rb-fr-opts-grid.is-2col { grid-template-columns:1fr; } .rb-fr-rev-grid { grid-template-columns:1fr; } .rb-fr-bottom { padding:8px 12px; } }" +
 
-            "@media (max-width: 780px) { .rb-toolbar-wrap { top:54px; padding:5px 6px; } .rb-sheet-shell.is-a4, .rb-sheet-shell.is-media { width:100% !important; min-width:0 !important; max-width:100% !important; zoom:1 !important; } .rb-sheet-shell.is-a4 .rb-a4-body { width:100% !important; min-height:260px !important; padding:16px 14px !important; font-size:14.5px !important; } .rb-cols-grid.cols-2 { grid-template-columns:1fr; } .rb-a4-editable.col-2 { border-left:none; border-top:2px dashed #CBD5E1; padding-left:0; padding-top:12px; } }";
+            /* TP PILL 1-BARIS DI HEADER BLOK (MODE MENGAJAR) */
+            ".rb-tp-head-pill { display:inline-flex; align-items:center; gap:6px; max-width:360px; padding:3px 10px 3px 4px; border-radius:999px; background:#E0F2FE; border:1px solid #7DD3FC; color:#0C4A6E; font-size:11.5px; font-weight:700; cursor:pointer; }" +
+            ".rb-tp-head-pill:hover { background:#BAE6FD; }" +
+            ".rb-tp-head-pill .tp-cd { background:#0284C7; color:#FFFFFF; padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:800; flex-shrink:0; }" +
+            ".rb-tp-head-pill .tp-tx { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }" +
+            ".rb-tp-head-pill.is-exp { border-radius:10px; align-items:flex-start; } .rb-tp-head-pill.is-exp .tp-tx { white-space:normal; }" +
+
+            /* BAR BAWAH PRESENTASI 1-PAGE FULLSCREEN (PAGE PICKER + DRAW) */
+            ".rb-pres-stage { flex:1; overflow:auto; display:flex; align-items:stretch; justify-content:center; padding:8px 10px 48px; position:relative; }" +
+            ".rb-pres-full-sheet { width:100%; max-width:none; min-height:calc(100dvh - 58px); padding:26px 40px 46px 40px; border-radius:10px; box-shadow:0 14px 40px rgba(0,0,0,0.45); position:relative; box-sizing:border-box; font-size:15.5pt; line-height:1.58; display:flex; flex-direction:column; }" +
+            ".rb-pres-full-sheet img { max-width:100%; height:auto; border-radius:8px; }" +
+            ".rb-pres-full-sheet table { width:100%; border-collapse:collapse; margin:10px 0; } .rb-pres-full-sheet th, .rb-pres-full-sheet td { border:1px solid #64748B; padding:7px 11px; }" +
+            ".rb-pres-full-sheet .rb-slide-footer { left:40px; right:40px; bottom:12px; }" +
+            "@media (max-width:780px) { .rb-pres-full-sheet { padding:16px 16px 42px 16px; font-size:13pt; } .rb-pres-full-sheet .rb-slide-footer { left:16px; right:16px; } }" +
+            ".rb-pres-draw-bar { position:fixed; top:10px; left:50%; transform:translateX(-50%); z-index:99700; background:rgba(15,23,42,0.94); color:#F8FAFC; border:1px solid rgba(148,163,184,0.35); border-radius:999px; padding:5px 12px; display:flex; align-items:center; gap:8px; box-shadow:0 8px 24px rgba(0,0,0,0.45); }" +
+            ".rb-pres-corner { position:fixed; left:16px; bottom:10px; z-index:99610; max-width:calc(50vw - 190px); color:#E2E8F0; font-size:13px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; text-shadow:0 1px 4px rgba(0,0,0,0.65); }" +
+            ".rb-pres-nav { position:fixed; bottom:8px; left:50%; transform:translateX(-50%); z-index:99620; display:flex; align-items:center; gap:6px; padding:5px 10px; max-width:96vw; background:rgba(15,23,42,0.93); backdrop-filter:blur(8px); color:#F8FAFC; border:1px solid rgba(148,163,184,0.35); border-radius:999px; box-shadow:0 8px 24px rgba(0,0,0,0.48); }" +
+            ".rb-pnav-btn { border:1px solid rgba(255,255,255,0.22); background:rgba(255,255,255,0.1); color:#FFFFFF; border-radius:999px; padding:4px 10px; font-family:inherit; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; }" +
+            ".rb-pnav-btn:hover:not(:disabled) { background:#38BDF8; color:#072531; border-color:#38BDF8; }" +
+            ".rb-pnav-btn:disabled { opacity:0.35; cursor:not-allowed; }" +
+            ".rb-pnav-btn.is-draw { background:#FEF08A; color:#072531; border-color:#FACC15; }" +
+            ".rb-pnav-btn.is-draw.on { background:#16A34A; color:#FFFFFF; border-color:#4ADE80; }" +
+            ".rb-pnav-btn.is-exit { background:#DC2626; border-color:#EF4444; color:#FFFFFF; }" +
+            ".rb-pres-menu { position:absolute; bottom:calc(100% + 10px); left:50%; transform:translateX(-50%); width:min(330px, 88vw); background:#0F172A; border:1.5px solid #38BDF8; border-radius:12px; box-shadow:0 14px 36px rgba(0,0,0,0.6); overflow:hidden; display:flex; flex-direction:column; }" +
+            ".rb-pres-mitem { width:100%; border:none; background:transparent; color:#E2E8F0; text-align:left; padding:8px 11px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:8px; }" +
+            ".rb-pres-mitem:hover { background:rgba(56,189,248,0.2); color:#FFFFFF; }" +
+            ".rb-pres-mitem.active { background:#0284C7; color:#FFFFFF; font-weight:800; }" +
+            ".rb-slide-footer { position:absolute; left:56.7px; right:56.7px; bottom:14px; padding-top:5px; border-top:1px solid #CBD5E1; display:flex; justify-content:space-between; align-items:center; font-size:10.5pt; color:#475569; pointer-events:none; }" +
+
+            "@media (max-width: 780px) { .rb-toolbar-wrap { top:54px; padding:5px 6px; } .rb-sheet-shell.is-a4, .rb-sheet-shell.is-media { width:100% !important; min-width:0 !important; max-width:100% !important; zoom:1 !important; } .rb-sheet-shell.is-a4 .rb-a4-body { width:100% !important; min-height:260px !important; padding:16px 14px !important; font-size:14.5px !important; } .rb-cols-grid.cols-2 { grid-template-columns:1fr; } .rb-a4-editable.col-2 { border-left:none; border-top:2px dashed #CBD5E1; padding-left:0; padding-top:12px; } .rb-tp-head-pill { max-width:170px; font-size:10.5px; } .rb-pres-corner { display:none; } }";
         document.head.appendChild(st);
     }
 
@@ -700,7 +747,7 @@
                     '<button type="button" class="rb-tb-pill media" onclick="window.tsRbBlocks.openInsertMediaModal()" title="Upload Gambar / Video / PDF ke Cloudinary">🖼️ Media</button>' +
                     '<button type="button" class="rb-tb-pill quiz" onclick="window.tsRbBlocks.addBlock(\'quiz\')" title="Tambah Blok Kuis">🧩 Kuis</button>' +
                     '<button type="button" class="rb-tb-pill sym" onclick="window.tsRbBlocks.openSymbolModal()" title="Sisipkan Simbol Matematika/Sains">Σ Simbol</button>' +
-                    '<button type="button" class="rb-tb-pill latex" onclick="window.tsRbBlocks.openLatexModal()" title="Sisipkan Rumus LaTeX">LaTeX</button>' +
+                    '<button type="button" class="rb-tb-pill latex" onmousedown="event.preventDefault()" onclick="window.tsRbBlocks.openLatexModal()" title="Blok teks rumus lalu klik untuk ubah ke LaTeX">LaTeX</button>' +
                     '<button type="button" class="rb-tb-pill draw' + (_drawMode ? ' is-on' : '') + '" onclick="window.tsRbBlocks.toggleDrawMode()" title="Mode Coret di Atas Kertas">🖍️ Draw</button>' +
                     '<button type="button" class="rb-tb-pill add" onclick="window.tsRbBlocks.addBlock(\'text\')" title="Tambah Lembar A4 Landscape Baru">➕ Lembar</button>' +
                 '</div>' +
@@ -746,13 +793,21 @@
                     ? '<select class="rb-head-tp-sel" title="Tautkan Kode TP untuk blok ini" onchange="window.tsRbBlocks.setBlockMeta(' + idx + ',\'tpKode\',this.value)">' + tpOpts + '</select>'
                     : '';
 
+                var matchedTpObj = b.tpKode ? (ctx.tpList || []).find(function(t) { return t.kode === b.tpKode; }) : null;
+                var tpReadPillHtml = b.tpKode
+                    ? '<span class="rb-tp-head-pill" title="' + esc(b.tpKode + (matchedTpObj ? " — " + matchedTpObj.teks : "")) + '" onclick="this.classList.toggle(\'is-exp\')">' +
+                        '<span class="tp-cd">' + esc(b.tpKode) + '</span>' +
+                        (matchedTpObj ? '<span class="tp-tx">' + esc(matchedTpObj.teks) + '</span>' : '') +
+                      '</span>'
+                    : '';
+
                 var headHtml =
                     '<div class="rb-blk-head">' +
-                        '<div style="display:flex; align-items:center; gap:8px; flex:1; min-width:160px;">' +
+                        '<div style="display:flex; align-items:center; gap:8px; flex:1; min-width:140px;">' +
                             '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="padding:2px 8px;" onclick="window.tsRbBlocks.toggleCollapse(' + idx + ')">' + (b.collapsed ? '▸' : '▾') + '</button>' +
                             (!isPreview
                                 ? '<input type="text" class="rb-blk-title-inp" value="' + esc(b.title || "") + '" placeholder="Judul Materi..." onchange="window.tsRbBlocks.setBlockMeta(' + idx + ',\'title\',this.value)">'
-                                : '<strong style="font-size:16.5px; color:#072531;">' + esc(b.title || (isQuiz ? "Kuis Pemahaman" : "Materi")) + '</strong>') +
+                                : '<strong style="font-size:16px; color:#072531; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || (isQuiz ? "Kuis Pemahaman" : "Materi")) + '</strong>') +
                         '</div>' +
                         (!isPreview
                             ? '<div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">' +
@@ -764,8 +819,8 @@
                                 (!isQuiz ? '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.toggleTwoCols(' + idx + ')">' + (b.cols === 2 ? '▭ 1 Kolom' : '◫ 2 Kolom') + '</button>' : '') +
                                 '<button type="button" class="rb-blk-ctrl-btn danger" onclick="window.tsRbBlocks.deleteBlock(' + idx + ')">🗑️ Delete</button>' +
                               '</div></div>'
-                            : '<div style="display:flex; gap:6px; align-items:center;">' +
-                                (b.tpKode ? '<span class="ts-badge ts-badge-orange" style="font-size:10px;">TP ' + esc(b.tpKode) + '</span>' : '') +
+                            : '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">' +
+                                tpReadPillHtml +
                                 '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsRbBlocks.openPresentMode(' + idx + ')">🖥️ 1-Page</button>' +
                               '</div>') +
                     '</div>';
@@ -799,7 +854,7 @@
                     ? '<button type="button" class="rb-add-below-btn" onclick="window.tsRbBlocks.addBlockAfter(' + idx + ',\'text\')" title="Tambah Lembar A4 Baru di Bawah Blok Ini">+</button>'
                     : '';
 
-                return '<div class="rb-block-outer" data-rb-block="' + idx + '">' +
+                return '<div class="rb-block-outer" data-rb-block="' + idx + '" data-rb-tp="' + esc(b.tpKode || "") + '">' +
                     '<div class="' + shellCls + '">' + adminStrip + headHtml + innerStage + addBelowBtn + '</div>' +
                 '</div>';
             }).join("");
@@ -1003,21 +1058,55 @@
         },
 
         openLatexModal: function() {
+            var ed = restoreEditorSelection();
+            // Jika tutor sudah memblok teks rumus di editor, langsung ubah di tempat tanpa memecah baris/alignment
+            if (window.tsRbMathJax && window.tsRbMathJax.tryConvertSelectedText(ed, _savedRange)) {
+                window.tsApp.toast("🧮 Rumus LaTeX diterapkan! Klik 2x rumus untuk edit ulang.", "success");
+                return;
+            }
+
+            var presets = [
+                { lbl: "Pecahan", tex: "\\frac{a}{b}" },
+                { lbl: "Akar", tex: "\\sqrt{x^2 + y^2}" },
+                { lbl: "Pangkat", tex: "a^m \\times a^n = a^{m+n}" },
+                { lbl: "Kuadrat", tex: "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}" },
+                { lbl: "Sigma", tex: "\\sum_{i=1}^{n} x_i" },
+                { lbl: "Reaksi", tex: "6CO_2 + 6H_2O \\rightarrow C_6H_{12}O_6 + 6O_2" }
+            ];
+            var presetBtns = presets.map(function(pr) {
+                return '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsRbMathJax && window.tsRbMathJax.fillPreset(\'' + escJs(pr.tex) + '\')">' + esc(pr.lbl) + '</button>';
+            }).join("");
+
             var html =
                 '<form onsubmit="window.tsRbBlocks.commitInsertLatex(event)">' +
-                    '<div class="ts-form-group"><label class="ts-label">Tuliskan Rumus Matematika (Format LaTeX) *</label><input type="text" id="rb-latex-inp" class="ts-input" placeholder="Contoh: \\frac{a}{b} + \\sqrt{x^2 + y^2}" required></div>' +
-                    '<div class="ts-text-muted" style="font-size:11.5px; margin-bottom:12px;">💡 Akan disisipkan sebagai blok rumus <code>$...$</code> yang otomatis terformat rapi saat dicetak PDF.</div>' +
-                    '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">Sisipkan Rumus</button></div>' +
+                    '<div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:10px;">' + presetBtns + '</div>' +
+                    '<div class="ts-form-group"><label class="ts-label">Tuliskan Rumus Matematika / Sains (Format LaTeX) *</label>' +
+                        '<input type="text" id="rb-latex-inp" class="ts-input" placeholder="Contoh: \\frac{3}{4} + \\sqrt{16}" oninput="window.tsRbMathJax && window.tsRbMathJax.previewInput(this.value)" required>' +
+                    '</div>' +
+                    '<div id="rb-latex-live-prev" style="min-height:46px; padding:10px 14px; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:17px; margin-bottom:10px;"><span class="ts-text-muted">Pratinjau rumus muncul di sini...</span></div>' +
+                    '<label style="display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; margin-bottom:12px; cursor:pointer;"><input type="checkbox" id="rb-latex-isblock"> Tampilkan rata tengah (baris sendiri)</label>' +
+                    '<div class="ts-text-muted" style="font-size:11px; margin-bottom:10px;">💡 Tips cepat: Blok teks rumus di kertas lalu klik <b>LaTeX</b>, atau ketik <code>$...$</code> langsung.</div>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">🧮 Sisipkan Rumus</button></div>' +
                 '</form>';
-            window.tsApp.openDynamicModal("🧮 Sisipkan Rumus LaTeX", html, 480);
+            window.tsApp.openDynamicModal("🧮 Sisipkan Rumus LaTeX (MathJax)", html, 540);
+            setTimeout(function() { var inp = document.getElementById("rb-latex-inp"); if (inp) inp.focus(); }, 60);
         },
 
         commitInsertLatex: function(e) {
             e.preventDefault();
             var raw = ((document.getElementById("rb-latex-inp") || {}).value || "").trim();
+            var isBlock = Boolean((document.getElementById("rb-latex-isblock") || {}).checked);
             if (!raw) return;
             window.tsApp.closeModal("modal-ts-dynamic");
-            insertHtmlIntoActiveBlock('<span style="display:inline-block; background:#FEF3C7; border:1px solid #F59E0B; color:#78350F; padding:2px 8px; border-radius:6px; font-family:monospace; font-size:0.9em;">$' + esc(raw) + '$</span>&nbsp;', false);
+
+            var ed = document.getElementById("rb-ed-" + _activeBlockIdx + "-" + _activeCol) || document.getElementById("rb-ed-" + _activeBlockIdx + "-1");
+            if (ed && window.tsRbMathJax && window.tsRbMathJax.insertLatexAtRange(ed, _savedRange, raw, isBlock)) {
+                return;
+            }
+            var snippet = (window.tsRbMathJax && typeof window.tsRbMathJax.buildLatexSpanHtml === "function")
+                ? window.tsRbMathJax.buildLatexSpanHtml(raw, isBlock)
+                : ('<span class="rb-latex-inline" contenteditable="false" data-raw="' + esc(raw) + '">\\(' + esc(raw) + '\\)</span>');
+            insertHtmlIntoActiveBlock(snippet, false);
         },
 
         // === MODE CORET (DRAW) ===
@@ -1085,7 +1174,9 @@
 
         onEditBlockHtml: function(slug, idx, col, el) {
             if (!el) return;
-            var htmlVal = el.innerHTML;
+            var htmlVal = (window.tsRbMathJax && typeof window.tsRbMathJax.serializeCleanHtml === "function")
+                ? window.tsRbMathJax.serializeCleanHtml(el)
+                : el.innerHTML;
             refreshA4OverflowSingle(idx);
             if (window.tsRuangBelajar) window.tsRuangBelajar.setSyncStatus("✍️ Mengetik...", "#FBC02D");
             clearTimeout(_saveTimers[slug + "_" + idx + "_" + col]);
@@ -1553,21 +1644,11 @@
             var b = getBlocksForSlug(ctx.page.slug)[bIdx];
             if (!b || !Array.isArray(b.questions) || b.questions.length === 0) { window.tsApp.toast("Belum ada soal untuk dicetak.", "error"); return; }
             var judul = (b.title || ctx.page.title) + " (" + ctx.kelas + " - " + ctx.mapel + ")";
-            var itemsHtml = b.questions.map(function(q, i) {
-                var opts = (q.options && q.options.length > 0 && q.type !== "IS" && q.type !== "Essay") ? q.options.map(function(o) { return '<div style="padding-left:14px;">' + esc(o.label) + '. ' + o.text + '</div>'; }).join("") : "";
-                return '<div style="margin-bottom:10pt; break-inside:avoid;"><div><b>' + (i + 1) + '.</b> ' + q.question + '</div>' + opts + '</div>';
-            }).join("");
-            var kop = (window.tsPdf && typeof window.tsPdf.buildPdfKop === "function") ? window.tsPdf.buildPdfKop("KUIS RUANG BELAJAR") : '<h2>TRIKA SENTIA</h2>';
-            var sheet = '<div class="pdf-sheet">' + kop + '<h3 style="text-align:center; margin:0 0 12px; color:#5C371C;">' + esc(judul) + '</h3><div style="column-count:2; column-gap:22px; font-size:11pt;">' + itemsHtml + '</div></div>';
-            if (format === "word") {
-                var wDoc = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>' + esc(judul) + '</title></head><body>' + sheet + '</body></html>';
-                var blob = new Blob(["\ufeff", wDoc], { type: "application/msword" });
-                var url = URL.createObjectURL(blob);
-                var a = document.createElement("a"); a.href = url; a.download = sanitizeKey(judul) + ".doc";
-                document.body.appendChild(a); a.click(); document.body.removeChild(a);
-                return;
+            if (window.tsPrinterSoal && typeof window.tsPrinterSoal.cetakDokumen === "function") {
+                window.tsPrinterSoal.cetakDokumen(format, judul, b.questions, { kelas: ctx.kelas, mapel: ctx.mapel });
+            } else {
+                window.tsApp.toast("Printer Soal belum siap.", "error");
             }
-            if (window.tsPdf && typeof window.tsPdf.openPrintPreviewModal === "function") window.tsPdf.openPrintPreviewModal("🖨️ Preview PDF Kuis", sheet, sanitizeKey(judul));
         },
 
         // === RUANG KUIS FOKUS (1 SLIDE — OTOMATIS KELUAR JAWABAN & PEMBAHASAN) ===
@@ -1634,23 +1715,36 @@
                         } else ok = Boolean(ans);
                     }
                     if (ok) benar++;
-                    return '<div class="ts-card" style="border-left:5px solid ' + (ok ? '#16A34A' : (res === "info" ? '#8E44AD' : '#DC2626')) + ';">' +
-                        '<div style="display:flex; justify-content:space-between; margin-bottom:6px;"><strong>Soal #' + (i + 1) + ' (' + esc(q.type || "PG") + ')</strong><span class="ts-badge ' + (ok ? 'ts-badge-green' : (res === "info" ? 'ts-badge-blue' : 'ts-badge-red')) + '">' + (ok ? '✅ Benar' : (res === "info" ? '📝 Uraian' : '❌ Review')) + '</span></div>' +
-                        '<div style="font-size:14px; margin-bottom:6px;">' + q.question + '</div>' +
-                        '<div style="font-size:12.5px;">Jawabanmu: <b>' + esc(Array.isArray(ans) ? ans.join(", ") : (ans || "-")) + '</b> • Kunci: <b style="color:#15803D;">' + esc(kArr.join(q.type === "IS" ? " | " : ", ")) + '</b></div>' +
-                        (q.explanation ? '<div style="margin-top:6px; padding:8px 10px; background:#FFFDF5; border:1px solid #FDE68A; border-radius:8px; font-size:12.5px;"><b>💡 Pembahasan:</b> ' + q.explanation + '</div>' : '') +
+                    return '<div class="ts-card" style="border-left:5px solid ' + (ok ? '#16A34A' : (res === "info" ? '#8E44AD' : '#DC2626')) + '; padding:16px 18px;">' +
+                        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><strong>Soal #' + (i + 1) + ' (' + esc(q.type || "PG") + ')</strong><span class="ts-badge ' + (ok ? 'ts-badge-green' : (res === "info" ? 'ts-badge-blue' : 'ts-badge-red')) + '">' + (ok ? '✅ Benar' : (res === "info" ? '📝 Uraian' : '❌ Review')) + '</span></div>' +
+                        '<div style="font-size:15px; font-weight:600; margin-bottom:8px; line-height:1.45;">' + q.question + '</div>' +
+                        '<div style="font-size:13px;">Jawaban: <b>' + esc(Array.isArray(ans) ? ans.join(", ") : (ans || "-")) + '</b> • Kunci: <b style="color:#15803D;">' + esc(kArr.join(q.type === "IS" ? " | " : ", ")) + '</b></div>' +
+                        (q.explanation ? '<div style="margin-top:8px; padding:9px 12px; background:#FFFDF5; border:1px solid #FDE68A; border-radius:8px; font-size:13px; line-height:1.45;"><b>💡 Pembahasan:</b> ' + q.explanation + '</div>' : '') +
                     '</div>';
                 }).join("");
                 var sc = Math.round((benar / Math.max(1, s.questions.length)) * 100);
                 ov.innerHTML =
                     '<div class="rb-fr-top">' +
-                        '<strong>🧩 ' + esc(s.title) + ' — Hasil Kuis</strong>' +
+                        '<strong>🧩 ' + esc(s.title) + ' — Ringkasan Kuis</strong>' +
                         '<div style="display:flex; gap:6px;">' +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.28);" onclick="window.tsRbBlocks.reopenQuizFromSummary()">◀ Kembali ke Slide</button>' +
                             '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsRbBlocks.resetFocusQuiz()">🔄 Ulangi</button>' +
                             '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsRbBlocks.closeFocusQuiz()">✕ Tutup</button>' +
                         '</div>' +
                     '</div>' +
-                    '<div class="rb-fr-body"><div class="rb-fr-stage"><div class="rb-quiz-start"><h2 style="margin:0 0 6px; color:#fff;">🏆 Skor Akhir: ' + sc + '</h2><div style="color:#BAE6FD;">Benar ' + benar + ' dari ' + s.questions.length + ' soal</div></div>' + revHtml + '</div></div>';
+                    '<div class="rb-fr-body">' +
+                        '<div class="rb-fr-stage">' +
+                            '<div class="rb-quiz-start" style="padding:20px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; text-align:left;">' +
+                                '<div><h2 style="margin:0 0 4px; color:#fff; font-size:22px;">🏆 Skor Sesi: ' + sc + '</h2><div style="color:#BAE6FD; font-size:14px;">Benar <b>' + benar + '</b> dari <b>' + s.questions.length + '</b> soal</div></div>' +
+                                '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                                    '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsRbBlocks.resetFocusQuiz()">🔄 Ulangi Kuis</button>' +
+                                    '<button type="button" class="ts-btn ts-btn-danger ts-btn-sm" onclick="window.tsRbBlocks.closeFocusQuiz()">✕ Selesai</button>' +
+                                '</div>' +
+                            '</div>' +
+                            '<div class="rb-fr-rev-grid">' + revHtml + '</div>' +
+                        '</div>' +
+                    '</div>';
+                if (window.tsRbMathJax) window.tsRbMathJax.typeset(ov, 40);
                 return;
             }
 
@@ -1673,6 +1767,13 @@
                 return '<button type="button" class="' + cls + '" onclick="window.tsRbBlocks.jumpQuiz(' + i + ')">' + (i + 1) + '</button>';
             }).join("");
 
+            // Pakai grid 2 kolom otomatis jika semua opsi singkat & tidak berisi gambar/tabel
+            var useTwoColsOpt = Array.isArray(q.options) && q.options.length >= 2 && q.options.every(function(o) {
+                var raw = String((o && o.text) || "");
+                if (/<img|<table|<div/i.test(raw)) return false;
+                return stripHtml(raw).length <= 68;
+            });
+
             var inpArea = "";
             if (q.type === "IS" || q.type === "Essay" || !q.options || q.options.length === 0) {
                 var isEssay = (q.type === "Essay");
@@ -1681,19 +1782,19 @@
                     : "";
                 if (isEssay) {
                     inpArea =
-                        '<textarea id="rb-fr-txt-inp" class="ts-textarea" rows="3" style="' + inpStyle + '" ' + (isLocked ? "disabled" : "") + ' placeholder="Ketik jawaban uraian..." oninput="window.tsRbBlocks.answerQuizText(this.value)">' + esc(ans || "") + '</textarea>' +
-                        (!isLocked ? '<div style="margin-top:8px;"><button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsRbBlocks.checkFocusText()">✅ Cek Kunci &amp; Pembahasan</button></div>' : '');
+                        '<textarea id="rb-fr-txt-inp" class="ts-textarea" rows="4" style="font-size:17px; ' + inpStyle + '" ' + (isLocked ? "disabled" : "") + ' placeholder="Ketik jawaban uraian..." oninput="window.tsRbBlocks.answerQuizText(this.value)">' + esc(ans || "") + '</textarea>' +
+                        (!isLocked ? '<div style="margin-top:10px;"><button type="button" class="ts-btn ts-btn-success" onclick="window.tsRbBlocks.checkFocusText()">✅ Cek Kunci &amp; Pembahasan</button></div>' : '');
                 } else {
                     inpArea =
-                        '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
-                            '<input type="text" id="rb-fr-txt-inp" class="ts-input" style="flex:1; min-width:200px; ' + inpStyle + '" value="' + esc(ans || "") + '" ' + (isLocked ? "disabled" : "") + ' placeholder="Ketik jawaban singkat lalu tekan Enter..." oninput="window.tsRbBlocks.answerQuizText(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault(); window.tsRbBlocks.checkFocusText();}">' +
-                            (!isLocked ? '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsRbBlocks.checkFocusText()">✅ Cek Jawaban</button>' : '') +
+                        '<div style="display:flex; gap:10px; flex-wrap:wrap;">' +
+                            '<input type="text" id="rb-fr-txt-inp" class="ts-input" style="flex:1; min-width:220px; font-size:18px; padding:12px 16px; ' + inpStyle + '" value="' + esc(ans || "") + '" ' + (isLocked ? "disabled" : "") + ' placeholder="Ketik jawaban singkat lalu tekan Enter..." oninput="window.tsRbBlocks.answerQuizText(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault(); window.tsRbBlocks.checkFocusText();}">' +
+                            (!isLocked ? '<button type="button" class="ts-btn ts-btn-success" onclick="window.tsRbBlocks.checkFocusText()">✅ Cek Jawaban</button>' : '') +
                         '</div>';
                 }
             } else if (q.type === "PGK") {
                 var arr = Array.isArray(ans) ? ans : [];
                 inpArea =
-                    '<div style="display:flex; flex-direction:column; gap:8px;">' +
+                    '<div class="rb-fr-opts-grid' + (useTwoColsOpt ? ' is-2col' : '') + '">' +
                         q.options.map(function(o) {
                             var picked = arr.indexOf(o.label) !== -1;
                             var stCls = "";
@@ -1704,13 +1805,13 @@
                             } else if (picked) {
                                 stCls = " is-picked";
                             }
-                            return '<button type="button" class="rb-fr-opt' + stCls + '" ' + (isLocked ? "disabled" : "") + ' onclick="window.tsRbBlocks.toggleQuizPgk(\'' + escJs(o.label) + '\')"><b>' + (picked ? '☑' : '☐') + ' ' + esc(o.label) + '.</b><span>' + o.text + '</span></button>';
+                            return '<button type="button" class="rb-fr-opt' + stCls + '" ' + (isLocked ? "disabled" : "") + ' onclick="window.tsRbBlocks.toggleQuizPgk(\'' + escJs(o.label) + '\')"><span class="rb-fr-opt-key">' + (picked ? '☑' : '☐') + ' ' + esc(o.label) + '</span><span style="flex:1;">' + o.text + '</span></button>';
                         }).join("") +
                     '</div>' +
-                    (!isLocked ? '<div style="margin-top:10px;"><button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsRbBlocks.checkFocusPgk()">✅ Cek Jawaban PGK</button></div>' : '');
+                    (!isLocked ? '<div style="margin-top:12px;"><button type="button" class="ts-btn ts-btn-success" onclick="window.tsRbBlocks.checkFocusPgk()">✅ Cek Jawaban PGK</button></div>' : '');
             } else {
                 inpArea =
-                    '<div style="display:flex; flex-direction:column; gap:8px;">' +
+                    '<div class="rb-fr-opts-grid' + (useTwoColsOpt ? ' is-2col' : '') + '">' +
                         q.options.map(function(o) {
                             var picked = (ans === o.label);
                             var stCls = "";
@@ -1719,7 +1820,7 @@
                                 else if (picked) stCls = " is-wrong";
                                 else stCls = " is-dim";
                             }
-                            return '<button type="button" class="rb-fr-opt' + stCls + '" ' + (isLocked ? "disabled" : "") + ' onclick="window.tsRbBlocks.pickQuizPg(\'' + escJs(o.label) + '\')"><b>' + esc(o.label) + '.</b><span>' + o.text + '</span></button>';
+                            return '<button type="button" class="rb-fr-opt' + stCls + '" ' + (isLocked ? "disabled" : "") + ' onclick="window.tsRbBlocks.pickQuizPg(\'' + escJs(o.label) + '\')"><span class="rb-fr-opt-key">' + esc(o.label) + '</span><span style="flex:1;">' + o.text + '</span></button>';
                         }).join("") +
                     '</div>';
             }
@@ -1735,41 +1836,55 @@
             }
 
             var bahasHtml =
-                '<div style="margin-top:12px; padding-top:10px; border-top:1px dashed #E2E8F0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
-                    '<button type="button" class="ts-btn ts-btn-xs" style="background:#8E44AD; color:#fff;" onclick="window.tsRbBlocks.toggleFocusBahas()">' +
-                        (isBahasOpen ? "− Tutup Pembahasan" : "+ Buka Pembahasan") +
-                    '</button>' +
-                    '<span class="ts-text-muted" style="font-size:11.5px;">Jawaban &amp; pembahasan otomatis tampil setelah menjawab</span>' +
-                '</div>' +
                 '<div class="rb-fr-bahas" style="display:' + (isBahasOpen ? "block" : "none") + ';">' +
-                    '<div style="margin-bottom:5px; color:#5C371C;">🔑 <b>Kunci Jawaban:</b> ' + esc(kStr) + '</div>' +
+                    '<div style="margin-bottom:6px; color:#5C371C;">🔑 <b>Kunci Jawaban:</b> ' + esc(kStr) + '</div>' +
                     '<div>💡 <b>Pembahasan:</b><br>' + (q.explanation || '<span class="ts-text-muted">Belum ada pembahasan pada soal ini.</span>') + '</div>' +
                 '</div>';
 
             ov.innerHTML =
                 '<div class="rb-fr-top">' +
-                    '<div><strong>🧩 ' + esc(s.title) + ' (' + (idx + 1) + '/' + s.questions.length + ')</strong> <span style="font-size:12px; color:#BAE6FD; margin-left:8px;">Terjawab: ' + answeredCnt + '/' + s.questions.length + ' • Benar: ' + okCnt + '</span></div>' +
-                    '<div style="display:flex; gap:6px;">' +
+                    '<div class="rb-fr-top-left">' +
+                        '<strong style="white-space:nowrap;">🧩 ' + esc(s.title) + '</strong>' +
+                        '<span class="ts-badge ts-badge-blue" style="background:rgba(56,189,248,0.2); color:#BAE6FD; border-color:rgba(125,211,252,0.35); font-size:11px; white-space:nowrap;">' + answeredCnt + '/' + s.questions.length + ' • Benar ' + okCnt + '</span>' +
+                    '</div>' +
+                    '<div class="rb-fr-nums-strip">' + nums + '</div>' +
+                    '<div style="display:flex; gap:6px; flex-shrink:0;">' +
                         '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsRbBlocks.resetFocusQuiz()">🔄 Ulangi</button>' +
                         '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsRbBlocks.closeFocusQuiz()">✕ Keluar</button>' +
                     '</div>' +
                 '</div>' +
                 '<div class="rb-fr-body">' +
                     '<div class="rb-fr-stage">' +
-                        '<div style="display:flex; gap:6px; flex-wrap:wrap;">' + nums + '</div>' +
-                        '<div class="ts-card" style="padding:24px;">' +
-                            '<div style="font-size:13px; font-weight:800; color:#0284C7; margin-bottom:8px;">Soal #' + (idx + 1) + ' (' + esc(q.type || "PG") + ')</div>' +
-                            '<div style="font-size:18px; font-weight:600; margin-bottom:18px; line-height:1.55;">' + q.question + '</div>' +
+                        '<div class="rb-fr-card">' +
+                            '<div class="rb-fr-qmeta">' +
+                                '<span style="font-size:14px; font-weight:800; color:#0284C7;">Soal #' + (idx + 1) + ' dari ' + s.questions.length + '</span>' +
+                                '<span class="ts-badge ts-badge-brown" style="font-size:11px;">' + esc(q.type || "PG") + '</span>' +
+                            '</div>' +
+                            '<div class="rb-fr-qtext">' + q.question + '</div>' +
                             inpArea + feedbackHtml + bahasHtml +
                         '</div>' +
-                        '<div style="display:flex; justify-content:space-between; gap:8px;">' +
-                            '<button type="button" class="ts-btn ts-btn-outline" style="background:#1E293B; color:#fff; border-color:#334155;" ' + (idx === 0 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.jumpQuiz(' + (idx - 1) + ')">◀ Sebelumnya</button>' +
-                            (idx < s.questions.length - 1
-                                ? '<button type="button" class="ts-btn ts-btn-primary" onclick="window.tsRbBlocks.jumpQuiz(' + (idx + 1) + ')">Selanjutnya ▶</button>'
-                                : '<button type="button" class="ts-btn ts-btn-success" onclick="window.tsRbBlocks.finishFocusQuiz()">🏁 Selesai &amp; Ringkasan</button>') +
-                        '</div>' +
                     '</div>' +
+                '</div>' +
+                '<div class="rb-fr-bottom">' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" style="background:rgba(255,255,255,0.1); color:#fff; border-color:rgba(255,255,255,0.25);" ' + (idx === 0 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.jumpQuiz(' + (idx - 1) + ')">◀ Sebelumnya</button>' +
+                    '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:center;">' +
+                        '<button type="button" class="ts-btn ts-btn-sm" style="background:#8E44AD; color:#fff;" onclick="window.tsRbBlocks.toggleFocusBahas()">' +
+                            (isBahasOpen ? "− Tutup Pembahasan" : "+ Buka Pembahasan") +
+                        '</button>' +
+                        '<span style="color:#CBD5E1; font-size:12px; font-weight:700;">Soal ' + (idx + 1) + ' / ' + s.questions.length + '</span>' +
+                    '</div>' +
+                    (idx < s.questions.length - 1
+                        ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsRbBlocks.jumpQuiz(' + (idx + 1) + ')">Selanjutnya ▶</button>'
+                        : '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsRbBlocks.finishFocusQuiz()">🏁 Selesai &amp; Ringkasan</button>') +
                 '</div>';
+
+            if (window.tsRbMathJax) window.tsRbMathJax.typeset(ov, 40);
+        },
+        reopenQuizFromSummary: function() {
+            if (_focusQuizSession) {
+                _focusQuizSession.finished = false;
+                this.renderFocusQuizOverlay();
+            }
         },
         jumpQuiz: function(i) { if (_focusQuizSession && i >= 0 && i < _focusQuizSession.questions.length) { _focusQuizSession.curIdx = i; this.renderFocusQuizOverlay(); } },
         toggleFocusBahas: function() {
@@ -1837,47 +1952,196 @@
         },
         finishFocusQuiz: function() { if (_focusQuizSession) { _focusQuizSession.finished = true; this.renderFocusQuizOverlay(); } },
 
-        // === MODE PRESENTASI 1-PAGE FULLSCREEN (FIT A4 LANDSCAPE) ===
+        // === MODE PRESENTASI 1-PAGE FULLSCREEN (PAGE PICKER + FOOTER SLIDE + DRAW LANGSUNG) ===
         openPresentMode: function(bIdx) {
             var ctx = window.tsRuangBelajar.getActivePageContext(); if (!ctx) return;
-            _presentActive = true; _presentSlug = ctx.page.slug; _presentIdx = Number(bIdx) || 0;
+            _presentActive = true;
+            _presentSlug = ctx.page.slug;
+            _presentIdx = Number(bIdx) || 0;
+            _presentPickerOpen = false;
+            _presentDrawActive = false;
+            try {
+                if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                    document.documentElement.requestFullscreen().catch(function() {});
+                }
+            } catch (e) {}
             this.renderPresentOverlay();
         },
-        closePresentMode: function() { _presentActive = false; var ov = document.getElementById("rb-focus-overlay"); if (ov) ov.remove(); },
+        closePresentMode: function() {
+            _presentActive = false;
+            _presentPickerOpen = false;
+            _presentDrawActive = false;
+            var ov = document.getElementById("rb-focus-overlay");
+            if (ov) ov.remove();
+            try {
+                if (document.fullscreenElement && document.exitFullscreen) {
+                    document.exitFullscreen().catch(function() {});
+                }
+            } catch (e) {}
+            rerenderPage();
+        },
         stepPresent: function(delta) {
             if (!_presentActive) return;
             var blocks = getBlocksForSlug(_presentSlug), n = _presentIdx + delta;
             if (n < 0 || n >= blocks.length) return;
-            _presentIdx = n; this.renderPresentOverlay();
+            _presentIdx = n;
+            _presentPickerOpen = false;
+            this.renderPresentOverlay();
+        },
+        jumpPresent: function(targetIdx) {
+            if (!_presentActive) return;
+            var blocks = getBlocksForSlug(_presentSlug);
+            if (targetIdx < 0 || targetIdx >= blocks.length) return;
+            _presentIdx = targetIdx;
+            _presentPickerOpen = false;
+            this.renderPresentOverlay();
+        },
+        togglePresentPicker: function(e) {
+            if (e) e.stopPropagation();
+            _presentPickerOpen = !_presentPickerOpen;
+            this.renderPresentOverlay();
+        },
+        togglePresentDraw: function() {
+            _presentDrawActive = !_presentDrawActive;
+            _presentPickerOpen = false;
+            this.renderPresentOverlay();
+        },
+        setPresentDrawTool: function(colorHex, isEraser) {
+            _drawEraser = Boolean(isEraser);
+            if (colorHex) _drawColor = colorHex;
+            this.renderPresentOverlay();
+        },
+        clearPresentDraw: function() {
+            var blocks = getBlocksForSlug(_presentSlug);
+            if (!blocks[_presentIdx]) return;
+            blocks[_presentIdx].drawing = "";
+            saveBlocksForSlug(_presentSlug, blocks, true);
+            this.renderPresentOverlay();
+        },
+        _bindPresentDrawCanvas: function(b, idx) {
+            var cvs = document.getElementById("rb-pres-cvs");
+            var box = document.getElementById("rb-pres-sheet");
+            if (!cvs || !box) return;
+            var w = Math.max(300, box.offsetWidth || A4_W);
+            var h = Math.max(200, box.offsetHeight || A4_H);
+            cvs.width = w;
+            cvs.height = h;
+            var ctx2d = cvs.getContext("2d");
+            ctx2d.clearRect(0, 0, w, h);
+
+            if (b.drawing) {
+                var img = new Image();
+                img.onload = function() { ctx2d.drawImage(img, 0, 0, w, h); };
+                img.src = b.drawing;
+            }
+            if (!_presentDrawActive) return;
+
+            var drawing = false, lastX = 0, lastY = 0;
+            function getPt(ev) {
+                var rc = cvs.getBoundingClientRect();
+                return {
+                    x: ((ev.clientX - rc.left) / Math.max(1, rc.width)) * cvs.width,
+                    y: ((ev.clientY - rc.top) / Math.max(1, rc.height)) * cvs.height
+                };
+            }
+            cvs.onpointerdown = function(ev) {
+                ev.preventDefault();
+                drawing = true;
+                var pt = getPt(ev);
+                lastX = pt.x; lastY = pt.y;
+                try { cvs.setPointerCapture(ev.pointerId); } catch (e) {}
+            };
+            cvs.onpointermove = function(ev) {
+                if (!drawing) return;
+                ev.preventDefault();
+                var pt = getPt(ev);
+                var c2 = cvs.getContext("2d");
+                c2.save();
+                if (_drawEraser) { c2.globalCompositeOperation = "destination-out"; c2.lineWidth = 24; }
+                else { c2.globalCompositeOperation = "source-over"; c2.strokeStyle = _drawColor; c2.lineWidth = _drawSize; }
+                c2.lineCap = "round"; c2.lineJoin = "round";
+                c2.beginPath(); c2.moveTo(lastX, lastY); c2.lineTo(pt.x, pt.y); c2.stroke();
+                c2.restore();
+                lastX = pt.x; lastY = pt.y;
+            };
+            function endStroke(ev) {
+                if (!drawing) return;
+                drawing = false;
+                try { cvs.releasePointerCapture(ev.pointerId); } catch (e) {}
+                var list = getBlocksForSlug(_presentSlug);
+                if (list[idx]) {
+                    list[idx].drawing = cvs.toDataURL("image/png");
+                    saveBlocksForSlug(_presentSlug, list, true);
+                }
+            }
+            cvs.onpointerup = endStroke;
+            cvs.onpointercancel = endStroke;
         },
         renderPresentOverlay: function() {
             var blocks = getBlocksForSlug(_presentSlug), b = blocks[_presentIdx];
             if (!b) { this.closePresentMode(); return; }
+            var ctx = window.tsRuangBelajar ? window.tsRuangBelajar.getActivePageContext() : null;
             var ov = document.getElementById("rb-focus-overlay");
             if (!ov) { ov = document.createElement("div"); ov.id = "rb-focus-overlay"; document.body.appendChild(ov); }
 
-            var vw = window.innerWidth || 1280, vh = window.innerHeight || 768;
-            var presScale = Math.min((vw - 36) / A4_W, (vh - 96) / A4_H);
             var isA4 = (b.type === "text" && b.sheetType !== "media");
-            var inner = b.type === "quiz"
-                ? '<div class="rb-quiz-start"><h2 style="color:#fff; margin:0 0 12px;">🧩 ' + esc(b.title || "Kuis") + '</h2><button type="button" class="ts-btn ts-btn-gold" onclick="window.tsRbBlocks.closePresentMode(); window.tsRbBlocks.startFocusQuiz(' + _presentIdx + ')">🚀 Mulai Kuis (' + (b.questions ? b.questions.length : 0) + ' Soal)</button></div>'
-                : '<div class="rb-cols-grid' + (b.cols === 2 ? ' cols-2' : '') + '"><div>' + (b.html || "") + '</div>' + (b.cols === 2 ? '<div class="col-2">' + (b.html2 || "") + '</div>' : '') + '</div>' +
-                  (b.drawing ? '<img src="' + esc(b.drawing) + '" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">' : '');
+            var footerLeft = ctx ? (ctx.babTitle && ctx.babTitle !== ctx.page.title ? (ctx.babTitle + ": " + ctx.page.title) : ctx.page.title) : "Ruang Belajar";
 
-            var sheetStyle = isA4
-                ? ('width:' + A4_W + 'px; min-height:' + A4_H + 'px; padding:' + A4_MARGIN + 'px; zoom:' + presScale.toFixed(4) + '; font-size:12pt; line-height:1.5; background:' + esc(b.bg || "#fff") + '; color:' + esc(b.color || "#1e293b") + '; border-radius:6px; box-shadow:0 18px 46px rgba(0,0,0,0.55); position:relative; box-sizing:border-box;')
-                : ('width:min(940px, 94vw); padding:28px; font-size:12pt; background:#fff; border-radius:12px; position:relative;');
+            var inner = b.type === "quiz"
+                ? '<div class="rb-quiz-start" style="margin:auto; width:min(680px, 100%);"><div style="font-size:38px; margin-bottom:8px;">🧩</div><h2 style="color:#fff; margin:0 0 14px;">' + esc(b.title || "Kuis Pemahaman") + '</h2><button type="button" class="ts-btn ts-btn-gold" onclick="window.tsRbBlocks.closePresentMode(); window.tsRbBlocks.startFocusQuiz(' + _presentIdx + ')">🚀 Mulai Kuis (' + (b.questions ? b.questions.length : 0) + ' Soal)</button></div>'
+                : '<canvas id="rb-pres-cvs" class="rb-draw-canvas' + (_presentDrawActive ? ' active' : '') + '"></canvas>' +
+                  '<div class="rb-cols-grid' + (b.cols === 2 ? ' cols-2' : '') + '" style="flex:1;"><div>' + (b.html || "") + '</div>' + (b.cols === 2 ? '<div class="col-2">' + (b.html2 || "") + '</div>' : '') + '</div>' +
+                  (isA4 ? '<div class="rb-slide-footer"><span>' + esc(footerLeft) + '</span><b>Halaman ' + (_presentIdx + 1) + '</b></div>' : '');
+
+            var sheetStyle = 'background:' + esc(b.bg || "#ffffff") + '; color:' + esc(b.color || "#1e293b") + ';';
+
+            var drawBarHtml = _presentDrawActive
+                ? '<div class="rb-pres-draw-bar">' +
+                    '<button type="button" class="rb-draw-swatch' + (!_drawEraser && _drawColor === "#EA5B4F" ? " active" : "") + '" style="background:#EA5B4F;" onclick="window.tsRbBlocks.setPresentDrawTool(\'#EA5B4F\',false)"></button>' +
+                    '<button type="button" class="rb-draw-swatch' + (!_drawEraser && _drawColor === "#0284C7" ? " active" : "") + '" style="background:#0284C7;" onclick="window.tsRbBlocks.setPresentDrawTool(\'#0284C7\',false)"></button>' +
+                    '<button type="button" class="rb-draw-swatch' + (!_drawEraser && _drawColor === "#16A34A" ? " active" : "") + '" style="background:#16A34A;" onclick="window.tsRbBlocks.setPresentDrawTool(\'#16A34A\',false)"></button>' +
+                    '<button type="button" class="rb-draw-swatch' + (!_drawEraser && _drawColor === "#1E293B" ? " active" : "") + '" style="background:#1E293B;" onclick="window.tsRbBlocks.setPresentDrawTool(\'#1E293B\',false)"></button>' +
+                    '<button type="button" class="rb-pnav-btn' + (_drawEraser ? ' is-exit' : '') + '" onclick="window.tsRbBlocks.setPresentDrawTool(null,true)">🧽 Hapus</button>' +
+                    '<button type="button" class="rb-pnav-btn" onclick="window.tsRbBlocks.clearPresentDraw()">🗑️ Bersihkan</button>' +
+                  '</div>'
+                : '';
+
+            var pickerMenuHtml = _presentPickerOpen
+                ? '<div class="rb-pres-menu">' +
+                    '<div style="padding:8px 12px; font-size:11.5px; font-weight:800; color:#7DD3FC; background:rgba(2,132,199,0.2); border-bottom:1px solid rgba(148,163,184,0.25);">📑 Pilih Halaman (' + blocks.length + ')</div>' +
+                    '<div style="max-height:46vh; overflow-y:auto; padding:5px; display:flex; flex-direction:column; gap:3px;">' +
+                        blocks.map(function(blk, i) {
+                            return '<button type="button" class="rb-pres-mitem' + (i === _presentIdx ? " active" : "") + '" onclick="window.tsRbBlocks.jumpPresent(' + i + ')">' +
+                                '<span style="min-width:22px; height:22px; border-radius:6px; background:rgba(255,255,255,0.14); display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:800;">' + (i + 1) + '</span>' +
+                                '<span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(blk.title || ("Halaman " + (i + 1))) + '</span>' +
+                            '</button>';
+                        }).join("") +
+                    '</div>' +
+                  '</div>'
+                : '';
 
             ov.innerHTML =
-                '<div class="rb-fr-top">' +
-                    '<strong>🖥️ ' + esc(b.title || "Materi") + ' — Hal ' + (_presentIdx + 1) + ' / ' + blocks.length + '</strong>' +
-                    '<div style="display:flex; gap:6px;">' +
-                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" ' + (_presentIdx === 0 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.stepPresent(-1)">◀ Prev</button>' +
-                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" ' + (_presentIdx >= blocks.length - 1 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.stepPresent(1)">Next ▶</button>' +
-                        '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsRbBlocks.closePresentMode()">✕ Tutup</button>' +
-                    '</div>' +
+                drawBarHtml +
+                '<div class="rb-pres-stage" style="' + (_presentDrawActive ? 'padding-top:52px;' : '') + '">' +
+                    '<div id="rb-pres-sheet" class="rb-pres-full-sheet ' + esc(b.pattern || "") + '" style="' + sheetStyle + '">' + inner + '</div>' +
                 '</div>' +
-                '<div class="rb-fr-body"><div class="' + esc(b.pattern || "") + '" style="' + sheetStyle + '">' + inner + '</div></div>';
+                '<div class="rb-pres-corner">' + esc(b.title || ("Halaman " + (_presentIdx + 1))) + '</div>' +
+                '<div class="rb-pres-nav">' +
+                    '<button type="button" class="rb-pnav-btn" ' + (_presentIdx === 0 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.stepPresent(-1)">◀ Prev</button>' +
+                    '<div style="position:relative;">' +
+                        '<button type="button" class="rb-pnav-btn" onclick="window.tsRbBlocks.togglePresentPicker(event)">Hal ' + (_presentIdx + 1) + ' / ' + blocks.length + ' ▴</button>' +
+                        pickerMenuHtml +
+                    '</div>' +
+                    '<button type="button" class="rb-pnav-btn" ' + (_presentIdx >= blocks.length - 1 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.stepPresent(1)">Next ▶</button>' +
+                    (b.type !== "quiz" ? '<button type="button" class="rb-pnav-btn is-draw' + (_presentDrawActive ? ' on' : '') + '" onclick="window.tsRbBlocks.togglePresentDraw()">🖍️ Draw</button>' : '') +
+                    '<button type="button" class="rb-pnav-btn is-exit" onclick="window.tsRbBlocks.closePresentMode()">✕ Tutup</button>' +
+                '</div>';
+
+            if (b.type !== "quiz") {
+                var self = this;
+                setTimeout(function() { self._bindPresentDrawCanvas(b, _presentIdx); }, 40);
+            }
+            if (window.tsRbMathJax) window.tsRbMathJax.typeset(ov, 60);
         },
 
         // === PRINT PDF & EXPORT WORD A4 LANDSCAPE (297 x 210 mm, MARGIN 1.5 CM) ===
@@ -1916,6 +2180,8 @@
             win.document.open();
             win.document.write(
                 '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Print A4 Landscape - ' + esc(judul) + '</title>' +
+                '<script>window.MathJax={tex:{inlineMath:[["$","$"],["\\\\(","\\\\)"]],displayMath:[["$$","$$"],["\\\\[","\\\\]"]]}};</script>' +
+                '<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>' +
                 '<style>@page { size:A4 landscape; margin:0; } * { box-sizing:border-box; -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; } body { margin:0; background:#cbd5e1; font-family:"Plus Jakarta Sans",Arial,sans-serif; font-size:12pt; line-height:1.5; color:#111; } .bar { position:sticky; top:0; z-index:99; background:#072531; color:#fff; padding:10px 18px; display:flex; justify-content:space-between; align-items:center; font-size:13px; } .bar button { border:none; border-radius:20px; padding:7px 14px; font-weight:700; cursor:pointer; margin-left:6px; } .a4-sheet { width:297mm; height:209.5mm; padding:15mm 15mm 9mm 15mm; margin:16px auto; background:#fff; box-shadow:0 6px 24px rgba(0,0,0,0.18); page-break-after:always; display:flex; flex-direction:column; justify-content:space-between; } .a4-sheet.last { page-break-after:auto; } .a4-body { flex:1; overflow:hidden; } .a4-body > :first-child { margin-top:0 !important; padding-top:0 !important; } .a4-body p { margin:0 0 0.45em 0; } .a4-foot { display:flex; justify-content:space-between; padding-top:4pt; border-top:1px solid #cbd5e1; font-size:9.5pt; color:#475569; font-weight:700; } table { width:100%; border-collapse:collapse; margin:8pt 0; } th, td { border:1px solid #475569; padding:5pt 7pt; } img { max-width:100%; height:auto; } @media print { body { background:#fff; } .bar { display:none !important; } .a4-sheet { margin:0; box-shadow:none; } }</style></head><body>' +
                 '<div class="bar"><b>🖨️ Materi A4 Landscape (Margin 1,5 cm) — ' + blocks.length + ' Lembar</b><div><button style="background:#FBC02D; color:#072531;" onclick="window.print()">🖨️ Cetak / Save PDF</button><button style="background:#38BDF8; color:#072531;" onclick="window.opener && window.opener.tsRbBlocks.printActivePage(\'word\')">📄 Export Word</button><button style="background:#EA5B4F; color:#fff;" onclick="window.close()">✕ Tutup</button></div></div>' +
                 sheetsHtml + '</body></html>'
@@ -1925,9 +2191,23 @@
     };
 
     document.addEventListener("keydown", function(e) {
-        if (!_presentActive) return;
-        if (e.key === "Escape") window.tsRbBlocks.closePresentMode();
-        else if (e.key === "ArrowRight") window.tsRbBlocks.stepPresent(1);
-        else if (e.key === "ArrowLeft") window.tsRbBlocks.stepPresent(-1);
+        if (_presentActive) {
+            if (e.key === "Escape") {
+                if (_presentDrawActive) window.tsRbBlocks.togglePresentDraw();
+                else window.tsRbBlocks.closePresentMode();
+            } else if (e.key === "ArrowRight") window.tsRbBlocks.stepPresent(1);
+            else if (e.key === "ArrowLeft") window.tsRbBlocks.stepPresent(-1);
+            return;
+        }
+        if (_focusQuizSession) {
+            var act = document.activeElement;
+            var typing = act && (act.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(act.tagName));
+            if (e.key === "Escape") {
+                window.tsRbBlocks.closeFocusQuiz();
+            } else if (!typing && !_focusQuizSession.finished) {
+                if (e.key === "ArrowRight") window.tsRbBlocks.jumpQuiz(_focusQuizSession.curIdx + 1);
+                else if (e.key === "ArrowLeft") window.tsRbBlocks.jumpQuiz(_focusQuizSession.curIdx - 1);
+            }
+        }
     });
 })();

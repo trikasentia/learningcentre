@@ -10,8 +10,9 @@
 (function() {
     var _viewMode = "page";        // "page" | "daftar-isi" | "daftar-tp" | "bank-soal" | "pre-post"
     var _activeSlug = "";
-    var _isPreviewMode = false;
+    var _isPreviewMode = true;     // Default Mode Mengajar (bersih); semua staf bisa toggle ke Mode Edit
     var _showTpCard = true;        // Default terbuka otomatis di setiap halaman Bab & Sub-Bab
+    var _dtpCollapsedBabs = {};
     var _drawerOpen = false;
     var _drawerSearch = "";
     var _expandedDrawerSlugs = {};
@@ -283,33 +284,24 @@
         var allItems = [];
         var counter = 1;
 
-        if (subNodes.length === 0) {
-            var bDraft = getPageBulletsDraft(babPage.slug);
-            var bCodes = [];
-            bDraft.forEach(function(txt) {
+        subNodes.forEach(function(sn) {
+            var sDraft = getPageBulletsDraft(sn.slug);
+            var sCodes = [];
+            sDraft.forEach(function(txt) {
                 var code = babNo + "." + (counter++);
-                bCodes.push(code);
+                sCodes.push(code);
                 var c = cleanBullet(txt);
-                if (c) allItems.push({ kode: code, teks: c, slug: babPage.slug, subTitle: babPage.title, babTitle: babPage.title });
+                if (c) allItems.push({ kode: code, teks: c, slug: sn.slug, subTitle: sn.title, babTitle: babPage.title });
             });
-            bySlug[babPage.slug] = { codes: bCodes };
-        } else {
-            subNodes.forEach(function(sn) {
-                var sDraft = getPageBulletsDraft(sn.slug);
-                var sCodes = [];
-                sDraft.forEach(function(txt) {
-                    var code = babNo + "." + (counter++);
-                    sCodes.push(code);
-                    var c = cleanBullet(txt);
-                    if (c) allItems.push({ kode: code, teks: c, slug: sn.slug, subTitle: sn.title, babTitle: babPage.title });
-                });
-                bySlug[sn.slug] = { codes: sCodes };
-            });
-        }
+            bySlug[sn.slug] = { codes: sCodes };
+        });
         return { babNo: babNo, bySlug: bySlug, allItems: allItems, subNodes: subNodes };
     }
 
     function getActivePageContext() {
+        if (window.tsRbKatalog && typeof window.tsRbKatalog.ensureStructure === "function") {
+            window.tsRbKatalog.ensureStructure();
+        }
         var pages = getPages();
         if (pages.length === 0) return null;
         var idx = pages.findIndex(function(p) { return p && p.slug === _activeSlug; });
@@ -678,6 +670,7 @@
                 '<div style="height:1px; background:rgba(255,255,255,0.1);"></div>' +
                 '<div>' +
                     '<div class="rb-drw-sec-lbl">RUANG MATERI</div>' +
+                    '<button type="button" class="rb-drw-navbtn" style="background:rgba(245,138,31,0.18); color:#FDE047; margin-top:4px;" onclick="window.tsRuangBelajar.toggleDrawer(false); window.tsRbKatalog && window.tsRbKatalog.openOverlay(false);"><span>🧭</span><span>Katalog Kartu Visual</span></button>' +
                     '<div style="margin:6px 0 8px;">' +
                         '<input type="search" id="rb-drw-search-inp" class="rb-drw-search" placeholder="🔍 Cari halaman / sub-bab / TP..." value="' + esc(_drawerSearch) + '" oninput="window.tsRuangBelajar.onDrawerSearch(this.value)">' +
                         '<div id="rb-drw-search-hits">' + buildDrawerSearchResultsHtml(_drawerSearch) + '</div>' +
@@ -838,11 +831,35 @@
     }
 
     function buildTpCardHtml(ctx) {
-        if (!ctx || !ctx.hasTp || !ctx.babTpMap || !_showTpCard) return "";
+        if (!ctx || !ctx.hasTp || !ctx.babTpMap) return "";
+        if (!_showTpCard) {
+            var tpCount = Array.isArray(ctx.tpList) ? ctx.tpList.length : 0;
+            return '<div class="rb-aligned-box" style="margin-bottom:12px;">' +
+                '<div class="rb-tp-head" style="border-radius:10px; cursor:pointer;" onclick="window.tsRuangBelajar.toggleTpCard()">' +
+                    '<div style="font-size:12.5px; font-weight:800;">🎯 Tujuan Pembelajaran — ' + esc(ctx.page.title) + ' (' + tpCount + ' TP)</div>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="background:rgba(255,255,255,0.16); color:#fff; border-color:rgba(255,255,255,0.3);">▸ Buka TP</button>' +
+                '</div>' +
+            '</div>';
+        }
         var isPreview = _isPreviewMode;
         var map = ctx.babTpMap;
 
-        if (ctx.babEntry && ctx.page.slug === ctx.babEntry.page.slug && map.subNodes.length > 0) {
+        if (ctx.babEntry && ctx.page.slug === ctx.babEntry.page.slug) {
+            var babSlugJs = escJs(ctx.page.slug);
+            var addSubBabBtn = !isPreview
+                ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsRbKatalog && window.tsRbKatalog.openAddPageModal(\'' + babSlugJs + '\',\'Sub Bab\')">➕ Tambah Sub Bab</button>'
+                : '';
+
+            if (map.subNodes.length === 0) {
+                return '<div class="rb-aligned-box"><div class="rb-tp-card">' +
+                    '<div class="rb-tp-head">' +
+                        '<div style="font-size:13px; font-weight:800;">🎯 Kumpulan TP Sub Bab — ' + esc(ctx.page.title) + '</div>' +
+                        '<div style="display:flex; gap:6px; align-items:center;">' + addSubBabBtn + '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="background:rgba(255,255,255,0.16); color:#fff; border-color:rgba(255,255,255,0.3);" onclick="window.tsRuangBelajar.toggleTpCard()">Tutup</button></div>' +
+                    '</div>' +
+                    '<div class="rb-tp-body"><div class="ts-text-muted" style="font-size:12.5px;">Bab ini belum memiliki Sub Bab. Tambahkan Sub Bab untuk mengisi TP.</div></div>' +
+                '</div></div>';
+            }
+
             var subBlocks = map.subNodes.map(function(sn, idx) {
                 var codes = (map.bySlug[sn.slug] && map.bySlug[sn.slug].codes) || [];
                 if (isPreview && getPageBullets(sn.slug).length === 0) return "";
@@ -855,8 +872,8 @@
 
             return '<div class="rb-aligned-box"><div class="rb-tp-card">' +
                 '<div class="rb-tp-head">' +
-                    '<div style="font-size:13px; font-weight:800;">🎯 Kumpulan TP Sub Bab — ' + esc(ctx.page.title) + '</div>' +
-                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="background:rgba(255,255,255,0.16); color:#fff; border-color:rgba(255,255,255,0.3);" onclick="window.tsRuangBelajar.toggleTpCard()">Tutup</button>' +
+                    '<div style="font-size:13px; font-weight:800;">🎯 Kumpulan Semua TP Sub Bab — ' + esc(ctx.page.title) + ' (' + map.allItems.length + ' TP)</div>' +
+                    '<div style="display:flex; gap:6px; align-items:center;">' + addSubBabBtn + '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="background:rgba(255,255,255,0.16); color:#fff; border-color:rgba(255,255,255,0.3);" onclick="window.tsRuangBelajar.toggleTpCard()">Tutup</button></div>' +
                 '</div>' +
                 '<div class="rb-tp-body">' + subBlocks + '</div>' +
             '</div></div>';
@@ -957,6 +974,9 @@
         var totalTpAll = 0;
         var treeHtml = roots.filter(function(r) { return _dtpFilterRoot === "ALL" || r.slug === _dtpFilterRoot; }).map(function(r) {
             var babsHtml = r.babs.map(function(b) {
+                var babKey = r.slug + "__" + b.slug;
+                var isColl = Boolean(_dtpCollapsedBabs[babKey]) && !q;
+
                 var subsHtml = b.subs.map(function(sb) {
                     if (_dtpFilterStatus === "filled" && sb.tps.length === 0) return "";
                     if (_dtpFilterStatus === "empty" && sb.tps.length > 0) return "";
@@ -982,17 +1002,33 @@
                 }
                 if (b.subs.length > 0 && !subsHtml) return "";
 
-                return '<div style="margin-bottom:12px;"><div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;"><button type="button" style="border:none; background:none; padding:0; font-weight:800; font-size:14px; color:#072531; cursor:pointer;" onclick="window.tsRuangBelajar.openPageBySlug(\'' + escJs(b.slug) + '\')">📘 ' + esc(b.title) + '</button><span class="ts-badge ts-badge-blue" style="font-size:10px;">' + b.totalTP + ' TP</span></div>' + babOwnRows + subsHtml + '</div>';
+                return '<div style="margin-bottom:12px;">' +
+                    '<div style="display:flex; align-items:center; gap:7px; margin-bottom:4px;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="padding:1px 6px;" onclick="window.tsRuangBelajar.toggleDtpBab(\'' + escJs(babKey) + '\')">' + (isColl ? '▸' : '▾') + '</button>' +
+                        '<button type="button" style="border:none; background:none; padding:0; font-weight:800; font-size:14px; color:#072531; cursor:pointer; text-align:left;" onclick="window.tsRuangBelajar.openPageBySlug(\'' + escJs(b.slug) + '\')">📘 ' + esc(b.title) + '</button>' +
+                        '<span class="ts-badge ts-badge-blue" style="font-size:10px;">' + b.totalTP + ' TP</span>' +
+                    '</div>' +
+                    (isColl ? '' : (babOwnRows + subsHtml)) +
+                '</div>';
             }).filter(Boolean).join("");
 
             if (!babsHtml) return "";
-            return '<div style="margin-bottom:18px;"><div style="border-left:4px solid #072531; background:#F1F5F9; padding:6px 12px; border-radius:0 8px 8px 0; font-weight:800; font-size:15px; color:#072531; margin-bottom:10px;">' + esc(r.title) + '</div>' + babsHtml + '</div>';
+            return '<div style="margin-bottom:18px;">' +
+                '<div style="border-left:4px solid #072531; background:#F1F5F9; padding:6px 12px; border-radius:0 8px 8px 0; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">' +
+                    '<span style="font-weight:800; font-size:15px; color:#072531;">' + esc(r.title) + ' (' + r.totalTP + ' TP)</span>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsRuangBelajar.exportDaftarTpPdf(\'' + escJs(r.slug) + '\')">📄 PDF ' + esc(r.title) + '</button>' +
+                '</div>' +
+                babsHtml +
+            '</div>';
         }).filter(Boolean).join("");
 
         return '<div class="ts-card" style="width:100%; max-width:940px; margin:0 auto;">' +
             '<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding-bottom:12px; margin-bottom:12px; border-bottom:2px solid #072531;">' +
-                '<div><h3 style="margin:0; font-size:20px; color:#072531;">🎯 Daftar Tujuan Pembelajaran (TP)</h3><div class="ts-text-muted" style="font-size:12px;">Tersinkron otomatis dari seluruh Pages (' + totalTpAll + ' TP).</div></div>' +
-                '<button type="button" class="ts-btn ts-btn-brown ts-btn-sm" onclick="window.tsRuangBelajar.exportDaftarTpPdf()">🖨️ Export PDF TP</button>' +
+                '<div><h3 style="margin:0; font-size:20px; color:#072531;">🎯 Daftar Tujuan Pembelajaran (TP)</h3><div class="ts-text-muted" style="font-size:12px;">Tersinkron otomatis dari seluruh Pages (' + totalTpAll + ' TP). Klik kode TP untuk salin.</div></div>' +
+                '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsRuangBelajar.copyDaftarTpText()">📋 Salin Teks</button>' +
+                    '<button type="button" class="ts-btn ts-btn-brown ts-btn-sm" onclick="window.tsRuangBelajar.exportDaftarTpPdf()">🖨️ Export PDF TP</button>' +
+                '</div>' +
             '</div>' +
             '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">' +
                 '<input type="search" id="rb-dtp-search" class="ts-input" style="flex:1; min-width:200px; padding:7px 12px; font-size:12.5px;" placeholder="🔍 Cari kode (mis. 1.1), judul, atau teks TP..." value="' + esc(_dtpSearch) + '" oninput="window.tsRuangBelajar.onSearchDtp(this.value)">' +
@@ -1039,7 +1075,42 @@
             if (drw) drw.classList.remove("open");
             var bd = document.getElementById("rb-drawer-backdrop");
             if (bd) bd.classList.remove("open");
+            if (window.tsRbKatalog) {
+                window.tsRbKatalog.closeOverlay();
+                window.tsRbKatalog.hideCheckpointRail();
+            }
             closeBcPopover();
+        },
+
+        toggleDtpBab: function(babKey) {
+            if (_dtpCollapsedBabs[babKey]) delete _dtpCollapsedBabs[babKey];
+            else _dtpCollapsedBabs[babKey] = true;
+            rerender();
+        },
+
+        copyDaftarTpText: function() {
+            var roots = buildDaftarTpTreeData().filter(function(r) { return _dtpFilterRoot === "ALL" || r.slug === _dtpFilterRoot; });
+            var lines = [];
+            roots.forEach(function(r) {
+                lines.push(r.title.toUpperCase() + " (" + r.totalTP + " TP)");
+                lines.push("========================================");
+                r.babs.forEach(function(b) {
+                    lines.push("\n" + b.title);
+                    b.tps.forEach(function(t) { lines.push("  " + t.kode + "  " + t.teks); });
+                    b.subs.forEach(function(sb) {
+                        lines.push("  • " + sb.title);
+                        sb.tps.forEach(function(t) { lines.push("    " + t.kode + "  " + t.teks); });
+                    });
+                });
+                lines.push("");
+            });
+            var out = lines.join("\n").trim();
+            if (!out) { window.tsApp.toast("Belum ada data TP untuk disalin.", "error"); return; }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(out).then(function() {
+                    window.tsApp.toast("📋 Daftar TP tersalin ke clipboard!", "success");
+                }).catch(function() {});
+            }
         },
         hideBottomBar: function() { this.cleanupWorkspace(); },
 
@@ -1879,10 +1950,11 @@
             rerender();
         },
 
-        exportDaftarTpPdf: function() {
+        exportDaftarTpPdf: function(targetRootSlugOpt) {
             var roots = buildDaftarTpTreeData();
+            var filterSlug = targetRootSlugOpt || _dtpFilterRoot;
             var kop = (window.tsPdf && typeof window.tsPdf.buildPdfKop === "function") ? window.tsPdf.buildPdfKop("DAFTAR TUJUAN PEMBELAJARAN") : '<h2>TRIKA SENTIA</h2>';
-            var sections = roots.filter(function(r) { return _dtpFilterRoot === "ALL" || r.slug === _dtpFilterRoot; }).map(function(r) {
+            var sections = roots.filter(function(r) { return filterSlug === "ALL" || r.slug === filterSlug; }).map(function(r) {
                 var rows = "";
                 r.babs.forEach(function(b) {
                     rows += '<tr style="background:#FFF2E2;"><td colspan="3"><b>' + esc(b.title) + ' (' + b.totalTP + ' TP)</b></td></tr>';
@@ -1912,13 +1984,17 @@
 
         var user = window.tsAuth.getUser();
         var ctx = getActivePageContext();
+        var isHomePage = Boolean(
+            ctx && ctx.idx === 0 &&
+            (/^(?:beranda|home)/i.test(ctx.page.title || "") || /^(?:beranda|home)/i.test(ctx.page.slug || ""))
+        );
 
-        // 1. HEADER ATAS KHUSUS RUANG BELAJAR (TERPISAH DARI PORTAL)
+        // 1. HEADER ATAS KHUSUS RUANG BELAJAR
         var roomHeaderHtml =
             '<header class="rb-room-header">' +
                 '<div class="rb-rh-left">' +
-                    '<button type="button" class="rb-rh-burger" onclick="window.tsRuangBelajar.toggleDrawer()" title="Buka Daftar Ruang Belajar (Pages, Bank Soal, Daftar TP)">☰</button>' +
-                    '<div class="rb-rh-brand" onclick="window.tsRuangBelajar.toggleDrawer(true)">' +
+                    '<button type="button" class="rb-rh-burger" onclick="window.tsRuangBelajar.toggleDrawer()" title="Buka Menu Ruang Belajar">☰</button>' +
+                    '<div class="rb-rh-brand" onclick="window.tsRuangBelajar.openPageBySlug(\'\')">' +
                         '<img src="./icon-192.png" alt="Logo">' +
                         '<div>' +
                             '<div class="rb-rh-brand-title">Ruang Belajar</div>' +
@@ -1927,12 +2003,14 @@
                     '</div>' +
                 '</div>' +
                 '<div class="rb-rh-right">' +
+                    '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsRbKatalog && window.tsRbKatalog.openAtActivePage()">🧭 Katalog</button>' +
+                    '<button type="button" class="ts-btn ' + (_isPreviewMode ? 'ts-btn-primary' : 'ts-btn-success') + ' ts-btn-xs" onclick="window.tsRuangBelajar.togglePreviewMode()">' + (_isPreviewMode ? '✏️ Mode Edit' : '🎓 Mode Mengajar') + '</button>' +
                     (user ? '<span class="rb-rh-user">👤 ' + esc(user.nama) + '</span>' : '') +
-                    '<button type="button" class="rb-rh-exit" onclick="window.tsRuangBelajar.exitToPortal()">← Kembali ke Portal</button>' +
+                    '<button type="button" class="rb-rh-exit" onclick="window.tsRuangBelajar.exitToPortal()">← Portal</button>' +
                 '</div>' +
             '</header>';
 
-        // 2. BAR AKSI ADMIN (RINGKAS — KHUSUS PENGELOLAAN RUANG, TIDAK ADA BANK SOAL / DAFTAR TP DI SINI)
+        // 2. BAR AKSI EDIT (TAMPIL HANYA SAAT MODE EDIT AKTIF)
         var adminBarHtml = !_isPreviewMode
             ? '<div class="rb-admin-bar">' +
                 '<div class="rb-admin-bar-group">' +
@@ -1942,7 +2020,7 @@
                     (_viewMode === "page" && window.tsRbBlocks && typeof window.tsRbBlocks.syncNow === "function"
                         ? '<button type="button" class="rb-adm-chip" onclick="window.tsRbBlocks.syncNow()">🔄 Sync Bank Soal</button>' : '') +
                 '</div>' +
-                '<span class="ts-text-muted" style="font-size:11.5px;">💡 Buka menu <b>☰</b> di kiri atas untuk Daftar Isi, Daftar TP, Bank Soal, &amp; pindah halaman.</span>' +
+                '<span class="ts-text-muted" style="font-size:11.5px;">✏️ <b>Mode Edit Aktif</b> — Semua staf dapat menyusun Pages, materi A4, TP, &amp; kartu latihan.</span>' +
               '</div>'
             : '';
 
@@ -1959,58 +2037,39 @@
         } else if (_viewMode === "daftar-tp") {
             mainInnerHtml = renderDaftarTpView();
         } else if (!ctx) {
-            mainInnerHtml = '<div class="portal-empty-box" style="max-width:600px;">Belum ada halaman. Klik <b>⚙️ Pages</b> untuk membuat halaman pertama.</div>';
+            mainInnerHtml = '<div class="portal-empty-box" style="max-width:600px;">Belum ada halaman. Aktifkan <b>✏️ Mode Edit</b> lalu klik <b>⚙️ Pages</b>.</div>';
         } else {
             toolbarHtml = (!_isPreviewMode && window.tsRbBlocks && typeof window.tsRbBlocks.renderToolbarHtml === "function")
                 ? window.tsRbBlocks.renderToolbarHtml(ctx)
                 : '';
 
-            var curBlocks = (window.tsDB.get("rbContents") || {})[ctx.page.slug] || [];
-            var linkedBlock = curBlocks.find(function(b) { return b && b.tpKode; });
-            var activeTpObj = (ctx.hasTp && linkedBlock)
-                ? (ctx.tpList || []).find(function(t) { return t.kode === linkedBlock.tpKode; })
-                : null;
-
-            var subBarLabelHtml = activeTpObj
-                ? '<span class="ts-badge ts-badge-green" style="font-size:11px; font-weight:800;">' + esc(activeTpObj.kode) + '</span>' +
-                  '<strong style="font-size:13.5px; color:inherit; flex:1; min-width:180px;">' + esc(activeTpObj.teks) + '</strong>'
-                : '<strong style="font-size:14px; color:inherit;">' + esc(ctx.page.title) + '</strong>' +
-                  '<span class="ts-badge ts-badge-brown" style="font-size:10px;">' + esc(ctx.kelas) + ' • ' + esc(ctx.mapel) + '</span>';
-
-            var subBarHtml =
-                '<div class="rb-aligned-box">' +
-                    '<div class="rb-sub-header">' +
-                        '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:1; min-width:220px;">' +
-                            (ctx.hasTp ? '<button type="button" class="ts-btn ' + (_showTpCard ? 'ts-btn-brown' : 'ts-btn-outline') + ' ts-btn-xs" style="background:' + (_showTpCard ? '#072531' : '#ffffff') + '; border-color:#072531; color:' + (_showTpCard ? '#ffffff' : '#072531') + ';" onclick="window.tsRuangBelajar.toggleTpCard()">' + (_showTpCard ? '👁️' : '▸') + ' Kartu TP</button>' : '') +
-                            subBarLabelHtml +
-                        '</div>' +
-                        '<div style="display:flex; gap:5px; flex-shrink:0;">' +
-                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" ' + (ctx.prevPage ? 'onclick="window.tsRuangBelajar.openPageBySlug(\'' + escJs(ctx.prevPage.slug) + '\')"' : 'disabled') + '>◀ Prev</button>' +
-                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" ' + (ctx.nextPage ? 'onclick="window.tsRuangBelajar.openPageBySlug(\'' + escJs(ctx.nextPage.slug) + '\')"' : 'disabled') + '>Next ▶</button>' +
-                        '</div>' +
-                    '</div>' +
-                '</div>';
+            var topSectionHtml = "";
+            if (isHomePage && window.tsRbKatalog && typeof window.tsRbKatalog.renderHomeBannerHtml === "function") {
+                topSectionHtml = window.tsRbKatalog.renderHomeBannerHtml();
+            } else if (window.tsRbKatalog && typeof window.tsRbKatalog.renderStudyStripHtml === "function") {
+                topSectionHtml = window.tsRbKatalog.renderStudyStripHtml(ctx);
+            }
 
             var blocksHtml = (window.tsRbBlocks && typeof window.tsRbBlocks.renderBlocksHtml === "function")
                 ? window.tsRbBlocks.renderBlocksHtml(ctx, _isPreviewMode)
                 : '';
 
-            mainInnerHtml = subBarHtml + buildTpCardHtml(ctx) + '<div id="rb-blocks-host" style="width:100%;">' + blocksHtml + '</div>';
+            mainInnerHtml = topSectionHtml + buildTpCardHtml(ctx) + '<div id="rb-blocks-host" style="width:100%;">' + blocksHtml + '</div>';
         }
 
-        // 4. TOMBOL MELAYANG KIRI BAWAH (PREVIEW) & KANAN BAWAH (DARK, ZOOM, 1-PAGE, SCROLL)
+        // 4. TOMBOL MELAYANG KIRI BAWAH (TOGGLE MODE EDIT/MENGAJAR) & KANAN BAWAH
         var floatingWidgetsHtml =
-            '<button type="button" class="rb-float-preview-btn' + (_isPreviewMode ? ' is-back' : '') + '" onclick="window.tsRuangBelajar.togglePreviewMode()">' +
-                (_isPreviewMode ? '✏️ Back to Edit' : '👁️ Preview as Student') +
+            '<button type="button" class="rb-float-preview-btn' + (!_isPreviewMode ? ' is-back' : '') + '" onclick="window.tsRuangBelajar.togglePreviewMode()">' +
+                (_isPreviewMode ? '✏️ Mode Edit' : '🎓 Selesai Edit (Mengajar)') +
             '</button>' +
             '<div class="rb-float-right-rail">' +
+                '<button type="button" class="rb-rail-btn" title="Buka Katalog Kartu" onclick="window.tsRbKatalog && window.tsRbKatalog.openAtActivePage()">🧭</button>' +
                 '<button type="button" class="rb-rail-btn" title="Ganti Tema Kanvas" onclick="window.tsRuangBelajar.toggleDarkCanvas()">' + (_darkCanvas ? '☀️' : '🌙') + '</button>' +
                 '<button type="button" class="rb-rail-btn" title="Perbesar Kanvas" onclick="window.tsRuangBelajar.stepCanvasZoom(0.08)">+</button>' +
                 '<button type="button" class="rb-rail-btn" title="Perkecil Kanvas" onclick="window.tsRuangBelajar.stepCanvasZoom(-0.08)">−</button>' +
                 (_viewMode === "page" && window.tsRbBlocks && typeof window.tsRbBlocks.openPresentMode === "function"
-                    ? '<button type="button" class="rb-rail-btn" title="Mode Presentasi 1-Page" onclick="window.tsRbBlocks.openPresentMode(0)">🖥️</button>' : '') +
+                    ? '<button type="button" class="rb-rail-btn" title="Presentasi 1-Page Fullscreen" onclick="window.tsRbBlocks.openPresentMode(0)">🖥️</button>' : '') +
                 '<button type="button" class="rb-rail-btn" title="Ke Atas" onclick="window.scrollTo({top:0,behavior:\'smooth\'})">⬆</button>' +
-                '<button type="button" class="rb-rail-btn" title="Ke Bawah" onclick="window.scrollTo({top:document.body.scrollHeight,behavior:\'smooth\'})">⬇</button>' +
             '</div>';
 
         container.innerHTML =
@@ -2032,6 +2091,9 @@
 
         renderLeftDrawer();
         updateBottomBreadcrumb();
+        if (window.tsRbKatalog && typeof window.tsRbKatalog.renderCheckpointRail === "function") {
+            window.tsRbKatalog.renderCheckpointRail((_viewMode === "page" && ctx && !isHomePage) ? ctx : null);
+        }
         if (window.tsRbBlocks && typeof window.tsRbBlocks.refreshA4OverflowAll === "function") {
             setTimeout(function() { window.tsRbBlocks.refreshA4OverflowAll(); }, 80);
         }

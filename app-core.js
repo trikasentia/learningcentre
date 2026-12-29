@@ -1648,7 +1648,7 @@
                     return { key: rm, label: "🏠 " + rm, type: "room", dateStr: targetDate, room: rm };
                 });
 
-            var ROW_H = 22, startMin = 8 * 60, endMin = 21 * 60;
+            var ROW_H = 24, startMin = 8 * 60, endMin = 21 * 60;
             var slotCount = (endMin - startMin) / 15;
 
             var axisHtml = "";
@@ -1712,18 +1712,27 @@
 
                     if (it.kind === "class") {
                         var ev = it.data, prog = progsMap[ev.programId];
+                        var progName = prog ? prog.nama : "Program";
+                        var gradeLbl = window.tsDB.getSessionGradeLabel(ev);
+                        var shortType = window.tsDB.formatShortClassType(ev.jenisKelas);
+                        var q = window.tsDB.getSessionQuota(ev);
                         var ovCls = ev.isOverride ? (ev.isSwapOverride ? " is-swap-session" : " is-override-session") : "";
                         var colorCls = "col-" + (prog && prog.warnaTag ? prog.warnaTag : "orange") + ovCls + (ev.isCancelled ? " is-cancelled-session" : "");
                         var tNames = window.tsDB.getSlotTutors(ev).map(function(u) { return staffMap[u] || u; }).join(", ");
                         var rightTag = ev.isCancelled
-                            ? '<span class="cancel-pill-tag">' + esc(ev.cancelBadge) + '</span>'
-                            : (ev.isOverride ? '<span class="' + (ev.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(ev.overrideBadge) + '</span>' : '📝 Presensi');
-                        return '<div class="sched-event-block ' + colorCls + '" style="top:' + topPx + 'px; height:' + heightPx + 'px; left:calc(' + lPct + '% + 3px); width:calc(' + wPct + '% - 6px);" ' +
+                            ? '<span class="cancel-pill-tag">' + (ev.cancelMode === "auto" ? "Auto-Cancel" : "Cancel") + '</span>'
+                            : (ev.isOverride
+                                ? '<span class="' + (ev.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + (ev.isSwapOverride ? "Tukar" : "Ulang") + '</span>'
+                                : '<span class="sched-ev-type-pill type-' + shortType.toLowerCase() + '">' + shortType + '</span>');
+                        var quotaPill = '<span class="sched-ev-quota' + (q.isFull ? ' is-full' : '') + '">' + (q.isFull ? 'FULL ' : '') + q.filled + '/' + q.max + '</span>';
+
+                        return '<div class="sched-event-block ' + colorCls + '" style="top:' + topPx + 'px; height:' + Math.max(58, heightPx) + 'px; left:calc(' + lPct + '% + 3px); width:calc(' + wPct + '% - 6px);" ' +
                             'onclick="event.stopPropagation(); window.tsApp.openDashboardSessionAction(\'' + esc(ev.baseScheduleId) + '\', \'' + esc(ev.occurrenceDate) + '\', \'' + esc(ev.overrideId || '') + '\')" ' +
-                            'title="Klik untuk Presensi, Tukar Jadwal, atau Kelola Sesi">' +
-                            '<div class="sched-ev-time"><span>⏰ ' + esc(ev.jamMulai) + '–' + window.tsDB.getSlotEndTime(ev) + '</span><span>' + rightTag + '</span></div>' +
-                            '<div class="sched-ev-title">' + esc(window.tsDB.getScheduleLabel(ev)) + '</div>' +
-                            '<div class="sched-ev-meta">👩‍🏫 ' + esc(tNames) + '</div>' +
+                            'title="' + esc(progName + (gradeLbl ? ' • ' + gradeLbl : '') + ' (' + (ev.jenisKelas || 'Reguler') + ') • ' + tNames) + '">' +
+                            '<div class="sched-ev-head"><span class="sched-ev-time-txt">' + esc(ev.jamMulai) + '–' + window.tsDB.getSlotEndTime(ev) + '</span>' + rightTag + '</div>' +
+                            '<div class="sched-ev-prog">' + esc(progName) + '</div>' +
+                            (gradeLbl ? '<div class="sched-ev-grade">' + esc(gradeLbl) + '</div>' : '') +
+                            '<div class="sched-ev-foot"><span class="sched-ev-tutor">' + esc(tNames) + '</span>' + quotaPill + '</div>' +
                         '</div>';
                     }
 

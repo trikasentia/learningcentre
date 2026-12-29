@@ -898,6 +898,7 @@
                 if (s.alamat === undefined) { s.alamat = ""; changed = true; }
                 if (s.catatanKhusus === undefined) { s.catatanKhusus = ""; changed = true; }
                 if (s.isBimbelKhusus === undefined) { s.isBimbelKhusus = false; changed = true; }
+                if (s.jenjang === undefined) { s.jenjang = ""; changed = true; }
             });
         }
 
@@ -1190,11 +1191,54 @@
             return [];
         },
 
-        getScheduleLabel: function(slot) {
+        getProgramNameOnly: function(slot) {
             if (!slot) return "-";
             var progs = this.get("programs") || [];
             var p = progs.find(function(x) { return x.id === slot.programId; });
-            var pName = p ? p.nama : "Program";
+            return p ? p.nama : "Program";
+        },
+
+        formatShortClassType: function(jenisKelas) {
+            var j = String(jenisKelas || "Reguler").trim().toLowerCase();
+            if (j === "privat") return "Priv";
+            if (j === "intensif") return "Int";
+            return "Reg";
+        },
+
+        // Kecualikan English, Calistung, & Fokus TKA karena 1 sesi bisa lintas jenjang
+        isGradeExemptProgram: function(slotOrProgramId) {
+            var progId = typeof slotOrProgramId === "string"
+                ? slotOrProgramId
+                : (slotOrProgramId ? slotOrProgramId.programId : "");
+            if (!progId) return true;
+            if (["prog_calistung", "prog_english", "prog_tka_sd", "prog_tka_smp"].indexOf(progId) !== -1) return true;
+            var progs = this.get("programs") || [];
+            var p = progs.find(function(x) { return x.id === progId; });
+            var pLow = String((p && p.nama) || progId).toLowerCase();
+            return pLow.indexOf("calistung") !== -1 || pLow.indexOf("english") !== -1 || pLow.indexOf("tka") !== -1;
+        },
+
+        // Ambil jenjang kelas sesi secara otomatis dari data siswa aktif di dalamnya
+        getSessionGradeLabel: function(slotOrId) {
+            var slot = typeof slotOrId === "string"
+                ? (this.get("schedules") || []).find(function(s) { return s.id === slotOrId; })
+                : slotOrId;
+            if (!slot || this.isGradeExemptProgram(slot)) return "";
+
+            var students = this.getSessionStudents(slot);
+            var seen = [];
+            students.forEach(function(st) {
+                var g = String((st && st.jenjang) || "").trim();
+                if (g && seen.indexOf(g) === -1) seen.push(g);
+            });
+            if (seen.length === 0) return "";
+            if (seen.length === 1) return seen[0];
+            return seen.slice(0, 2).join(" / ") + (seen.length > 2 ? "+" : "");
+        },
+
+        getScheduleLabel: function(slot) {
+            if (!slot) return "-";
+            var pName = this.getProgramNameOnly(slot);
             var kType = slot.jenisKelas || "Reguler";
             return pName + " • " + kType;
         },

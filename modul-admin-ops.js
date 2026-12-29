@@ -1138,15 +1138,21 @@
 
                 if (it.kind === "class") {
                     var sl = it.data, prog = progsMap[sl.programId];
+                    var progName = prog ? prog.nama : "Program";
+                    var gradeLbl = window.tsDB.getSessionGradeLabel(sl);
+                    var shortType = window.tsDB.formatShortClassType(sl.jenisKelas);
                     var ovCls = sl.isOverride ? (sl.isSwapOverride ? " is-swap-session" : " is-override-session") : "";
                     var colorCls = "col-" + (prog && prog.warnaTag ? prog.warnaTag : "orange") + ovCls + (sl.isCancelled ? " is-cancelled-session" : "");
                     var rightTag = sl.isCancelled
-                        ? '<span class="cancel-pill-tag">' + esc(sl.cancelBadge) + '</span>'
-                        : (sl.isOverride ? '<span class="' + (sl.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(sl.overrideBadge) + '</span>' : 'Detail ➔');
-                    return '<div class="sched-event-block ' + colorCls + '" style="top:' + topPx + 'px; height:' + heightPx + 'px; left:calc(' + lPct + '% + 4px); width:calc(' + wPct + '% - 8px);" onclick="window.tsAdminOps.openScheduleDetailForManager(\'' + esc(sl.baseScheduleId) + '\', \'' + esc(col.dateStr) + '\', \'' + esc(selectedEmp.username) + '\', \'' + esc(sl.overrideId || '') + '\')" title="Klik untuk detail sesi, presensi, &amp; materi">' +
-                        '<div class="sched-ev-time"><span>📌 ' + esc(sl.jamMulai) + '–' + window.tsDB.getSlotEndTime(sl) + '</span><span>' + rightTag + '</span></div>' +
-                        '<div class="sched-ev-title">' + esc(window.tsDB.getScheduleLabel(sl)) + '</div>' +
-                        '<div class="sched-ev-meta">🏠 ' + esc(sl.ruangan || "-") + ' • ' + window.tsDB.formatDurasiLabel(sl.durasiMenit) + '</div>' +
+                        ? '<span class="cancel-pill-tag">' + (sl.cancelMode === "auto" ? "Auto-Cancel" : "Cancel") + '</span>'
+                        : (sl.isOverride
+                            ? '<span class="' + (sl.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + (sl.isSwapOverride ? "Tukar" : "Ulang") + '</span>'
+                            : '<span class="sched-ev-type-pill type-' + shortType.toLowerCase() + '">' + shortType + '</span>');
+                    return '<div class="sched-event-block ' + colorCls + '" style="top:' + topPx + 'px; height:' + Math.max(58, heightPx) + 'px; left:calc(' + lPct + '% + 4px); width:calc(' + wPct + '% - 8px);" onclick="window.tsAdminOps.openScheduleDetailForManager(\'' + esc(sl.baseScheduleId) + '\', \'' + esc(col.dateStr) + '\', \'' + esc(selectedEmp.username) + '\', \'' + esc(sl.overrideId || '') + '\')" title="Klik untuk detail sesi, presensi, &amp; materi">' +
+                        '<div class="sched-ev-head"><span class="sched-ev-time-txt">' + esc(sl.jamMulai) + '–' + window.tsDB.getSlotEndTime(sl) + '</span>' + rightTag + '</div>' +
+                        '<div class="sched-ev-prog">' + esc(progName) + '</div>' +
+                        (gradeLbl ? '<div class="sched-ev-grade">' + esc(gradeLbl) + '</div>' : '') +
+                        '<div class="sched-ev-foot"><span class="sched-ev-tutor">🏠 ' + esc(sl.ruangan || "-") + '</span><span class="sched-ev-quota">' + window.tsDB.formatDurasiLabel(sl.durasiMenit) + '</span></div>' +
                     '</div>';
                 }
 

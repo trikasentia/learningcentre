@@ -37,6 +37,25 @@
         return Boolean(u && String(u.role || "").trim().toLowerCase() === "manager");
     }
 
+    function isAdmin() {
+        var u = getCurrentUser();
+        return Boolean(u && String(u.role || "").trim().toLowerCase() === "admin");
+    }
+
+    function canComposeNotif() {
+        return isManager() || isAdmin();
+    }
+
+    function getTargetLabel(targetVal) {
+        var t = String(targetVal || "ALL");
+        if (t === "ALL") return "Semua Karyawan";
+        if (t === "admin_fulltimer") return "Admin & Full Timer";
+        if (t === "fulltimer") return "Khusus Full Timer";
+        if (t === "tutor") return "Khusus Tutor";
+        if (t === "admin") return "Khusus Admin";
+        return "Khusus " + t.toUpperCase();
+    }
+
     function getTotalUsersCount() {
         var uRaw = window.tsDB ? window.tsDB.get("users") : null;
         if (Array.isArray(uRaw)) return uRaw.filter(Boolean).length;
@@ -75,10 +94,15 @@
 
     function isTargetedToUser(notif, user) {
         if (!notif || !user) return false;
-        if (String(user.role || "").toLowerCase() === "manager") return true;
+        var uRole = String(user.role || "").trim().toLowerCase();
+        var uid = getUserId(user);
+        // Manager selalu otomatis menerima semua notifikasi (termasuk buatan Admin); pengirim juga tetap melihat pesan buatannya
+        if (uRole === "manager" || (uid && notif.senderId === uid)) return true;
+
         var target = String(notif.target || "ALL");
         if (target === "ALL") return true;
-        return target === user.role;
+        if (target === "admin_fulltimer") return uRole === "admin" || uRole === "fulltimer";
+        return target === uRole;
     }
 
     function isReadByUser(notif, uid) {
@@ -321,7 +345,13 @@
                     var rec = devMap[devKey];
                     if (!rec || !rec.token) return;
                     if (rec.userId === notifObj.senderId) return;
-                    var roleMatch = (notifObj.target === "ALL" || rec.role === notifObj.target || rec.role === "manager");
+                    var rRole = String(rec.role || "").trim().toLowerCase();
+                    var roleMatch = (
+                        notifObj.target === "ALL" ||
+                        rRole === "manager" ||
+                        rRole === notifObj.target ||
+                        (notifObj.target === "admin_fulltimer" && (rRole === "admin" || rRole === "fulltimer"))
+                    );
                     if (!roleMatch) return;
                     if (targetTokens.indexOf(rec.token) === -1) {
                         targetTokens.push(rec.token);
@@ -609,7 +639,8 @@
         if (!user) return;
         var uid = getUserId(user);
         var mgr = isManager();
-        if (!mgr && _modalTab === "compose") _modalTab = "inbox";
+        var canCompose = canComposeNotif();
+        if (!canCompose && _modalTab === "compose") _modalTab = "inbox";
 
         var allList = getNotifications();
         _lastRenderedNotifSig = buildNotifSignature(allList);
@@ -620,17 +651,29 @@
         var tabsHtml =
             '<div class="ts-notif-tabs">' +
                 '<button type="button" class="ts-notif-tab' + (_modalTab === "inbox" ? " active" : "") + '" onclick="window.tsNotif.setModalTab(\'inbox\')">📥 Kotak Masuk' + (unreadCount > 0 ? (' (' + unreadCount + ')') : '') + '</button>' +
-                (mgr ? '<button type="button" class="ts-notif-tab' + (_modalTab === "compose" ? " active" : "") + '" onclick="window.tsNotif.setModalTab(\'compose\')">📢 Buat Notifikasi</button>' : '') +
+                (canCompose ? '<button type="button" class="ts-notif-tab' + (_modalTab === "compose" ? " active" : "") + '" onclick="window.tsNotif.setModalTab(\'compose\')">📢 Buat Notifikasi</button>' : '') +
                 '<button type="button" class="ts-notif-tab' + (_modalTab === "permissions" ? " active" : "") + '" onclick="window.tsNotif.setModalTab(\'permissions\')">📱 Izin GPS &amp; Notif</button>' +
             '</div>';
 
         var bodyHtml = "";
 
-        if (_modalTab === "compose" && mgr) {
+        if (_modalTab === "compose" && canCompose) {
+            var targetOptionsHtml = mgr
+                ? '<option value="ALL">👥 Semua Karyawan</option>' +
+                  '<option value="admin_fulltimer">💼 Admin &amp; Full Timer</option>' +
+                  '<option value="tutor">👩‍🏫 Khusus Tutor</option>'
+                : '<option value="ALL">👥 Semua Karyawan</option>' +
+                  '<option value="fulltimer">💼 Khusus Full Timer</option>' +
+                  '<option value="tutor">👩‍🏫 Khusus Tutor</option>';
+
+            var composeInfoNote = mgr
+                ? '🚀 Pesan langsung masuk secara <b>realtime</b> ke perangkat target karyawan &amp; status membacanya tercatat otomatis.'
+                : '🚀 Pesan langsung masuk secara <b>realtime</b> ke perangkat target. <b>Manager juga otomatis menerima</b> salinan notifikasi ini.';
+
             bodyHtml =
                 '<form id="ts-notif-compose-form" onsubmit="window.tsNotif.sendBroadcast(event)">' +
                     '<div style="background:var(--ts-cream); border:1px solid var(--ts-border); border-radius:10px; padding:9px 11px; font-size:12px; margin-bottom:10px; line-height:1.45;">' +
-                        '🚀 Pesan langsung masuk secara <b>realtime</b> ke perangkat seluruh karyawan &amp; status membacanya tercatat otomatis.' +
+                        composeInfoNote +
                     '</div>' +
                     '<div class="portal-form-grid">' +
                         '<div class="ts-form-group"><label class="ts-label">Kategori / Prioritas *</label>' +
@@ -643,12 +686,7 @@
                             '</select>' +
                         '</div>' +
                         '<div class="ts-form-group"><label class="ts-label">Target Penerima *</label>' +
-                            '<select id="ts-nf-target" class="ts-select">' +
-                                '<option value="ALL">👥 Semua Karyawan</option>' +
-                                '<option value="tutor">👩‍🏫 Khusus Tutor</option>' +
-                                '<option value="admin">🗂️ Khusus Admin</option>' +
-                                '<option value="fulltimer">💼 Khusus Fulltimer</option>' +
-                            '</select>' +
+                            '<select id="ts-nf-target" class="ts-select">' + targetOptionsHtml + '</select>' +
                         '</div>' +
                     '</div>' +
                     '<div class="ts-form-group"><label class="ts-label">Judul Notifikasi *</label><input type="text" id="ts-nf-title" class="ts-input" placeholder="Contoh: Rapat Evaluasi Jam 19.00 WIB" autocomplete="off" required></div>' +
@@ -740,17 +778,19 @@
                     '<span class="ts-text-muted" style="font-size:12px;"><b>' + list.length + '</b> pesan' + (unreadCount > 0 ? (' • <b>' + unreadCount + ' baru</b>') : '') + '</span>' +
                     '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
                         (unreadCount > 0 ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsNotif.markAllAsRead()">✅ Baca Semua</button>' : '') +
-                        (mgr ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsNotif.setModalTab(\'compose\')">➕ Buat Notifikasi</button>' : '') +
+                        (canCompose ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsNotif.setModalTab(\'compose\')">➕ Buat Notifikasi</button>' : '') +
                     '</div>' +
                 '</div>';
 
             var itemsHtml = list.length === 0
-                ? '<div class="portal-empty-box" style="padding:22px 14px;">Belum ada pengumuman dari Manager.' + (mgr ? '<div style="margin-top:10px;"><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsNotif.setModalTab(\'compose\')">📢 Buat Notifikasi Pertama</button></div>' : '') + '</div>'
+                ? '<div class="portal-empty-box" style="padding:22px 14px;">Belum ada pengumuman tim.' + (canCompose ? '<div style="margin-top:10px;"><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsNotif.setModalTab(\'compose\')">📢 Buat Notifikasi Pertama</button></div>' : '') + '</div>'
                 : list.map(function(n) {
                     var cat = getCategoryMeta(n.category);
                     var unread = !isReadByUser(n, uid);
                     var readers = n.readBy ? Object.keys(n.readBy).map(function(k) { return n.readBy[k].nama; }) : [];
-                    var targetLbl = n.target === "ALL" ? "Semua Karyawan" : ("Khusus " + String(n.target || "").toUpperCase());
+                    var targetLbl = getTargetLabel(n.target);
+                    var canSeeReaders = mgr || (n.senderId === uid);
+                    var canDelete = mgr || (isAdmin() && n.senderId === uid);
 
                     return '<div class="ts-notif-item' + (unread ? ' unread' : '') + '" style="border-left-color:' + cat.border + ';">' +
                         '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; flex-wrap:wrap; margin-bottom:5px;">' +
@@ -764,10 +804,10 @@
                         '<div style="font-weight:800; font-size:14px; color:var(--ts-brown-dark); margin-bottom:4px;">' + esc(n.title) + '</div>' +
                         '<div style="font-size:13px; color:var(--ts-text); line-height:1.5; white-space:pre-line; word-break:break-word;">' + esc(n.message) + '</div>' +
                         '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:9px; padding-top:8px; border-top:1px dashed var(--ts-border); font-size:11.5px;">' +
-                            '<span class="ts-text-muted">Pengirim: <b>' + esc(n.senderName || "Manager") + '</b>' + (mgr ? (' • Dibaca: <b>' + readers.length + '/' + usersTotal + '</b>' + (readers.length ? (' (' + esc(readers.join(", ")) + ')') : '')) : '') + '</span>' +
+                            '<span class="ts-text-muted">Pengirim: <b>' + esc(n.senderName || "Manager") + '</b>' + (canSeeReaders ? (' • Dibaca: <b>' + readers.length + '/' + usersTotal + '</b>' + (readers.length ? (' (' + esc(readers.join(", ")) + ')') : '')) : '') + '</span>' +
                             '<div style="display:flex; gap:5px;">' +
                                 (unread ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsNotif.markAsRead(\'' + escJs(n.id) + '\')">✓ Dibaca</button>' : '<span style="color:#15803D; font-weight:700;">✓ Dibaca</span>') +
-                                (mgr ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsNotif.deleteNotification(\'' + escJs(n.id) + '\')">🗑️</button>' : '') +
+                                (canDelete ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsNotif.deleteNotification(\'' + escJs(n.id) + '\')">🗑️</button>' : '') +
                             '</div>' +
                         '</div>' +
                     '</div>';
@@ -915,8 +955,8 @@
 
         sendBroadcast: function(e) {
             e.preventDefault();
-            if (!isManager()) {
-                window.tsApp.toast("Hanya Manager yang dapat membuat notifikasi tim.", "error");
+            if (!canComposeNotif()) {
+                window.tsApp.toast("Hanya Manager atau Admin yang dapat membuat notifikasi tim.", "error");
                 return;
             }
             var user = getCurrentUser();
@@ -1009,7 +1049,11 @@
         },
 
         deleteNotification: function(notifId) {
-            if (!isManager()) return;
+            var user = getCurrentUser();
+            var uid = getUserId(user);
+            var targetObj = getNotifications().find(function(n) { return n && n.id === notifId; });
+            var allowed = isManager() || (isAdmin() && targetObj && targetObj.senderId === uid);
+            if (!allowed) return;
             window.tsApp.dialog("confirm", "🗑️ Hapus Notifikasi?", "Hapus pemberitahuan ini untuk semua karyawan?", "", function(ok) {
                 if (!ok) return;
                 var next = getNotifications().filter(function(n) { return n && n.id !== notifId; });

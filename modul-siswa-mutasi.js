@@ -24,7 +24,7 @@
     var _calSesiFilter = "ALL";
     var _calTutor = "ALL";
     var _calRefDate = "";
-    var ROW_HEIGHT_15M = 22;
+    var ROW_HEIGHT_15M = 24;
 
     var JENJANG_OPTIONS = [
         "TK A", "TK B",
@@ -377,11 +377,13 @@
                   '</div>'
                 : '<div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:14px;">' + swapScheduleBtn + copyScheduleBtn + '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Tutup</button></div>';
 
+            var gradeInfoLbl = window.tsDB.getSessionGradeLabel(item);
             var html =
                 cancelBannerHtml +
                 origToggleSection +
                 '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">' +
                     '<span class="ts-badge ts-badge-orange">⭐ ' + esc(prog ? prog.nama : "Program") + ' • ' + esc(item.jenisKelas || "Reguler") + '</span>' +
+                    (gradeInfoLbl ? '<span class="ts-badge ts-badge-blue">🎓 ' + esc(gradeInfoLbl) + '</span>' : '') +
                     '<span class="ts-badge ts-badge-brown">🏠 Ruangan ' + esc(item.ruangan || "-") + '</span>' +
                     '<span class="ts-badge ' + (q.isFull ? "ts-badge-red" : "ts-badge-green") + '">👥 ' + q.filled + '/' + q.max + ' Siswa</span>' +
                 '</div>' +
@@ -839,6 +841,28 @@
                 return '<option value="' + jt + '"' + (jt === selJenis ? " selected" : "") + '>' + jt + '</option>';
             }).join("");
 
+            var selJenjang = s ? (s.jenjang || "") : "";
+            var jenjangSiswaList = [
+                { val: "Kelas 1 SD",  lbl: "Kelas 1 SD" },
+                { val: "Kelas 2 SD",  lbl: "Kelas 2 SD" },
+                { val: "Kelas 3 SD",  lbl: "Kelas 3 SD" },
+                { val: "Kelas 4 SD",  lbl: "Kelas 4 SD" },
+                { val: "Kelas 5 SD",  lbl: "Kelas 5 SD" },
+                { val: "Kelas 6 SD",  lbl: "Kelas 6 SD" },
+                { val: "Kelas 7 SMP", lbl: "Kelas 7 SMP (1 SMP)" },
+                { val: "Kelas 8 SMP", lbl: "Kelas 8 SMP (2 SMP)" },
+                { val: "Kelas 9 SMP", lbl: "Kelas 9 SMP (3 SMP)" },
+                { val: "Kelas 10 SMA", lbl: "Kelas 10 SMA" },
+                { val: "Kelas 11 SMA", lbl: "Kelas 11 SMA" },
+                { val: "Kelas 12 SMA", lbl: "Kelas 12 SMA" },
+                { val: "TK A", lbl: "TK A" },
+                { val: "TK B", lbl: "TK B" },
+                { val: "Umum", lbl: "Umum / Dewasa" }
+            ];
+            var jenjangOpts = '<option value="">-- Pilih Jenjang Kelas (Opsional) --</option>' + jenjangSiswaList.map(function(j) {
+                return '<option value="' + esc(j.val) + '"' + (j.val === selJenjang ? " selected" : "") + '>' + esc(j.lbl) + '</option>';
+            }).join("");
+
             var canEditSpecialNote = window.tsAuth.hasRole(["manager", "admin"]);
             var html =
                 '<form onsubmit="window.tsSiswaMutasi.saveSiswa(event, \'' + esc(s ? s.id : '') + '\')">' +
@@ -858,7 +882,8 @@
                         '<div class="ts-form-group"><label class="ts-label">Nama Orang Tua / Wali *</label><input type="text" id="f-std-ortu" class="ts-input" value="' + esc(s ? s.ortuNama : '') + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">No. WhatsApp Orang Tua *</label><input type="tel" id="f-std-wa" class="ts-input" value="' + esc(s ? s.ortuWa : '') + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Program Belajar *</label><select id="f-std-program" class="ts-select" required onchange="window.tsSiswaMutasi.refreshSiswaSesiChecklist(\'' + esc(s ? s.id : '') + '\')">' + progOpts + '</select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Kelas (Reguler / Privat / Intensif) *</label><select id="f-std-jenis" class="ts-select" required onchange="window.tsSiswaMutasi.onSiswaJenisChange(\'' + esc(s ? s.id : '') + '\')">' + jenisOpts + '</select></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Jenjang / Kelas Siswa (1 SD – 3 SMP)</label><select id="f-std-jenjang" class="ts-select">' + jenjangOpts + '</select><div class="ts-text-muted" style="font-size:10.5px; margin-top:2px;">Otomatis tampil di kartu jadwal (kecuali English, Calistung, &amp; TKA).</div></div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">Jenis Kelas (Reguler / Privat / Intensif) *</label><select id="f-std-jenis" class="ts-select" required onchange="window.tsSiswaMutasi.onSiswaJenisChange(\'' + esc(s ? s.id : '') + '\')">' + jenisOpts + '</select></div>' +
                         '<div class="ts-form-group full-span">' +
                             '<label class="ts-label">Pilih Sesi Jadwal yang Diikuti (Sinkron ke Kalender)</label>' +
                             '<div id="f-std-sesi-box" class="tutor-checkbox-grid" style="max-height:150px; overflow-y:auto;"></div>' +
@@ -946,6 +971,7 @@
                 ortuNama: document.getElementById("f-std-ortu").value.trim(),
                 ortuWa: document.getElementById("f-std-wa").value.trim(),
                 programId: document.getElementById("f-std-program").value,
+                jenjang: ((document.getElementById("f-std-jenjang") || {}).value || "").trim(),
                 jenisKelas: document.getElementById("f-std-jenis").value,
                 tglMasuk: document.getElementById("f-std-masuk").value,
                 tglKeluar: tglKeluar,
@@ -2234,6 +2260,7 @@
                 ortuNama: item.ortuNama,
                 ortuWa: item.ortuWa,
                 programId: item.programId,
+                jenjang: item.jenjang || "",
                 jenisKelas: document.getElementById("f-promo-jenis").value,
                 tglMasuk: document.getElementById("f-promo-tgl").value,
                 tglKeluar: "",
@@ -2339,7 +2366,7 @@
         var totalStartMin = 8 * 60, totalEndMin = 21 * 60;
         var slotCount = (totalEndMin - totalStartMin) / 15;
         var isSingleDay = _calDay !== "ALL";
-        var ROOM_COL_W = 136;
+        var ROOM_COL_W = 158;
 
         var columns = [];
         var headerBlockHtml = "";
@@ -2429,23 +2456,38 @@
                 if (it.end <= totalStartMin || it.start >= totalEndMin) return "";
                 var cSt = Math.max(it.start, totalStartMin), cEn = Math.min(it.end, totalEndMin);
                 var topPx = ((cSt - totalStartMin) / 15) * ROW_HEIGHT_15M + 2;
-                var heightPx = Math.max(38, ((cEn - cSt) / 15) * ROW_HEIGHT_15M - 4);
+                var heightPx = Math.max(58, ((cEn - cSt) / 15) * ROW_HEIGHT_15M - 4);
                 var wPct = 100 / it.totalCols, lPct = it.col * wPct;
                 var prog = progsMap[ev.programId];
+                var progName = prog ? prog.nama : "Program";
+                var gradeLbl = window.tsDB.getSessionGradeLabel(ev);
+                var shortType = window.tsDB.formatShortClassType(ev.jenisKelas);
                 var ovCls = ev.isOverride ? (ev.isSwapOverride ? " is-swap-session" : " is-override-session") : "";
                 var colorCls = "col-" + (prog && prog.warnaTag ? prog.warnaTag : "orange") + ovCls + (ev.isCancelled ? " is-cancelled-session" : "");
                 var q = window.tsDB.getSessionQuota(ev);
                 var names = formatStaffNames(window.tsDB.getSlotTutors(ev), staffNameMap);
-                var topRightBadge = ev.isCancelled
-                    ? '<span class="cancel-pill-tag">' + esc(ev.cancelBadge) + '</span>'
-                    : (ev.isOverride ? '<span class="' + (ev.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(ev.overrideBadge) + '</span>' : window.tsDB.formatDurasiLabel(ev.durasiMenit));
+
+                var topRightPill = ev.isCancelled
+                    ? '<span class="cancel-pill-tag">' + (ev.cancelMode === "auto" ? "Auto-Cancel" : "Cancel") + '</span>'
+                    : (ev.isOverride
+                        ? '<span class="' + (ev.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + (ev.isSwapOverride ? "Tukar" : "Ulang") + '</span>'
+                        : '<span class="sched-ev-type-pill type-' + shortType.toLowerCase() + '">' + shortType + '</span>');
+
+                var quotaPill = '<span class="sched-ev-quota' + (q.isFull ? ' is-full' : '') + '">' + (q.isFull ? 'FULL ' : '') + q.filled + '/' + q.max + '</span>';
 
                 return '<div class="sched-event-block ' + colorCls + '" style="top:' + topPx + 'px; height:' + heightPx + 'px; left:calc(' + lPct + '% + 3px); width:calc(' + wPct + '% - 6px);" ' +
-                    'onclick="event.stopPropagation(); window.tsSiswaMutasi.openSessionInfoModal(\'' + esc(ev.baseScheduleId) + '\', \'' + esc(ev.occurrenceDate) + '\', \'' + esc(ev.overrideId || '') + '\')" title="Klik untuk info sesi, edit, tukar jadwal, atau cancel">' +
-                    '<div class="sched-ev-time"><span>⏰ ' + esc(ev.jamMulai) + '–' + window.tsDB.getSlotEndTime(ev) + '</span><span>' + topRightBadge + '</span></div>' +
-                    '<div class="sched-ev-title">' + esc((prog ? prog.nama : "Program") + " • " + (ev.jenisKelas || "Reguler")) + '</div>' +
-                    '<div class="sched-ev-meta">👩‍🏫 ' + esc(names) + '</div>' +
-                    (heightPx >= 76 ? '<div class="sched-ev-meta">👥 ' + q.filled + '/' + q.max + ' Siswa' + (q.isFull ? ' FULL' : '') + '</div>' : '') +
+                    'onclick="event.stopPropagation(); window.tsSiswaMutasi.openSessionInfoModal(\'' + esc(ev.baseScheduleId) + '\', \'' + esc(ev.occurrenceDate) + '\', \'' + esc(ev.overrideId || '') + '\')" ' +
+                    'title="' + esc(progName + (gradeLbl ? ' • ' + gradeLbl : '') + ' (' + (ev.jenisKelas || 'Reguler') + ') • ' + names + ' • ' + q.filled + '/' + q.max + ' siswa') + '">' +
+                    '<div class="sched-ev-head">' +
+                        '<span class="sched-ev-time-txt">' + esc(ev.jamMulai) + '–' + window.tsDB.getSlotEndTime(ev) + '</span>' +
+                        topRightPill +
+                    '</div>' +
+                    '<div class="sched-ev-prog">' + esc(progName) + '</div>' +
+                    (gradeLbl ? '<div class="sched-ev-grade">' + esc(gradeLbl) + '</div>' : '') +
+                    '<div class="sched-ev-foot">' +
+                        '<span class="sched-ev-tutor">' + esc(names) + '</span>' +
+                        quotaPill +
+                    '</div>' +
                 '</div>';
             }).join("");
 
@@ -2601,7 +2643,7 @@
                         '<div>🏫 <b>' + esc(s.sekolah || "-") + '</b></div>' +
                         '<div class="ts-text-muted" style="font-size:11px;">📍 ' + esc(s.alamat || "-") + '</div>' +
                     '</td>' +
-                    '<td><strong>' + esc(p ? p.nama : "-") + '</strong> • <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + esc(s.jenisKelas || "Reguler") + '</span><div class="ts-text-muted" style="font-size:11px; margin-top:2px;">' + (sesiList.length > 0 ? esc(sesiList.join(", ")) : "Belum masuk sesi") + '</div></td>' +
+                    '<td><strong>' + esc(p ? p.nama : "-") + '</strong>' + (s.jenjang ? ' <span class="ts-badge ts-badge-blue" style="font-size:10px;">🎓 ' + esc(s.jenjang) + '</span>' : '') + ' <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + esc(s.jenisKelas || "Reguler") + '</span><div class="ts-text-muted" style="font-size:11px; margin-top:2px;">' + (sesiList.length > 0 ? esc(sesiList.join(", ")) : "Belum masuk sesi") + '</div></td>' +
                     progressColHtml +
                     '<td>' + window.tsApp.formatTanggalIndo(s.tglMasuk) + '</td>' +
                     '<td>' + (s.tglKeluar ? window.tsApp.formatTanggalIndo(s.tglKeluar) : "-") + '</td>' +

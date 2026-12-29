@@ -553,10 +553,10 @@
     border-right: 2.5px solid #D4A97E;
 }
 
-/* 1 baris = 15 menit (22px) -> 1 jam = 88px, 1,5 jam = 132px */
+/* 1 baris = 15 menit (24px) -> 1 jam = 96px, 1,5 jam = 144px */
 .sched-time-tick {
-    height: 22px;
-    padding: 2px 7px 0 0;
+    height: 24px;
+    padding: 3px 7px 0 0;
     text-align: right;
     font-size: 9.5px;
     font-weight: 600;
@@ -582,7 +582,7 @@
 
 .sched-cal-col {
     flex: 1;
-    min-width: 125px;
+    min-width: 148px;
     position: relative;
     border-right: 1px solid #EFE3D5;
     background: #ffffff;
@@ -593,7 +593,7 @@
 }
 
 .sched-empty-cell {
-    height: 22px;
+    height: 24px;
     border-bottom: 1px dotted #F4EBE0;
     box-sizing: border-box;
     cursor: pointer;
@@ -626,37 +626,138 @@
     pointer-events: none;
 }
 
-/* BLOK KELAS TERISI DI KALENDER */
+/* BLOK KELAS TERISI DI KALENDER (DESAIN 2-SECOND SCANNABLE) */
 .sched-event-block {
     position: absolute;
     z-index: 5;
-    padding: 5px 8px;
-    border-radius: 10px;
+    padding: 6px 8px;
+    border-radius: 11px;
     box-sizing: border-box;
     cursor: pointer;
     overflow: hidden;
-    border-left: 4px solid var(--ts-brown);
-    box-shadow: 0 3px 10px rgba(92, 55, 28, 0.14);
-    transition: transform 0.14s, box-shadow 0.14s, z-index 0.14s;
+    border: 1px solid rgba(92, 55, 28, 0.12);
+    border-left: 4.5px solid var(--ts-brown);
+    box-shadow: 0 2px 8px rgba(43, 29, 18, 0.08);
+    transition: transform 0.14s ease, box-shadow 0.14s ease, z-index 0.14s;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    line-height: 1.24;
+    gap: 2.5px;
+    line-height: 1.2;
 }
 
 .sched-event-block:hover {
-    transform: scale(1.015);
-    box-shadow: 0 8px 18px rgba(92, 55, 28, 0.24);
-    z-index: 20;
+    transform: translateY(-1px) scale(1.015);
+    box-shadow: 0 8px 20px rgba(43, 29, 18, 0.2);
+    z-index: 25;
 }
 
-.sched-event-block.col-coral  { background: #FDECEB; border-left-color: #EA5B4F; color: #7C1D15; }
-.sched-event-block.col-orange { background: #FFF2E0; border-left-color: #F58A1F; color: #7A3B00; }
-.sched-event-block.col-teal   { background: #E6F7F1; border-left-color: #1D9A78; color: #0E5A45; }
-.sched-event-block.col-brown  { background: #F4E8DC; border-left-color: #5C371C; color: #3E2411; }
-.sched-event-block.col-blue   { background: #EEF2FF; border-left-color: #3B66F5; color: #1E3A8A; }
-.sched-event-block.col-purple { background: #F3E8FF; border-left-color: #9333EA; color: #581C87; }
-.sched-event-block.col-indigo { background: #E0E7FF; border-left-color: #4F46E5; color: #312E81; }
+.sched-event-block.col-coral  { background: linear-gradient(180deg, #FFF5F4 0%, #FDECEB 100%); border-color: #F7C6C2; border-left-color: #EA5B4F; color: #7C1D15; }
+.sched-event-block.col-orange { background: linear-gradient(180deg, #FFF9F0 0%, #FFF0D9 100%); border-color: #F9D29F; border-left-color: #F58A1F; color: #7A3B00; }
+.sched-event-block.col-teal   { background: linear-gradient(180deg, #F2FBF7 0%, #E3F6EE 100%); border-color: #A7E3CD; border-left-color: #1D9A78; color: #0E5A45; }
+.sched-event-block.col-brown  { background: linear-gradient(180deg, #FAF4EE 0%, #F2E4D6 100%); border-color: #DFC5AC; border-left-color: #5C371C; color: #3E2411; }
+.sched-event-block.col-blue   { background: linear-gradient(180deg, #F5F7FF 0%, #E8EEFF 100%); border-color: #C3D2FE; border-left-color: #3B66F5; color: #1E3A8A; }
+.sched-event-block.col-purple { background: linear-gradient(180deg, #FAF5FF 0%, #F1E3FF 100%); border-color: #DAB8FE; border-left-color: #9333EA; color: #581C87; }
+.sched-event-block.col-indigo { background: linear-gradient(180deg, #F3F5FF 0%, #E2E8FF 100%); border-color: #C2CBFD; border-left-color: #4F46E5; color: #312E81; }
+
+.sched-ev-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+}
+
+.sched-ev-time-txt {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: -0.1px;
+    opacity: 0.85;
+    white-space: nowrap;
+}
+
+.sched-ev-type-pill {
+    font-size: 8.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    padding: 1.5px 5.5px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    color: inherit;
+}
+
+.sched-ev-type-pill.type-priv { background: #FEF3C7; border-color: #F59E0B; color: #92400E; }
+.sched-ev-type-pill.type-int  { background: #FEE2E2; border-color: #EF4444; color: #991B1B; }
+
+.sched-ev-prog {
+    font-family: var(--ts-font-display);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.18;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sched-ev-grade {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    max-width: 100%;
+    padding: 1.5px 7px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.25;
+    background: rgba(255, 255, 255, 0.86);
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    color: var(--ts-brown-dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sched-ev-foot {
+    margin-top: auto;
+    padding-top: 3px;
+    border-top: 1px dashed rgba(0, 0, 0, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    min-width: 0;
+}
+
+.sched-ev-tutor {
+    font-size: 10.5px;
+    font-weight: 700;
+    opacity: 0.92;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 1;
+}
+
+.sched-ev-quota {
+    font-size: 9px;
+    font-weight: 800;
+    padding: 1px 5.5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.8);
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.sched-ev-quota.is-full {
+    background: #DC2626;
+    border-color: #DC2626;
+    color: #FFFFFF;
+}
 
 .sched-ev-time {
     font-size: 10px;
@@ -973,7 +1074,8 @@
     opacity: 0.85;
 }
 
-.sched-event-block.is-cancelled-session .sched-ev-title {
+.sched-event-block.is-cancelled-session .sched-ev-title,
+.sched-event-block.is-cancelled-session .sched-ev-prog {
     text-decoration: line-through;
     color: #6B7280 !important;
 }
