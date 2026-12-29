@@ -77,10 +77,13 @@
             collapsed: false,
             tpKode: "",
             tpLevel: "LOTS",
-            questions: []
+            questions: [],
+            slides: [],
+            activeSlide: 0
         }, b || {});
-        if (obj.type === "quiz") obj.sheetType = "media";
+        if (obj.type === "quiz" || obj.type === "pdf_slides") obj.sheetType = "media";
         if (!obj.sheetType) obj.sheetType = "a4";
+        if (!Array.isArray(obj.slides)) obj.slides = [];
         return obj;
     }
 
@@ -231,8 +234,12 @@
             ".rb-a4-editable ul, .rb-a4-editable ol { margin:0 0 0.45em 0; padding-left:1.5em; }" +
             ".rb-a4-editable.col-2 { border-left:2px dashed #CBD5E1; padding-left:22px; }" +
             ".rb-a4-editable img { max-width:100%; height:auto; border-radius:8px; margin:8px 0; }" +
-            ".rb-a4-editable table { width:100%; border-collapse:collapse; margin:10px 0; }" +
-            ".rb-a4-editable th, .rb-a4-editable td { border:1px solid #64748B; padding:6px 10px; vertical-align:top; }" +
+            ".rb-a4-editable table { width:auto; max-width:100%; border-collapse:collapse; margin:10px 0; }" +
+            ".rb-a4-editable th, .rb-a4-editable td { border:1px solid #64748B; padding:6px 10px; vertical-align:top; min-width:44px; }" +
+            ".rb-qf-rich { min-height:54px; max-height:220px; overflow-y:auto; padding:8px 11px; border:1.5px solid var(--ts-border); border-radius:10px; background:#FFFFFF; font-family:var(--ts-font-body); font-size:13.5px; line-height:1.5; outline:none; word-break:break-word; }" +
+            ".rb-qf-rich:focus { border-color:var(--ts-orange); box-shadow:0 0 0 3px rgba(245,138,31,0.16); }" +
+            ".rb-qf-rich.is-opt { min-height:36px; max-height:130px; padding:6px 10px; flex:1; }" +
+            ".rb-qf-rich img { max-width:100%; height:auto; border-radius:6px; margin:4px 0; }" +
             ".rb-a4-editable th { background:#F1F5F9; font-weight:800; }" +
             ".rb-callout-box { background:#FFF7EC; border-left:4px solid var(--ts-orange); border-radius:8px; padding:12px 16px; margin:10px 0; }" +
 
@@ -498,6 +505,27 @@
     // =========================================================================
     // 4. KANVAS CORET (DRAW LAYER) PER CONTENT BLOCK
     // =========================================================================
+    function getDrawingSourceForBlock(b) {
+        if (!b) return "";
+        if (b.type === "pdf_slides") {
+            var sls = Array.isArray(b.slides) ? b.slides : [];
+            var sIdx = Math.max(0, Math.min(sls.length - 1, Number(b.activeSlide) || 0));
+            return (sls[sIdx] && sls[sIdx].drawing) ? sls[sIdx].drawing : "";
+        }
+        return b.drawing || "";
+    }
+
+    function setDrawingSourceForBlock(b, dataUrl) {
+        if (!b) return;
+        if (b.type === "pdf_slides") {
+            var sls = Array.isArray(b.slides) ? b.slides : [];
+            var sIdx = Math.max(0, Math.min(sls.length - 1, Number(b.activeSlide) || 0));
+            if (sls[sIdx]) sls[sIdx].drawing = dataUrl;
+        } else {
+            b.drawing = dataUrl;
+        }
+    }
+
     function initDrawCanvasesForSlug(slug) {
         var blocks = getBlocksForSlug(slug);
         blocks.forEach(function(b, idx) {
@@ -512,10 +540,11 @@
             var ctx2d = cvs.getContext("2d");
             ctx2d.clearRect(0, 0, w, h);
 
-            if (b.drawing) {
+            var drawSrc = getDrawingSourceForBlock(b);
+            if (drawSrc) {
                 var img = new Image();
                 img.onload = function() { ctx2d.drawImage(img, 0, 0, w, h); };
-                img.src = b.drawing;
+                img.src = drawSrc;
             }
 
             if (cvs.getAttribute("data-bound") === "1") return;
@@ -566,7 +595,7 @@
                 try { cvs.releasePointerCapture(ev.pointerId); } catch (e) {}
                 var list = getBlocksForSlug(slug);
                 if (list[idx]) {
-                    list[idx].drawing = cvs.toDataURL("image/png");
+                    setDrawingSourceForBlock(list[idx], cvs.toDataURL("image/png"));
                     saveBlocksForSlug(slug, list, true);
                 }
             }
@@ -762,7 +791,8 @@
 
             var cardsHtml = blocks.map(function(b, idx) {
                 var isQuiz = (b.type === "quiz");
-                var isA4 = (!isQuiz && b.sheetType !== "media");
+                var isPdfSlides = (b.type === "pdf_slides");
+                var isA4 = (!isQuiz && !isPdfSlides && b.sheetType !== "media");
                 var shellCls = "rb-sheet-shell " + (isA4 ? "is-a4" : "is-media") + (!isPreview ? " is-edit-guides" : "");
 
                 var tpOpts = '<option value="">-- Tautkan Kode TP --</option>' + (ctx.tpList || []).map(function(tp) {
@@ -779,12 +809,13 @@
                     ? '<div class="rb-a4-strip">' +
                         '<div class="rb-a4-strip-left">' +
                             (isQuiz ? '<select class="rb-strip-sel lvl" onchange="window.tsRbBlocks.setBlockMeta(' + idx + ',\'tpLevel\',this.value)">' + lvlOpts + '</select><span class="rb-badge-fit">🔗 Sync Bank Soal (' + (b.questions ? b.questions.length : 0) + ')</span>' : '') +
+                            (isPdfSlides ? '<span class="rb-badge-fit">📄 Slide PDF (' + (b.slides ? b.slides.length : 0) + ' Hal)</span>' : '') +
                         '</div>' +
                         '<div class="rb-a4-strip-right">' +
                             (isA4 ? '<span id="rb-a4-badge-' + idx + '" class="rb-badge-fit">✅ Pas 1 Hal A4</span>' : '') +
                             (isA4 ? '<button type="button" id="rb-a4-split-' + idx + '" class="rb-strip-pill is-split" style="display:none;" onclick="window.tsRbBlocks.splitOverflowToNextSheet(' + idx + ')">✂️ Pisah ke Lembar Baru</button>' : '') +
                             '<button type="button" class="rb-strip-pill" onclick="window.tsRbBlocks.openPresentMode(' + idx + ')">🖥️ 1-Page</button>' +
-                            (!isQuiz ? '<button type="button" class="rb-strip-pill" onclick="window.tsRbBlocks.toggleSheetType(' + idx + ')">' + (isA4 ? '🔄 Jadikan Blok Media' : '🔄 Jadikan A4 Landscape') + '</button>' : '') +
+                            (!isQuiz && !isPdfSlides ? '<button type="button" class="rb-strip-pill" onclick="window.tsRbBlocks.toggleSheetType(' + idx + ')">' + (isA4 ? '🔄 Jadikan Blok Media' : '🔄 Jadikan A4 Landscape') + '</button>' : '') +
                         '</div>' +
                       '</div>'
                     : '';
@@ -807,7 +838,7 @@
                             '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="padding:2px 8px;" onclick="window.tsRbBlocks.toggleCollapse(' + idx + ')">' + (b.collapsed ? '▸' : '▾') + '</button>' +
                             (!isPreview
                                 ? '<input type="text" class="rb-blk-title-inp" value="' + esc(b.title || "") + '" placeholder="Judul Materi..." onchange="window.tsRbBlocks.setBlockMeta(' + idx + ',\'title\',this.value)">'
-                                : '<strong style="font-size:16px; color:#072531; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || (isQuiz ? "Kuis Pemahaman" : "Materi")) + '</strong>') +
+                                : '<strong style="font-size:16px; color:#072531; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || (isQuiz ? "Kuis Pemahaman" : (isPdfSlides ? "Slide PDF" : "Materi"))) + '</strong>') +
                         '</div>' +
                         (!isPreview
                             ? '<div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">' +
@@ -816,7 +847,7 @@
                                 '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.moveBlock(' + idx + ',-1)" title="Geser Naik" ' + (idx === 0 ? 'disabled' : '') + '>⬆</button>' +
                                 '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.moveBlock(' + idx + ',1)" title="Geser Turun" ' + (idx === blocks.length - 1 ? 'disabled' : '') + '>⬇</button>' +
                                 '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.openBlockSettingsModal(' + idx + ')" title="Setting Kertas &amp; Pola">⚙️ Setting</button>' +
-                                (!isQuiz ? '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.toggleTwoCols(' + idx + ')">' + (b.cols === 2 ? '▭ 1 Kolom' : '◫ 2 Kolom') + '</button>' : '') +
+                                (!isQuiz && !isPdfSlides ? '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.toggleTwoCols(' + idx + ')">' + (b.cols === 2 ? '▭ 1 Kolom' : '◫ 2 Kolom') + '</button>' : '') +
                                 '<button type="button" class="rb-blk-ctrl-btn danger" onclick="window.tsRbBlocks.deleteBlock(' + idx + ')">🗑️ Delete</button>' +
                               '</div></div>'
                             : '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">' +
@@ -832,6 +863,31 @@
 
                     if (isQuiz) {
                         innerStage = '<div id="rb-stage-' + idx + '" class="rb-paper-stage"><div id="rb-a4-body-' + idx + '" class="rb-a4-body" style="' + bodyStyle + '">' + renderQuizBlockBodyHtml(ctx, b, idx, isPreview) + '</div></div>';
+                    } else if (isPdfSlides) {
+                        var slidesArr = Array.isArray(b.slides) ? b.slides : [];
+                        var sIdx = Math.max(0, Math.min(slidesArr.length - 1, Number(b.activeSlide) || 0));
+                        var curSlide = slidesArr[sIdx] || { bg: "", drawing: "" };
+                        innerStage =
+                            '<div class="rb-pdf-slide-bar">' +
+                                '<div style="display:flex; align-items:center; gap:6px;">' +
+                                    '<button type="button" ' + (sIdx <= 0 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.stepPdfSlide(' + idx + ',-1)">◀ Prev</button>' +
+                                    '<span style="font-weight:800; color:#FBC02D; display:inline-flex; align-items:center; gap:4px;">Hal ' +
+                                        '<input type="number" min="1" max="' + Math.max(1, slidesArr.length) + '" value="' + (slidesArr.length > 0 ? (sIdx + 1) : 0) + '" style="width:42px; text-align:center; font-weight:800; background:rgba(255,255,255,0.16); color:#FBC02D; border:1px solid rgba(255,255,255,0.3); border-radius:5px; padding:2px;" onchange="window.tsRbBlocks.jumpPdfSlide(' + idx + ', this.value)"> / ' + slidesArr.length +
+                                    '</span>' +
+                                    '<button type="button" ' + (sIdx >= slidesArr.length - 1 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.stepPdfSlide(' + idx + ',1)">Next ▶</button>' +
+                                '</div>' +
+                                '<div style="font-weight:700; color:#E2E8F0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:340px;">📄 ' + esc(b.title || "Dokumen PDF") + '</div>' +
+                                '<div style="display:flex; align-items:center; gap:5px;">' +
+                                    '<button type="button" style="background:#FEF08A; color:#072531; border-color:#FACC15;" onclick="window.tsRbBlocks.toggleDrawMode()">🖍️ Draw</button>' +
+                                    '<button type="button" style="background:#0284C7; border-color:#38BDF8;" onclick="window.tsRbBlocks.openPresentMode(' + idx + ')">🖥️ 1-Page</button>' +
+                                '</div>' +
+                            '</div>' +
+                            '<div id="rb-stage-' + idx + '" class="rb-pdf-slide-stage">' +
+                                (curSlide.bg
+                                    ? '<img class="rb-pdf-slide-img" src="' + esc(curSlide.bg) + '" alt="Halaman ' + (sIdx + 1) + '" onload="window.tsRbBlocks.reinitDrawForSlug(\'' + slugJs + '\')">'
+                                    : '<div class="ts-text-muted" style="padding:40px;">Slide PDF kosong.</div>') +
+                                '<canvas id="rb-draw-cvs-' + idx + '" class="rb-draw-canvas' + (_drawMode ? ' active' : '') + '"></canvas>' +
+                            '</div>';
                     } else {
                         var is2 = (b.cols === 2);
                         var editAttr1 = isPreview ? '' : ' contenteditable="true" onfocus="window.tsRbBlocks.setActiveTarget(' + idx + ',1)" oninput="window.tsRbBlocks.onEditBlockHtml(\'' + slugJs + '\',' + idx + ',1,this)"';
@@ -1029,12 +1085,12 @@
             e.preventDefault();
             var cols = Math.max(1, Math.min(10, parseInt((document.getElementById("rb-tbl-cols") || {}).value, 10) || 3));
             var rows = Math.max(1, Math.min(20, parseInt((document.getElementById("rb-tbl-rows") || {}).value, 10) || 3));
-            var h = '<table><thead><tr>';
-            for (var c = 1; c <= cols; c++) h += '<th>Kolom ' + c + '</th>';
+            var h = '<table style="width:auto; table-layout:fixed;"><thead><tr>';
+            for (var c = 1; c <= cols; c++) h += '<th style="width:130px;">Kolom ' + c + '</th>';
             h += '</tr></thead><tbody>';
             for (var r = 1; r < rows; r++) {
                 h += '<tr>';
-                for (var c2 = 1; c2 <= cols; c2++) h += '<td><br></td>';
+                for (var c2 = 1; c2 <= cols; c2++) h += '<td style="width:130px;"><br></td>';
                 h += '</tr>';
             }
             h += '</tbody></table><p><br></p>';
@@ -1120,13 +1176,42 @@
             rerenderPage();
         },
         setDrawSize: function(sz) { _drawSize = parseInt(sz, 10) || 3; },
+        reinitDrawForSlug: function(slug) {
+            initDrawCanvasesForSlug(slug);
+        },
+
+        stepPdfSlide: function(bIdx, delta) {
+            var ctx = window.tsRuangBelajar.getActivePageContext(); if (!ctx) return;
+            var blocks = getBlocksForSlug(ctx.page.slug);
+            var b = blocks[bIdx];
+            if (!b || b.type !== "pdf_slides" || !Array.isArray(b.slides) || b.slides.length === 0) return;
+            var next = Math.max(0, Math.min(b.slides.length - 1, (Number(b.activeSlide) || 0) + delta));
+            if (next === b.activeSlide) return;
+            b.activeSlide = next;
+            _activeBlockIdx = bIdx;
+            saveBlocksForSlug(ctx.page.slug, blocks, true);
+            rerenderPage();
+        },
+
+        jumpPdfSlide: function(bIdx, pageOneBased) {
+            var ctx = window.tsRuangBelajar.getActivePageContext(); if (!ctx) return;
+            var blocks = getBlocksForSlug(ctx.page.slug);
+            var b = blocks[bIdx];
+            if (!b || b.type !== "pdf_slides" || !Array.isArray(b.slides) || b.slides.length === 0) return;
+            var target = Math.max(0, Math.min(b.slides.length - 1, (parseInt(pageOneBased, 10) || 1) - 1));
+            b.activeSlide = target;
+            _activeBlockIdx = bIdx;
+            saveBlocksForSlug(ctx.page.slug, blocks, true);
+            rerenderPage();
+        },
+
         clearActiveBlockDrawing: function() {
             var ctx = window.tsRuangBelajar.getActivePageContext();
             if (!ctx) return;
             var blocks = getBlocksForSlug(ctx.page.slug);
             var idx = Math.max(0, Math.min(blocks.length - 1, _activeBlockIdx));
             if (blocks[idx]) {
-                blocks[idx].drawing = "";
+                setDrawingSourceForBlock(blocks[idx], "");
                 saveBlocksForSlug(ctx.page.slug, blocks, true);
                 window.tsApp.toast("Coretan pada blok #" + (idx + 1) + " dibersihkan.", "");
                 rerenderPage();
@@ -1306,26 +1391,56 @@
             var inp = document.getElementById("rb-media-file");
             var file = inp && inp.files ? inp.files[0] : null;
             if (!file) return;
-            var cap = ((document.getElementById("rb-media-caption") || {}).value || "").trim() || file.name;
+            var rawCap = ((document.getElementById("rb-media-caption") || {}).value || "").trim();
+            var cap = rawCap || file.name;
             var btn = document.getElementById("rb-media-submit");
             var st = document.getElementById("rb-media-status");
             if (btn) btn.disabled = true;
-            if (st) st.textContent = "⏳ Mengunggah \"" + file.name + "\" ke Cloudinary...";
 
             try {
+                // 1. JIKA FILE PDF -> KONVERSI JADI SLIDE GAMBAR ALA MARDIKAWAN (BEBAS 401 ACL CLOUDINARY)
+                var isPdf = (file.type === "application/pdf") || /\.pdf$/i.test(file.name || "");
+                if (isPdf) {
+                    if (!window.tsRbEditorPro || typeof window.tsRbEditorPro.convertPdfToSlides !== "function") {
+                        throw new Error("Modul konverter PDF belum siap. Refresh halaman lalu coba lagi.");
+                    }
+                    var converted = await window.tsRbEditorPro.convertPdfToSlides(file, function(msg) {
+                        if (st) st.textContent = msg;
+                    });
+                    var ctx = window.tsRuangBelajar && window.tsRuangBelajar.getActivePageContext();
+                    if (!ctx) throw new Error("Halaman aktif tidak ditemukan.");
+                    var blocks = getBlocksForSlug(ctx.page.slug);
+                    var pos = Math.max(0, Math.min(blocks.length, _activeBlockIdx + 1));
+                    var ref = blocks[_activeBlockIdx];
+                    blocks.splice(pos, 0, normalizeBlock({
+                        id: "blk_pdf_" + Date.now(),
+                        type: "pdf_slides",
+                        sheetType: "media",
+                        title: rawCap || converted.title || "Slide PDF",
+                        slides: converted.slides,
+                        activeSlide: 0,
+                        tpKode: ref ? (ref.tpKode || "") : ""
+                    }));
+                    _activeBlockIdx = pos;
+                    saveBlocksForSlug(ctx.page.slug, blocks, true);
+                    window.tsApp.closeModal("modal-ts-dynamic");
+                    window.tsApp.toast("✅ PDF berhasil dikonversi menjadi " + converted.slides.length + " halaman slide!", "success");
+                    rerenderPage();
+                    return;
+                }
+
+                if (st) st.textContent = "⏳ Mengunggah \"" + file.name + "\" ke Cloudinary...";
                 var up = await uploadFileToCloudinary(file);
                 var htmlSnippet = "";
-                var isVideoOrPdf = false;
+                var isVideo = false;
                 if (file.type.indexOf("image/") === 0 || up.resourceType === "image") {
-                    htmlSnippet = '<div class="rb-media-embed" contenteditable="false"><img src="' + esc(up.url) + '" alt="' + esc(cap) + '" style="width:100%; max-height:460px; object-fit:contain; background:#fff; display:block;"><div class="rb-media-cap"><span>🖼️ ' + esc(cap) + '</span><a href="' + esc(up.url) + '" target="_blank" rel="noopener">Full ↗</a></div></div><p><br></p>';
-                } else if (file.type.indexOf("video/") === 0 || up.resourceType === "video") {
-                    isVideoOrPdf = true;
-                    htmlSnippet = '<div class="rb-media-embed" contenteditable="false"><video src="' + esc(up.url) + '" controls></video><div class="rb-media-cap"><span>🎬 ' + esc(cap) + '</span><a href="' + esc(up.url) + '" target="_blank" rel="noopener">Unduh ↗</a></div></div><p><br></p>';
+                    // Sisipkan <img> langsung agar bisa di-resize lewat sudut kanan bawah & toolbar gambar
+                    htmlSnippet = '<img src="' + esc(up.url) + '" alt="' + esc(cap) + '" style="width:420px; max-width:100%; height:auto; display:block; margin:10px auto; border-radius:8px;"><p><br></p>';
                 } else {
-                    isVideoOrPdf = true;
-                    htmlSnippet = '<div class="rb-media-embed" contenteditable="false"><iframe src="' + esc(up.url) + '"></iframe><div class="rb-media-cap"><span>📕 ' + esc(cap) + '</span><a href="' + esc(up.url) + '" target="_blank" rel="noopener">Buka PDF ↗</a></div></div><p><br></p>';
+                    isVideo = true;
+                    htmlSnippet = '<div class="rb-media-embed" contenteditable="false"><video src="' + esc(up.url) + '" controls></video><div class="rb-media-cap"><span>🎬 ' + esc(cap) + '</span><a href="' + esc(up.url) + '" target="_blank" rel="noopener">Unduh ↗</a></div></div><p><br></p>';
                 }
-                insertHtmlIntoActiveBlock(htmlSnippet, isVideoOrPdf);
+                insertHtmlIntoActiveBlock(htmlSnippet, isVideo);
                 window.tsApp.closeModal("modal-ts-dynamic");
                 window.tsApp.toast("✅ Media berhasil diunggah ke Cloudinary!", "success");
             } catch (err) {
@@ -1377,6 +1492,40 @@
             });
         },
 
+        pickImgForQForm: function(targetId) {
+            var inp = document.getElementById("rb-qf-img-inp");
+            if (!inp) {
+                inp = document.createElement("input");
+                inp.type = "file";
+                inp.id = "rb-qf-img-inp";
+                inp.accept = "image/*";
+                inp.style.display = "none";
+                document.body.appendChild(inp);
+            }
+            inp.onchange = async function() {
+                var f = this.files && this.files[0];
+                this.value = "";
+                if (!f) return;
+                var box = document.getElementById(targetId);
+                if (!box) return;
+                window.tsApp.toast("⏳ Mengunggah gambar ke Cloudinary...", "");
+                try {
+                    var url = (window.tsRbEditorPro && typeof window.tsRbEditorPro.uploadCompressedImage === "function")
+                        ? await window.tsRbEditorPro.uploadCompressedImage(f)
+                        : (await uploadFileToCloudinary(f)).url;
+                    var img = document.createElement("img");
+                    img.src = url;
+                    img.alt = "Gambar Soal";
+                    img.style.cssText = "width:320px; max-width:100%; height:auto; display:block; margin:6px 0; border-radius:6px;";
+                    box.appendChild(img);
+                    window.tsApp.toast("🖼️ Gambar masuk! Klik gambar untuk atur ukuran.", "success");
+                } catch (err) {
+                    window.tsApp.toast("❌ Gagal upload gambar.", "error");
+                }
+            };
+            inp.click();
+        },
+
         openQuestionFormModal: function(bIdx, qIdx) {
             var ctx = window.tsRuangBelajar.getActivePageContext(); if (!ctx) return;
             var b = getBlocksForSlug(ctx.page.slug)[bIdx]; if (!b) return;
@@ -1389,16 +1538,26 @@
                 correct: (q && Array.isArray(q.correct)) ? q.correct.slice() : ["A"]
             };
 
+            var qHtmlInit = q ? String(q.question || "").replace(/^soal\s*:\s*/i, "").trim() : "";
+            var expHtmlInit = q ? String(q.explanation || "").trim() : "";
+
             var html =
                 '<form onsubmit="window.tsRbBlocks.saveQuestionForm(event)">' +
+                    '<div style="background:#F0F9FF; border:1px dashed #38BDF8; border-radius:9px; padding:7px 11px; font-size:11.5px; color:#0369A1; margin-bottom:10px;">💡 Langsung <b>Paste Gambar (Ctrl/Cmd+V)</b> atau klik <b>🖼️</b> di kotak Pertanyaan, Opsi, maupun Pembahasan. Klik gambar untuk atur ukuran / geser!</div>' +
                     '<div class="ts-form-group"><label class="ts-label">Tipe Soal *</label><select id="rb-qf-type" class="ts-select" onchange="window.tsRbBlocks.onQFormTypeChange()"><option value="PG"' + (tipe === "PG" ? " selected" : "") + '>Pilihan Ganda (PG)</option><option value="PGK"' + (tipe === "PGK" ? " selected" : "") + '>Pilihan Ganda Kompleks (PGK)</option><option value="IS"' + (tipe === "IS" ? " selected" : "") + '>Isian Singkat (IS)</option><option value="Essay"' + (tipe === "Essay" ? " selected" : "") + '>Uraian / Essay</option></select></div>' +
-                    '<div class="ts-form-group"><label class="ts-label">Pertanyaan *</label><textarea id="rb-qf-q" class="ts-textarea" rows="3" required>' + esc(q ? String(q.question || "").replace(/<br\s*\/?>/gi, "\n") : "") + '</textarea></div>' +
+                    '<div class="ts-form-group">' +
+                        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;"><label class="ts-label" style="margin:0;">Pertanyaan *</label><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsRbBlocks.pickImgForQForm(\'rb-qf-q\')">🖼️ Sisip Gambar</button></div>' +
+                        '<div id="rb-qf-q" class="rb-qf-rich" contenteditable="true">' + qHtmlInit + '</div>' +
+                    '</div>' +
                     '<div id="rb-qf-opts-wrap" class="ts-form-group"><label class="ts-label">Opsi Jawaban (Pilih Kunci Benar)</label><div id="rb-qf-opts-list" style="display:flex; flex-direction:column; gap:6px;"></div></div>' +
                     '<div id="rb-qf-key-wrap" class="ts-form-group" style="display:none;"><label class="ts-label">Kunci Jawaban (Pisahkan variasi dgn |)</label><input type="text" id="rb-qf-key" class="ts-input" value="' + esc(q && Array.isArray(q.correct) ? q.correct.join(" | ") : "") + '"></div>' +
-                    '<div class="ts-form-group"><label class="ts-label">Pembahasan (Opsional)</label><textarea id="rb-qf-exp" class="ts-textarea" rows="2">' + esc(q ? (q.explanation || "") : "") + '</textarea></div>' +
-                    '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Soal</button></div>' +
+                    '<div class="ts-form-group">' +
+                        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;"><label class="ts-label" style="margin:0;">Pembahasan (Opsional)</label><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsRbBlocks.pickImgForQForm(\'rb-qf-exp\')">🖼️ Sisip Gambar</button></div>' +
+                        '<div id="rb-qf-exp" class="rb-qf-rich" contenteditable="true" style="min-height:48px;">' + expHtmlInit + '</div>' +
+                    '</div>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsRbEditorPro && window.tsRbEditorPro.hideImageOverlays(); window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Soal</button></div>' +
                 '</form>';
-            window.tsApp.openDynamicModal(q ? ("✏️ Edit Soal #" + (qIdx + 1)) : "➕ Tambah Soal Kuis", html, 620);
+            window.tsApp.openDynamicModal(q ? ("✏️ Edit Soal #" + (qIdx + 1)) : "➕ Tambah Soal Kuis", html, 680);
             this.onQFormTypeChange();
         },
 
@@ -1414,23 +1573,38 @@
             list.innerHTML = _qFormState.options.map(function(txt, i) {
                 var lbl = String.fromCharCode(65 + i);
                 var ck = _qFormState.correct.indexOf(lbl) !== -1;
+                var optId = "rb-qf-opt-" + lbl;
                 var ctrl = tipe === "PGK"
-                    ? '<input type="checkbox" class="rb-qf-chk" value="' + lbl + '"' + (ck ? " checked" : "") + ' style="width:17px; height:17px; accent-color:var(--ts-teal);">'
-                    : '<input type="radio" name="rb-qf-rad" class="rb-qf-rad" value="' + lbl + '"' + (ck ? " checked" : "") + ' style="width:17px; height:17px; accent-color:var(--ts-teal);">';
-                return '<div style="display:flex; align-items:center; gap:7px;">' + ctrl + '<b style="width:18px;">' + lbl + '.</b><input type="text" class="ts-input rb-qf-opt-inp" data-lbl="' + lbl + '" value="' + esc(txt) + '" placeholder="Isi opsi ' + lbl + '..." style="padding:7px 10px;"></div>';
+                    ? '<input type="checkbox" class="rb-qf-chk" value="' + lbl + '"' + (ck ? " checked" : "") + ' style="width:17px; height:17px; margin-top:8px; accent-color:var(--ts-teal); flex-shrink:0;">'
+                    : '<input type="radio" name="rb-qf-rad" class="rb-qf-rad" value="' + lbl + '"' + (ck ? " checked" : "") + ' style="width:17px; height:17px; margin-top:8px; accent-color:var(--ts-teal); flex-shrink:0;">';
+                return '<div style="display:flex; align-items:flex-start; gap:7px;">' +
+                    ctrl +
+                    '<b style="width:18px; margin-top:7px; flex-shrink:0;">' + lbl + '.</b>' +
+                    '<div id="' + optId + '" class="rb-qf-rich is-opt rb-qf-opt-inp" contenteditable="true" data-lbl="' + lbl + '">' + (txt || "") + '</div>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="margin-top:4px;" onclick="window.tsRbBlocks.pickImgForQForm(\'' + optId + '\')" title="Sisip Gambar ke Opsi ' + lbl + '">🖼️</button>' +
+                '</div>';
             }).join("");
         },
 
         saveQuestionForm: function(e) {
             e.preventDefault();
+            if (window.tsRbEditorPro) window.tsRbEditorPro.hideImageOverlays();
             var tipe = (document.getElementById("rb-qf-type") || {}).value || "PG";
-            var qTxt = ((document.getElementById("rb-qf-q") || {}).value || "").trim().replace(/\r?\n/g, "<br>");
-            var expTxt = ((document.getElementById("rb-qf-exp") || {}).value || "").trim();
-            if (!qTxt) return;
+            var qEl = document.getElementById("rb-qf-q");
+            var expEl = document.getElementById("rb-qf-exp");
+            var cleanRich = function(el) {
+                if (!el) return "";
+                return el.innerHTML.replace(/\u200B/g, "").replace(/^(&nbsp;|\s|<br\s*\/?>)+|(&nbsp;|\s|<br\s*\/?>)+$/gi, "").trim();
+            };
+            var qTxt = cleanRich(qEl).replace(/^soal\s*:\s*/i, "").trim();
+            var expTxt = cleanRich(expEl);
+            if (!qTxt) { window.tsApp.toast("Pertanyaan tidak boleh kosong.", "error"); return; }
+
             var qObj = { type: tipe, question: qTxt, options: [], correct: [], explanation: expTxt };
             if (tipe === "PG" || tipe === "PGK") {
                 document.querySelectorAll(".rb-qf-opt-inp").forEach(function(el) {
-                    var t = el.value.trim(); if (t) qObj.options.push({ label: el.getAttribute("data-lbl"), text: t });
+                    var t = cleanRich(el);
+                    if (t) qObj.options.push({ label: el.getAttribute("data-lbl"), text: t });
                 });
                 if (qObj.options.length < 2) { window.tsApp.toast("Isi minimal 2 opsi jawaban.", "error"); return; }
                 if (tipe === "PG") {
@@ -2014,7 +2188,17 @@
         clearPresentDraw: function() {
             var blocks = getBlocksForSlug(_presentSlug);
             if (!blocks[_presentIdx]) return;
-            blocks[_presentIdx].drawing = "";
+            setDrawingSourceForBlock(blocks[_presentIdx], "");
+            saveBlocksForSlug(_presentSlug, blocks, true);
+            this.renderPresentOverlay();
+        },
+        stepPresentPdfSlide: function(delta) {
+            if (!_presentActive) return;
+            var blocks = getBlocksForSlug(_presentSlug), b = blocks[_presentIdx];
+            if (!b || b.type !== "pdf_slides" || !Array.isArray(b.slides) || b.slides.length === 0) return;
+            var next = Math.max(0, Math.min(b.slides.length - 1, (Number(b.activeSlide) || 0) + delta));
+            if (next === b.activeSlide) return;
+            b.activeSlide = next;
             saveBlocksForSlug(_presentSlug, blocks, true);
             this.renderPresentOverlay();
         },
@@ -2029,10 +2213,11 @@
             var ctx2d = cvs.getContext("2d");
             ctx2d.clearRect(0, 0, w, h);
 
-            if (b.drawing) {
+            var drawSrc = getDrawingSourceForBlock(b);
+            if (drawSrc) {
                 var img = new Image();
                 img.onload = function() { ctx2d.drawImage(img, 0, 0, w, h); };
-                img.src = b.drawing;
+                img.src = drawSrc;
             }
             if (!_presentDrawActive) return;
 
@@ -2070,7 +2255,7 @@
                 try { cvs.releasePointerCapture(ev.pointerId); } catch (e) {}
                 var list = getBlocksForSlug(_presentSlug);
                 if (list[idx]) {
-                    list[idx].drawing = cvs.toDataURL("image/png");
+                    setDrawingSourceForBlock(list[idx], cvs.toDataURL("image/png"));
                     saveBlocksForSlug(_presentSlug, list, true);
                 }
             }
@@ -2085,15 +2270,31 @@
             if (!ov) { ov = document.createElement("div"); ov.id = "rb-focus-overlay"; document.body.appendChild(ov); }
 
             var isA4 = (b.type === "text" && b.sheetType !== "media");
+            var isPdf = (b.type === "pdf_slides");
+            var pdfSlides = isPdf && Array.isArray(b.slides) ? b.slides : [];
+            var pdfIdx = isPdf ? Math.max(0, Math.min(pdfSlides.length - 1, Number(b.activeSlide) || 0)) : 0;
             var footerLeft = ctx ? (ctx.babTitle && ctx.babTitle !== ctx.page.title ? (ctx.babTitle + ": " + ctx.page.title) : ctx.page.title) : "Ruang Belajar";
 
-            var inner = b.type === "quiz"
-                ? '<div class="rb-quiz-start" style="margin:auto; width:min(680px, 100%);"><div style="font-size:38px; margin-bottom:8px;">🧩</div><h2 style="color:#fff; margin:0 0 14px;">' + esc(b.title || "Kuis Pemahaman") + '</h2><button type="button" class="ts-btn ts-btn-gold" onclick="window.tsRbBlocks.closePresentMode(); window.tsRbBlocks.startFocusQuiz(' + _presentIdx + ')">🚀 Mulai Kuis (' + (b.questions ? b.questions.length : 0) + ' Soal)</button></div>'
-                : '<canvas id="rb-pres-cvs" class="rb-draw-canvas' + (_presentDrawActive ? ' active' : '') + '"></canvas>' +
-                  '<div class="rb-cols-grid' + (b.cols === 2 ? ' cols-2' : '') + '" style="flex:1;"><div>' + (b.html || "") + '</div>' + (b.cols === 2 ? '<div class="col-2">' + (b.html2 || "") + '</div>' : '') + '</div>' +
-                  (isA4 ? '<div class="rb-slide-footer"><span>' + esc(footerLeft) + '</span><b>Halaman ' + (_presentIdx + 1) + '</b></div>' : '');
+            var inner = "";
+            if (b.type === "quiz") {
+                inner = '<div class="rb-quiz-start" style="margin:auto; width:min(680px, 100%);"><div style="font-size:38px; margin-bottom:8px;">🧩</div><h2 style="color:#fff; margin:0 0 14px;">' + esc(b.title || "Kuis Pemahaman") + '</h2><button type="button" class="ts-btn ts-btn-gold" onclick="window.tsRbBlocks.closePresentMode(); window.tsRbBlocks.startFocusQuiz(' + _presentIdx + ')">🚀 Mulai Kuis (' + (b.questions ? b.questions.length : 0) + ' Soal)</button></div>';
+            } else if (isPdf) {
+                var curBg = (pdfSlides[pdfIdx] && pdfSlides[pdfIdx].bg) || "";
+                inner =
+                    '<canvas id="rb-pres-cvs" class="rb-draw-canvas' + (_presentDrawActive ? ' active' : '') + '"></canvas>' +
+                    (curBg
+                        ? '<img src="' + esc(curBg) + '" style="width:100%; height:auto; max-height:calc(100dvh - 82px); object-fit:contain; display:block; margin:auto;" onload="window.tsRbBlocks._bindPresentDrawCanvas(window.tsDB.get(\'rbContents\')[\'' + escJs(_presentSlug) + '\'][' + _presentIdx + '],' + _presentIdx + ')">'
+                        : '<div class="ts-text-muted" style="margin:auto;">Slide PDF kosong.</div>');
+            } else {
+                inner =
+                    '<canvas id="rb-pres-cvs" class="rb-draw-canvas' + (_presentDrawActive ? ' active' : '') + '"></canvas>' +
+                    '<div class="rb-cols-grid' + (b.cols === 2 ? ' cols-2' : '') + '" style="flex:1;"><div>' + (b.html || "") + '</div>' + (b.cols === 2 ? '<div class="col-2">' + (b.html2 || "") + '</div>' : '') + '</div>' +
+                    (isA4 ? '<div class="rb-slide-footer"><span>' + esc(footerLeft) + '</span><b>Halaman ' + (_presentIdx + 1) + '</b></div>' : '');
+            }
 
-            var sheetStyle = 'background:' + esc(b.bg || "#ffffff") + '; color:' + esc(b.color || "#1e293b") + ';';
+            var sheetStyle = isPdf
+                ? 'background:#ffffff; padding:8px; justify-content:center;'
+                : ('background:' + esc(b.bg || "#ffffff") + '; color:' + esc(b.color || "#1e293b") + ';');
 
             var drawBarHtml = _presentDrawActive
                 ? '<div class="rb-pres-draw-bar">' +
@@ -2120,6 +2321,13 @@
                   '</div>'
                 : '';
 
+            var pdfNavHtml = isPdf && pdfSlides.length > 1
+                ? '<button type="button" class="rb-pnav-btn" ' + (pdfIdx <= 0 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.stepPresentPdfSlide(-1)">◀ Slide</button>' +
+                  '<span style="font-size:11px; font-weight:800; color:#FDE047; padding:0 4px;">PDF ' + (pdfIdx + 1) + '/' + pdfSlides.length + '</span>' +
+                  '<button type="button" class="rb-pnav-btn" ' + (pdfIdx >= pdfSlides.length - 1 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.stepPresentPdfSlide(1)">Slide ▶</button>' +
+                  '<span style="width:1px; height:14px; background:rgba(255,255,255,0.22);"></span>'
+                : '';
+
             ov.innerHTML =
                 drawBarHtml +
                 '<div class="rb-pres-stage" style="' + (_presentDrawActive ? 'padding-top:52px;' : '') + '">' +
@@ -2127,6 +2335,7 @@
                 '</div>' +
                 '<div class="rb-pres-corner">' + esc(b.title || ("Halaman " + (_presentIdx + 1))) + '</div>' +
                 '<div class="rb-pres-nav">' +
+                    pdfNavHtml +
                     '<button type="button" class="rb-pnav-btn" ' + (_presentIdx === 0 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.stepPresent(-1)">◀ Prev</button>' +
                     '<div style="position:relative;">' +
                         '<button type="button" class="rb-pnav-btn" onclick="window.tsRbBlocks.togglePresentPicker(event)">Hal ' + (_presentIdx + 1) + ' / ' + blocks.length + ' ▴</button>' +

@@ -50,9 +50,13 @@
             String(d.getMinutes()).padStart(2, "0");
     }
 
-    function getProgramTarif(programId) {
+    function getStudentTarif(studentObj) {
+        if (!studentObj) return 0;
+        if (window.tsDB && typeof window.tsDB.getStudentTarifFromBrosur === "function") {
+            return window.tsDB.getStudentTarifFromBrosur(studentObj);
+        }
         var progs = window.tsDB.get("programs") || [];
-        var p = progs.find(function(x) { return x.id === programId; });
+        var p = progs.find(function(x) { return x.id === studentObj.programId; });
         if (!p) return 0;
         var promoNum = window.tsApp.parseBiayaNumeric ? window.tsApp.parseBiayaNumeric(p.biayaPromo) : (Number(p.biayaPromo) || 0);
         if (promoNum > 0) return promoNum;
@@ -182,8 +186,14 @@
     }
 
     function computeRowFinancial(studentObj, rec) {
-        var baseTarif = (rec && rec.baseAmount !== undefined) ? Number(rec.baseAmount) : getProgramTarif(studentObj.programId);
-        var discount = (rec && rec.discount !== undefined) ? Math.max(0, Number(rec.discount) || 0) : 0;
+        var isPaid = Boolean(rec && rec.paid);
+        // Lunas = kunci nominal historis; Belum Lunas = selalu ikuti harga kombinasi terbaru dari Brosur
+        var baseTarif = (isPaid && rec.baseAmount !== undefined)
+            ? Number(rec.baseAmount)
+            : getStudentTarif(studentObj);
+        var discount = (rec && rec.discount !== undefined)
+            ? Math.max(0, Math.min(baseTarif, Number(rec.discount) || 0))
+            : 0;
         var netTotal = Math.max(0, baseTarif - discount);
         return {
             baseTarif: baseTarif,
@@ -369,7 +379,7 @@
             if (!st) return;
 
             var existing = spp[monthKey][studentId] || {};
-            var baseTarif = existing.baseAmount !== undefined ? Number(existing.baseAmount) : getProgramTarif(st.programId);
+            var baseTarif = (existing.paid && existing.baseAmount !== undefined) ? Number(existing.baseAmount) : getStudentTarif(st);
             var disc = Math.max(0, Math.min(baseTarif, parseInt(rawDiscountVal, 10) || 0));
             var net = Math.max(0, baseTarif - disc);
 
@@ -394,7 +404,7 @@
             if (!st) return;
 
             var existing = spp[monthKey][studentId] || {};
-            var baseTarif = existing.baseAmount !== undefined ? Number(existing.baseAmount) : getProgramTarif(st.programId);
+            var baseTarif = (existing.paid && existing.baseAmount !== undefined) ? Number(existing.baseAmount) : getStudentTarif(st);
             var disc = existing.discount !== undefined ? Number(existing.discount) : 0;
             var normMethod = normalizePayMethod(methodVal);
 
@@ -427,7 +437,7 @@
                 if (!spp[monthKey]) spp[monthKey] = {};
                 var st = (window.tsDB.get("students") || []).find(function(x) { return x.id === studentId; });
                 var existing = spp[monthKey][studentId] || {};
-                var baseTarif = existing.baseAmount !== undefined ? Number(existing.baseAmount) : (st ? getProgramTarif(st.programId) : 0);
+                var baseTarif = (existing.paid && existing.baseAmount !== undefined) ? Number(existing.baseAmount) : (st ? getStudentTarif(st) : 0);
                 var disc = existing.discount !== undefined ? Number(existing.discount) : 0;
 
                 spp[monthKey][studentId] = Object.assign({}, existing, {
@@ -992,7 +1002,7 @@
             picked.forEach(function(mk) {
                 if (!spp[mk]) spp[mk] = {};
                 var ex = spp[mk][studentId] || {};
-                var base = ex.baseAmount !== undefined ? Number(ex.baseAmount) : getProgramTarif(st.programId);
+                var base = (ex.paid && ex.baseAmount !== undefined) ? Number(ex.baseAmount) : getStudentTarif(st);
                 var disc = ex.discount !== undefined ? Number(ex.discount) : 0;
                 var net = Math.max(0, base - disc);
                 totalBatch += net;
@@ -2042,7 +2052,7 @@
             var allK = window.tsDB.get("sppKhususRecords") || {};
             if (!allK[studentId]) allK[studentId] = {};
             var ex = allK[studentId][pkgKey] || {};
-            var baseTarif = ex.baseAmount !== undefined ? Number(ex.baseAmount) : getProgramTarif(st.programId);
+            var baseTarif = (ex.paid && ex.baseAmount !== undefined) ? Number(ex.baseAmount) : getStudentTarif(st);
             var disc = Math.max(0, Math.min(baseTarif, parseInt(rawVal, 10) || 0));
             var net = Math.max(0, baseTarif - disc);
             allK[studentId][pkgKey] = Object.assign({}, ex, {
@@ -2063,7 +2073,7 @@
             var allK = window.tsDB.get("sppKhususRecords") || {};
             if (!allK[studentId]) allK[studentId] = {};
             var ex = allK[studentId][pkgKey] || {};
-            var baseTarif = ex.baseAmount !== undefined ? Number(ex.baseAmount) : getProgramTarif(st.programId);
+            var baseTarif = (ex.paid && ex.baseAmount !== undefined) ? Number(ex.baseAmount) : getStudentTarif(st);
             var disc = ex.discount !== undefined ? Number(ex.discount) : 0;
             allK[studentId][pkgKey] = Object.assign({}, ex, {
                 pkgNum: Number(pkgKey.replace("pkg_", "")) || 1,
@@ -2087,7 +2097,7 @@
                 var allK = window.tsDB.get("sppKhususRecords") || {};
                 if (!allK[studentId]) allK[studentId] = {};
                 var ex = allK[studentId][pkgKey] || {};
-                var baseTarif = ex.baseAmount !== undefined ? Number(ex.baseAmount) : (st ? getProgramTarif(st.programId) : 0);
+                var baseTarif = (ex.paid && ex.baseAmount !== undefined) ? Number(ex.baseAmount) : (st ? getStudentTarif(st) : 0);
                 var disc = ex.discount !== undefined ? Number(ex.discount) : 0;
                 allK[studentId][pkgKey] = Object.assign({}, ex, {
                     pkgNum: Number(pkgKey.replace("pkg_", "")) || 1,
@@ -2940,7 +2950,7 @@
         filtered.forEach(function(s, idx) {
             var fin = computeRowFinancial(s, monthData[s.id]);
             var prog = progsMap[s.programId];
-            var subInfo = (prog ? prog.nama : "-") + " (" + (s.jenisKelas || "Reguler") + ")";
+            var subInfo = (prog ? prog.nama : "-") + (s.jenjang ? (" • " + s.jenjang) : "") + " (" + (s.jenisKelas || "Reguler") + ")";
             var arrInfo = arrearsMap[s.id] || { months: 0, total: 0 };
             var arrBadgeHtml = arrInfo.months > 1
                 ? '<div style="margin-top:3px;"><span class="ts-badge ts-badge-red" style="font-size:10px;">⚠️ Tunggakan ' + arrInfo.months + ' bln (' + rp(arrInfo.total) + ')</span></div>'

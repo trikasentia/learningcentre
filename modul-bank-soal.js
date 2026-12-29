@@ -174,11 +174,31 @@
     }
 
     function rerenderBank() {
+        var rbHost = document.getElementById("rb-banksoal-host");
+        if (rbHost) {
+            window.renderTabBankSoal(rbHost);
+            return;
+        }
+        var hubHost = document.getElementById("ts-bshub-body");
+        if (hubHost && window.tsApp && window.tsApp.getActiveTab() === "pre-post-test") {
+            window.renderTabBankSoal(hubHost);
+            return;
+        }
         var cont = document.getElementById("portal-main-content");
         if (cont) window.renderTabBankSoal(cont);
     }
 
     function rerenderPrePost() {
+        var rbHost = document.getElementById("rb-prepost-host");
+        if (rbHost) {
+            window.renderTabPrePostTest(rbHost);
+            return;
+        }
+        var hubHost = document.getElementById("ts-bshub-body");
+        if (hubHost && window.tsApp && window.tsApp.getActiveTab() === "pre-post-test") {
+            window.renderTabPrePostTest(hubHost);
+            return;
+        }
         var cont = document.getElementById("portal-main-content");
         if (cont) window.renderTabPrePostTest(cont);
     }
@@ -295,15 +315,21 @@
                         '<input type="text" id="f-bs-topik" class="ts-input" placeholder="Topik / Sub-Bab (Opsional)" value="' + esc(selTopik) + '">' +
                         '<select id="f-bs-level" class="ts-select" ' + (lockMeta ? 'disabled' : '') + '>' + lvlOpts + '</select>' +
                     '</div>' +
-                    '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
-                        '<span class="ts-text-muted" style="font-size:11.5px;">Format: <b>Soal:</b>, Opsi <b>A. - E.</b>, <b>Tipe: IS / Essay</b>, <b>Kunci:</b>, <b>Pembahasan:</b> (Pisahkan dengan <code>---</code>)</span>' +
-                        '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsBankSoal.copyAiPrompt(\'f-bs-kelas\',\'f-bs-mapel\',\'f-bs-bab\',\'f-bs-level\')">🤖 Salin Prompt Buat Soal ke AI</button>' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">' +
+                        '<span class="ts-text-muted" style="font-size:11.5px;">Format: <b>Soal:</b>, Opsi <b>A.–E.</b>, <b>Kunci:</b>, <b>Pembahasan:</b> • 💡 Bisa <b>Paste Gambar (Ctrl/Cmd+V)</b> langsung di kotak soal!</span>' +
+                        '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+                            '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsBankSoal.pickImageForRawTextarea(\'f-bs-raw\')">🖼️ Sisip Gambar</button>' +
+                            '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsBankSoal.copyAiPrompt(\'f-bs-kelas\',\'f-bs-mapel\',\'f-bs-bab\',\'f-bs-level\')">🤖 Prompt AI</button>' +
+                        '</div>' +
                     '</div>' +
-                    '<textarea id="f-bs-raw" class="ts-textarea" rows="11" placeholder="Paste soal Pilihan Ganda, PG Kompleks, Isian Singkat, atau Essay di sini..." required style="font-family:monospace; font-size:12.5px;">' + esc(rawSoal) + '</textarea>' +
+                    '<div id="f-bs-raw-img-status" style="font-size:11.5px; font-weight:700; color:#0284C7; margin-bottom:5px; display:none;"></div>' +
+                    '<textarea id="f-bs-raw" class="ts-textarea" rows="11" oninput="window.tsBankSoal.refreshRawImagePreview(\'f-bs-raw\')" placeholder="Paste soal Pilihan Ganda, PG Kompleks, Isian Singkat, Essay, atau langsung tekan Ctrl/Cmd+V untuk menyisipkan gambar di posisi kursor..." required style="font-family:monospace; font-size:12.5px;">' + esc(rawSoal) + '</textarea>' +
+                    '<div id="f-bs-raw-img-preview" style="margin-top:8px;"></div>' +
                     '<button type="submit" class="ts-btn ts-w-full" style="margin-top:12px; background:#8e44ad; color:#fff; padding:12px; font-size:14px;">' + (item ? 'Simpan Perubahan 💾' : 'Arsipkan 💾') + '</button>' +
                 '</form>';
 
-            window.tsApp.openDynamicModal(item ? ("✏️ Edit Arsip Soal (" + selLvl + ")") : "📥 Arsip Bank Soal", html, 680);
+            window.tsApp.openDynamicModal(item ? ("✏️ Edit Arsip Soal (" + selLvl + ")") : "📥 Arsip Bank Soal", html, 700);
+            setTimeout(function() { window.tsBankSoal.refreshRawImagePreview("f-bs-raw"); }, 40);
         },
 
         saveArsipSoal: function(e, editKey) {
@@ -388,15 +414,21 @@
                         '<label class="ts-label">Judul Paket Soal Pre-Test &amp; Post-Test *</label>' +
                         '<input type="text" id="f-pp-judul" class="ts-input" value="' + esc(selJudul) + '" placeholder="Contoh: Evaluasi Operasi Pecahan & Desimal" required>' +
                     '</div>' +
-                    '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
-                        '<span class="ts-text-muted" style="font-size:11.5px;">Paket soal ini akan muncul di ruang <b>Pre-Test &amp; Post-Test</b>.</span>' +
-                        '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsBankSoal.copyAiPrompt(\'f-pp-kelas\',\'f-pp-mapel\',\'f-pp-judul\',\'\')">🤖 Salin Prompt Buat Soal ke AI</button>' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">' +
+                        '<span class="ts-text-muted" style="font-size:11.5px;">Paket soal muncul di <b>Pre-Test &amp; Post-Test</b> • 💡 Bisa <b>Paste Gambar (Ctrl/Cmd+V)</b> langsung di kotak soal!</span>' +
+                        '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+                            '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsBankSoal.pickImageForRawTextarea(\'f-pp-raw\')">🖼️ Sisip Gambar</button>' +
+                            '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsBankSoal.copyAiPrompt(\'f-pp-kelas\',\'f-pp-mapel\',\'f-pp-judul\',\'\')">🤖 Prompt AI</button>' +
+                        '</div>' +
                     '</div>' +
-                    '<textarea id="f-pp-raw" class="ts-textarea" rows="11" placeholder="Paste soal untuk Pre-Test & Post-Test di sini..." required style="font-family:monospace; font-size:12.5px;">' + esc(rawSoal) + '</textarea>' +
+                    '<div id="f-pp-raw-img-status" style="font-size:11.5px; font-weight:700; color:#0284C7; margin-bottom:5px; display:none;"></div>' +
+                    '<textarea id="f-pp-raw" class="ts-textarea" rows="11" oninput="window.tsBankSoal.refreshRawImagePreview(\'f-pp-raw\')" placeholder="Paste soal atau tekan Ctrl/Cmd+V untuk langsung menyisipkan gambar di posisi kursor..." required style="font-family:monospace; font-size:12.5px;">' + esc(rawSoal) + '</textarea>' +
+                    '<div id="f-pp-raw-img-preview" style="margin-top:8px;"></div>' +
                     '<button type="submit" class="ts-btn ts-btn-primary ts-w-full" style="margin-top:12px; padding:12px; font-size:14px;">💾 Simpan Paket Soal Pre-Test &amp; Post-Test</button>' +
                 '</form>';
 
-            window.tsApp.openDynamicModal(item ? "✏️ Edit Soal Pre-Test & Post-Test" : "🎯 Buat Soal Pre-Test & Post-Test", html, 680);
+            window.tsApp.openDynamicModal(item ? "✏️ Edit Soal Pre-Test & Post-Test" : "🎯 Buat Soal Pre-Test & Post-Test", html, 700);
+            setTimeout(function() { window.tsBankSoal.refreshRawImagePreview("f-pp-raw"); }, 40);
         },
 
         savePrePostSoal: function(e, editId) {
@@ -468,8 +500,118 @@
             }
         },
 
+        // --- MESIN PASTE & UPLOAD GAMBAR DI TEXTAREA PEMBUATAN BANK SOAL ---
+        pickImageForRawTextarea: function(taId) {
+            var inp = document.getElementById("ts-bs-raw-file-inp");
+            if (!inp) {
+                inp = document.createElement("input");
+                inp.type = "file";
+                inp.id = "ts-bs-raw-file-inp";
+                inp.accept = "image/*";
+                inp.style.display = "none";
+                document.body.appendChild(inp);
+            }
+            var self = this;
+            inp.onchange = function() {
+                var f = this.files && this.files[0];
+                this.value = "";
+                if (f) self.insertImageIntoRawTextarea(taId, f);
+            };
+            inp.click();
+        },
+
+        insertImageIntoRawTextarea: async function(taId, fileBlob) {
+            var ta = document.getElementById(taId);
+            if (!ta || !fileBlob) return;
+            var stEl = document.getElementById(taId + "-img-status");
+            if (stEl) {
+                stEl.style.display = "block";
+                stEl.textContent = "⏳ Mengunggah gambar ke Cloudinary...";
+            }
+            var sPos = typeof ta.selectionStart === "number" ? ta.selectionStart : ta.value.length;
+            var ePos = typeof ta.selectionEnd === "number" ? ta.selectionEnd : ta.value.length;
+
+            try {
+                var up = await this._uploadPracticeImageToCloud(fileBlob);
+                var imgTag = '<img src="' + up.url + '" style="max-width:100%; width:320px; height:auto; display:block; margin:6px 0; border-radius:8px;">';
+                var before = ta.value.slice(0, sPos);
+                var after = ta.value.slice(ePos);
+                var padBefore = (before && !/\s$/.test(before)) ? " " : "";
+                ta.value = before + padBefore + imgTag + after;
+                var nextPos = (before + padBefore + imgTag).length;
+                ta.focus();
+                try { ta.setSelectionRange(nextPos, nextPos); } catch (e) {}
+
+                this.refreshRawImagePreview(taId);
+                if (stEl) {
+                    stEl.textContent = "✅ Gambar berhasil disisipkan (" + (up.via === "cloudinary" ? "Cloud" : "Lokal") + ")!";
+                    setTimeout(function() { if (stEl) stEl.style.display = "none"; }, 2400);
+                }
+                window.tsApp.toast("🖼️ Gambar disisipkan ke soal!", "success");
+            } catch (err) {
+                if (stEl) stEl.textContent = "❌ Gagal mengunggah gambar: " + (err ? err.message : "Error");
+                window.tsApp.toast("Gagal upload gambar.", "error");
+            }
+        },
+
+        refreshRawImagePreview: function(taId) {
+            var ta = document.getElementById(taId);
+            var box = document.getElementById(taId + "-img-preview");
+            if (!ta || !box) return;
+            var esc = window.tsApp.escapeHtml;
+            var matches = [];
+            var re = /<img\s+[^>]*src=["']([^"']+)["'][^>]*>/gi;
+            var m;
+            while ((m = re.exec(ta.value)) !== null) {
+                var wMatch = m[0].match(/width\s*:\s*(\d+)px/i);
+                matches.push({ full: m[0], src: m[1], w: wMatch ? parseInt(wMatch[1], 10) : 320, idx: matches.length });
+            }
+            if (matches.length === 0) {
+                box.innerHTML = "";
+                return;
+            }
+            var cards = matches.map(function(it) {
+                return '<div style="display:inline-flex; flex-direction:column; gap:4px; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:9px; padding:6px; width:132px;">' +
+                    '<img src="' + esc(it.src) + '" style="width:100%; height:72px; object-fit:contain; background:#fff; border-radius:6px;">' +
+                    '<div style="font-size:10px; font-weight:800; color:#334155; text-align:center;">Gambar #' + (it.idx + 1) + ' (' + it.w + 'px)</div>' +
+                    '<div style="display:flex; gap:3px; justify-content:center;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="padding:1px 5px; font-size:10px;" onclick="window.tsBankSoal.resizeRawImgAt(\'' + taId + '\',' + it.idx + ',220)">S</button>' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="padding:1px 5px; font-size:10px;" onclick="window.tsBankSoal.resizeRawImgAt(\'' + taId + '\',' + it.idx + ',340)">M</button>' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="padding:1px 5px; font-size:10px;" onclick="window.tsBankSoal.resizeRawImgAt(\'' + taId + '\',' + it.idx + ',500)">L</button>' +
+                        '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" style="padding:1px 5px; font-size:10px;" onclick="window.tsBankSoal.removeRawImgAt(\'' + taId + '\',' + it.idx + ')">✕</button>' +
+                    '</div>' +
+                '</div>';
+            }).join("");
+            box.innerHTML =
+                '<div style="font-size:11px; font-weight:800; color:#072531; margin-bottom:5px;">🖼️ Pratinjau Gambar dalam Paket Ini (' + matches.length + '):</div>' +
+                '<div style="display:flex; gap:7px; flex-wrap:wrap;">' + cards + '</div>';
+        },
+
+        resizeRawImgAt: function(taId, imgIndex, newWidthPx) {
+            var ta = document.getElementById(taId);
+            if (!ta) return;
+            var cur = 0;
+            ta.value = ta.value.replace(/<img\s+[^>]*>/gi, function(tag) {
+                if (cur++ !== imgIndex) return tag;
+                if (/width\s*:\s*\d+px/i.test(tag)) return tag.replace(/width\s*:\s*\d+px/i, "width:" + newWidthPx + "px");
+                if (/style=["']/i.test(tag)) return tag.replace(/style=(["'])/i, "style=$1width:" + newWidthPx + "px; ");
+                return tag.replace(/<img\s+/i, '<img style="max-width:100%; width:' + newWidthPx + 'px; height:auto; display:block; margin:6px 0; border-radius:8px;" ');
+            });
+            this.refreshRawImagePreview(taId);
+        },
+
+        removeRawImgAt: function(taId, imgIndex) {
+            var ta = document.getElementById(taId);
+            if (!ta) return;
+            var cur = 0;
+            ta.value = ta.value.replace(/<img\s+[^>]*>/gi, function(tag) {
+                return (cur++ === imgIndex) ? "" : tag;
+            });
+            this.refreshRawImagePreview(taId);
+        },
+
         // --- MODE LATIHAN 1-SLIDE + MODE EDIT LANGSUNG & SISIP GAMBAR (CLOUDINARY) ---
-        startPractice: function(kelas, mapel, bab, prePostId) {
+        startPractice: function(kelas, mapel, bab, prePostId, openInEditMode) {
             var allQuestions = [];
             var titleStr = "";
             var klsLabel = kelas || "";
@@ -567,7 +709,7 @@
                 defaultKey: defaultKey,
                 levelFilter: "ALL",
                 currentIdx: 0,
-                editMode: false,
+                editMode: Boolean(openInEditMode),
                 fullscreen: false,
                 showSummary: false,
                 allQuestions: normList,
@@ -1178,24 +1320,37 @@
         window._tsPracticeListenersBound = true;
 
         document.addEventListener("paste", function(e) {
-            if (!_activePracticeSession || !_activePracticeSession.editMode) return;
-            var targetEd = (e.target && e.target.closest) ? e.target.closest(".ts-lat-editable") : null;
-            if (!targetEd) return;
             var clip = e.clipboardData || window.clipboardData;
             if (!clip || !clip.items) return;
 
+            var imgBlob = null;
             for (var i = 0; i < clip.items.length; i++) {
                 var item = clip.items[i];
                 if (item && item.kind === "file" && item.type && item.type.indexOf("image/") === 0) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    var blob = item.getAsFile();
-                    var sel = window.getSelection();
-                    var rng = (sel && sel.rangeCount > 0) ? sel.getRangeAt(0).cloneRange() : null;
-                    if (blob) window.tsBankSoal.insertImageIntoPracticeField(targetEd, blob, rng);
-                    return;
+                    imgBlob = item.getAsFile();
+                    break;
                 }
             }
+            if (!imgBlob) return;
+
+            // A. Paste gambar langsung di Textarea Pembuatan Bank Soal / Pre-Post / Kuis Massal
+            var rawTa = e.target && e.target.tagName === "TEXTAREA" ? e.target : null;
+            if (rawTa && ["f-bs-raw", "f-pp-raw", "rb-bulk-raw", "rb-qf-q", "rbl-ed-raw"].indexOf(rawTa.id) !== -1) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.tsBankSoal.insertImageIntoRawTextarea(rawTa.id, imgBlob);
+                return;
+            }
+
+            // B. Paste gambar di Mode Edit Visual Slide Soal
+            if (!_activePracticeSession || !_activePracticeSession.editMode) return;
+            var targetEd = (e.target && e.target.closest) ? e.target.closest(".ts-lat-editable") : null;
+            if (!targetEd) return;
+            e.preventDefault();
+            e.stopPropagation();
+            var sel = window.getSelection();
+            var rng = (sel && sel.rangeCount > 0) ? sel.getRangeAt(0).cloneRange() : null;
+            window.tsBankSoal.insertImageIntoPracticeField(targetEd, imgBlob, rng);
         }, true);
 
         document.addEventListener("keydown", function(e) {
@@ -1659,7 +1814,8 @@
                     '</div>' +
                     '<div style="font-size:13px; font-weight:800; color:var(--ts-teal);">' + jml + ' Total Soal</div>' +
                     '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">' +
-                        '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsBankSoal.startPractice(\'\',\'\',\'\',\'' + esc(it.id) + '\')">▶️ Mulai Latihan</button>' +
+                        '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsBankSoal.startPractice(\'\',\'\',\'\',\'' + esc(it.id) + '\',false)">▶️ Mulai Latihan</button>' +
+                        '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsBankSoal.startPractice(\'\',\'\',\'\',\'' + esc(it.id) + '\',true)">🖼️ Edit Visual</button>' +
                         '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsBankSoal.exportBabDocument(\'pdf\',\'\',\'\',\'\',\'' + esc(it.id) + '\')">🖨️ PDF</button>' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsBankSoal.exportBabDocument(\'word\',\'\',\'\',\'\',\'' + esc(it.id) + '\')">📄 Word</button>' +
                         '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsBankSoal.openModalPrePostSoal(\'' + esc(it.id) + '\')">✏️ Edit</button>' +
@@ -1720,7 +1876,8 @@
                 '</div>' +
                 '<div style="font-size:13px; font-weight:800; color:var(--ts-teal);">' + g.total + ' Total Soal</div>' +
                 '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">' +
-                    '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsBankSoal.startPractice(\'' + sKls + '\',\'' + sMpl + '\',\'' + sBab + '\',\'\')">▶️ Mulai Latihan</button>' +
+                    '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsBankSoal.startPractice(\'' + sKls + '\',\'' + sMpl + '\',\'' + sBab + '\',\'\',false)">▶️ Mulai Latihan</button>' +
+                    '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsBankSoal.startPractice(\'' + sKls + '\',\'' + sMpl + '\',\'' + sBab + '\',\'\',true)">🖼️ Edit Visual</button>' +
                     '<button type="button" class="ts-btn ts-btn-brown ts-btn-xs" onclick="window.tsBankSoal.exportBabDocument(\'pdf\',\'' + sKls + '\',\'' + sMpl + '\',\'' + sBab + '\')">🖨️ PDF</button>' +
                     '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsBankSoal.exportBabDocument(\'word\',\'' + sKls + '\',\'' + sMpl + '\',\'' + sBab + '\')">📄 Word</button>' +
                     '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsBankSoal.openModalArsipSoal(\'\',\'' + sKls + '\',\'' + sMpl + '\',\'' + sBab + '\')">➕ Tambah</button>' +

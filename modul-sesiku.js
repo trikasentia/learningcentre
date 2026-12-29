@@ -1,20 +1,21 @@
 /* =========================================================================
    TRIKA SENTIA — MODUL ROOM "SESIKU" (UNTUK SEMUA PERAN & AKUN)
-   1. Siswa & Catatan Sesi:
-      - Dropdown sesi yang diajar oleh akun yang sedang login
-      - Tombol Presensi Mengajar (terhubung langsung ke modul presensi)
-      - Catatan Sesi spesifik untuk masing-masing sesi
-      - Kartu informasi umum siswa (tanpa SPP/keuangan) + tombol Catatan per siswa
-   2. Rencana Pembelajaran:
-      - Menampilkan semua kartu sesi yang diajar
-      - Klik kartu sesi -> modal isi Tanggal, Rencana Pembelajaran, & Hal yang Perlu Dipersiapkan
+   1. Sesi & Siswa: dropdown sesi, Catatan Sesi, tombol Presensi, & kartu siswa
+   2. Rencana Belajar: rencana pembelajaran & persiapan per kartu sesi
+   3. Rekap Sesi: rekap presensi mengajar yang telah diisi oleh akun aktif
+      (Per Hari / Per Minggu / Per Bulan, lihat foto bukti, & lanjutkan draf)
    ========================================================================= */
 
 (function() {
-    var _subTab = "sesi"; // "sesi" atau "rencana"
+    var _subTab = "sesi"; // "sesi" | "rencana" | "rekap"
     var _selectedSlotId = "";
     var _searchStudent = "";
     var _lastUserKey = "";
+
+    var _rekapMode = "month"; // "day" | "week" | "month"
+    var _rekapDate = "";
+    var _rekapMonth = "";
+    var _rekapSlotFilter = "ALL";
 
     function getMySchedules(user) {
         if (!user) return [];
@@ -25,6 +26,15 @@
             var d = window.tsDB.DAYS_ORDER.indexOf(a.hari) - window.tsDB.DAYS_ORDER.indexOf(b.hari);
             return d !== 0 ? d : (window.tsDB.timeToMinutes(a.jamMulai) - window.tsDB.timeToMinutes(b.jamMulai));
         });
+    }
+
+    function toPreviewImgUrl(url) {
+        if (window.tsAbsensiJurnal && typeof window.tsAbsensiJurnal.toPreviewableImgUrl === "function") {
+            return window.tsAbsensiJurnal.toPreviewableImgUrl(url);
+        }
+        var s = String(url || "").trim();
+        var m = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+        return (m && m[1]) ? ("https://drive.google.com/thumbnail?id=" + m[1] + "&sz=w1000") : s;
     }
 
     function rerender() {
@@ -43,6 +53,14 @@
             rerender();
         },
 
+        setRekapFilter: function(modeVal, dateVal, monthVal, slotVal) {
+            if (modeVal !== null && modeVal !== undefined) _rekapMode = modeVal;
+            if (dateVal !== null && dateVal !== undefined) _rekapDate = dateVal;
+            if (monthVal !== null && monthVal !== undefined) _rekapMonth = monthVal;
+            if (slotVal !== null && slotVal !== undefined) _rekapSlotFilter = slotVal;
+            rerender();
+        },
+
         onSearchLive: function(val) {
             clearTimeout(this._searchTimer);
             this._searchTimer = setTimeout(function() {
@@ -54,7 +72,6 @@
             }, 220);
         },
 
-        // Tombol Presensi Mengajar (sama seperti di Dashboard)
         openPresensiForSelected: function() {
             var today = window.tsApp.getTodayISO();
             var user = window.tsAuth.getUser();
@@ -73,7 +90,6 @@
             }
         },
 
-        // === CATATAN SESI SPESIFIK PER SESI ===
         saveSessionNote: function(slotId) {
             var user = window.tsAuth.getUser();
             var el = document.getElementById("ts-sesiku-note-text");
@@ -83,17 +99,12 @@
             var now = new Date();
             var ts = window.tsApp.getTodayISO() + " " + String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
 
-            notes[slotId] = {
-                text: val,
-                updatedBy: user.nama,
-                updatedAt: ts
-            };
+            notes[slotId] = { text: val, updatedBy: user.nama, updatedAt: ts };
             window.tsDB.set("sessionNotes", notes);
             window.tsApp.toast("Catatan sesi berhasil disimpan!", "success");
             rerender();
         },
 
-        // === CATATAN PRIBADI PER SISWA (DI UJUNG KARTU SISWA) ===
         openStudentNoteModal: function(studentId) {
             var user = window.tsAuth.getUser();
             if (!user) return;
@@ -155,7 +166,6 @@
             rerender();
         },
 
-        // === RENCANA PEMBELAJARAN PER KARTU SESI ===
         openLessonPlanModal: function(slotId, editPlanId) {
             var slot = (window.tsDB.get("schedules") || []).find(function(s) { return s.id === slotId; });
             if (!slot) return;
@@ -188,7 +198,6 @@
                     '<span class="ts-badge ts-badge-brown">🗓️ ' + esc(slot.hari) + ' ' + esc(slot.jamMulai) + '–' + window.tsDB.getSlotEndTime(slot) + '</span>' +
                     '<span class="ts-badge ts-badge-blue">🏠 ' + esc(slot.ruangan || "-") + '</span>' +
                 '</div>' +
-
                 '<form onsubmit="window.tsSesiku.saveLessonPlan(event, \'' + esc(slotId) + '\', \'' + esc(editing ? editing.id : '') + '\')" style="background:var(--ts-cream); border:1.5px solid var(--ts-border); border-radius:14px; padding:13px; margin-bottom:14px;">' +
                     '<div style="font-weight:800; font-size:13px; color:var(--ts-brown); margin-bottom:8px;">' + (editing ? '✏️ Edit Rencana Pembelajaran' : '➕ Tambah Rencana Pembelajaran') + '</div>' +
                     '<div class="ts-form-group"><label class="ts-label">Tanggal Pertemuan *</label><input type="date" id="f-lp-date" class="ts-input" value="' + esc(defaultDate) + '" required></div>' +
@@ -199,7 +208,6 @@
                         '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Rencana</button>' +
                     '</div>' +
                 '</form>' +
-
                 '<div style="font-weight:800; font-size:13px; color:var(--ts-brown); margin-bottom:8px;">📋 Daftar Rencana Tersimpan (' + slotPlans.length + ')</div>' +
                 '<div style="max-height:36vh; overflow-y:auto;">' +
                     (listHtml || '<div class="ts-text-muted ts-text-center" style="padding:16px;">Belum ada rencana pembelajaran untuk sesi ini.</div>') +
@@ -259,6 +267,128 @@
     };
 
     // =====================================================================
+    // BUILDER SUB-TAB 3: REKAP SESI (PRESENSI MENGAJAR AKUN AKTIF)
+    // =====================================================================
+    function buildRekapSesiAkunHtml(user, mySlots) {
+        var esc = window.tsApp.escapeHtml;
+        var today = window.tsApp.getTodayISO();
+        if (!_rekapDate) _rekapDate = today;
+        if (!_rekapMonth) _rekapMonth = window.tsApp.getMonthKey();
+
+        var weekMap = window.tsDB.getWeekDateMap(_rekapDate);
+        var weekStart = weekMap["Senin"];
+        var weekEnd = weekMap["Minggu"];
+
+        function matchPeriod(isoDate) {
+            if (!isoDate) return false;
+            if (_rekapMode === "day") return isoDate === _rekapDate;
+            if (_rekapMode === "week") return isoDate >= weekStart && isoDate <= weekEnd;
+            return String(isoDate).indexOf(_rekapMonth) === 0;
+        }
+
+        var allTutorAtt = window.tsDB.get("tutorAttendance") || [];
+        var allSessions = window.tsDB.get("attendanceSessions") || [];
+        var sessById = {};
+        allSessions.forEach(function(s) { if (s && s.id) sessById[s.id] = s; });
+
+        var myRecs = allTutorAtt.filter(function(r) {
+            if (!r || r.tutorUsername !== user.username) return false;
+            if (!matchPeriod(r.date)) return false;
+            if (_rekapSlotFilter !== "ALL" && r.slotId !== _rekapSlotFilter) return false;
+            return true;
+        }).sort(function(a, b) {
+            var cmp = String(b.date || "").localeCompare(String(a.date || ""));
+            return cmp !== 0 ? cmp : String(b.timeIn || "").localeCompare(String(a.timeIn || ""));
+        });
+
+        var totalSesi = 0, fullSesi = 0, halfSesi = 0, tempCount = 0;
+        myRecs.forEach(function(r) {
+            if (!r.isComplete) {
+                tempCount++;
+            } else {
+                var v = Number(r.sesiValue) || 0;
+                totalSesi += v;
+                if (v >= 1) fullSesi++; else halfSesi++;
+            }
+        });
+
+        var periodPicker = _rekapMode === "month"
+            ? '<input type="month" class="ts-input" value="' + esc(_rekapMonth) + '" onchange="window.tsSesiku.setRekapFilter(null, null, this.value, null)">'
+            : '<input type="date" class="ts-input" value="' + esc(_rekapDate) + '" onchange="window.tsSesiku.setRekapFilter(null, this.value, null, null)">';
+
+        var slotFilterHtml =
+            '<select class="ts-select" onchange="window.tsSesiku.setRekapFilter(null, null, null, this.value)">' +
+                '<option value="ALL"' + (_rekapSlotFilter === "ALL" ? " selected" : "") + '>🎯 Semua Sesi Saya</option>' +
+                mySlots.map(function(s) {
+                    return '<option value="' + esc(s.id) + '"' + (_rekapSlotFilter === s.id ? " selected" : "") + '>' + esc(s.hari.slice(0, 3) + " " + s.jamMulai + " • " + window.tsDB.getScheduleLabel(s)) + '</option>';
+                }).join("") +
+            '</select>';
+
+        var rowsHtml = myRecs.map(function(r, idx) {
+            var sObj = sessById[r.sessionId] || allSessions.find(function(x) { return x && x.slotId === r.slotId && x.date === r.date; });
+            var fotoUrl = r.foto || (sObj && sObj.foto) || "";
+            var fotoThumb = fotoUrl ? toPreviewImgUrl(fotoUrl) : "";
+            var titleJs = window.tsApp.escapeJsStr((r.className || "Presensi") + " (" + window.tsApp.formatTanggalIndo(r.date) + ")");
+
+            var fotoHtml = fotoUrl
+                ? '<div style="display:flex; align-items:center; gap:6px;">' +
+                    '<img src="' + esc(fotoThumb) + '" alt="Bukti" style="width:42px; height:42px; object-fit:cover; border-radius:8px; border:1px solid var(--ts-border); cursor:pointer;" onclick="window.tsAbsensiJurnal.viewPhoto(\'' + window.tsApp.escapeJsStr(fotoUrl) + '\', \'' + titleJs + '\')" onerror="this.style.display=\'none\'">' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsAbsensiJurnal.viewPhoto(\'' + window.tsApp.escapeJsStr(fotoUrl) + '\', \'' + titleJs + '\')">📷 Lihat</button>' +
+                  '</div>'
+                : '<span class="ts-text-muted" style="font-size:11px;">-</span>';
+
+            var statusPill = !r.isComplete
+                ? '<span class="ts-badge ts-badge-blue">⏳ Sementara</span>'
+                : '<span class="ts-badge ' + (Number(r.sesiValue) < 1 ? "ts-badge-orange" : "ts-badge-green") + '">✓ ' + r.sesiValue + ' Sesi</span>';
+
+            var resumeBtn = '<button type="button" class="ts-btn ' + (!r.isComplete ? "ts-btn-primary" : "ts-btn-outline") + ' ts-btn-xs" onclick="window.tsApp.openAbsensiFromSchedule(\'' + esc(r.slotId) + '\', \'' + esc(r.date) + '\', \'' + esc((sObj && sObj.overrideId) || '') + '\')">' + (!r.isComplete ? '✏️ Lanjutkan' : '👁️ Buka') + '</button>';
+
+            return '<tr>' +
+                '<td>' + (idx + 1) + '</td>' +
+                '<td style="white-space:nowrap;"><b>' + window.tsApp.formatTanggalIndo(r.date) + '</b><div class="ts-text-muted" style="font-size:11px;">' + esc(r.timeIn || "-") + ' WIB</div></td>' +
+                '<td><b>' + esc(r.className || "-") + '</b></td>' +
+                '<td>' + statusPill + '<div class="ts-text-muted" style="font-size:11px;">' + esc(r.note || "-") + '</div></td>' +
+                '<td style="font-size:12px;">' +
+                    (r.mapel ? '<div><b>' + esc(r.mapel) + '</b> — ' + esc(r.judulMateri || "-") + '</div>' : '<span class="ts-text-muted">Belum diisi</span>') +
+                    (r.topik ? '<div class="ts-text-muted">Topik: ' + esc(r.topik) + '</div>' : '') +
+                    (r.keterangan ? '<div class="ts-text-muted">Ket: ' + esc(r.keterangan) + '</div>' : '') +
+                '</td>' +
+                '<td>' + fotoHtml + '</td>' +
+                '<td>' + resumeBtn + '</td>' +
+            '</tr>';
+        }).join("");
+
+        return '' +
+            '<div class="portal-toolbar">' +
+                '<div class="portal-toolbar-filters">' +
+                    '<select class="ts-select" onchange="window.tsSesiku.setRekapFilter(this.value, null, null, null)">' +
+                        '<option value="day"' + (_rekapMode === "day" ? " selected" : "") + '>🗓️ Per Hari</option>' +
+                        '<option value="week"' + (_rekapMode === "week" ? " selected" : "") + '>📆 Per Minggu</option>' +
+                        '<option value="month"' + (_rekapMode === "month" ? " selected" : "") + '>📅 Per Bulan</option>' +
+                    '</select>' +
+                    periodPicker +
+                    slotFilterHtml +
+                '</div>' +
+                '<div class="portal-toolbar-actions">' +
+                    '<span class="ts-badge ts-badge-brown">👤 Rekap Akun: ' + esc(user.nama) + '</span>' +
+                    '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsSesiku.openPresensiForSelected()">📝 Presensi Mengajar</button>' +
+                '</div>' +
+            '</div>' +
+
+            '<div class="portal-kpi-grid">' +
+                '<div class="portal-kpi-card teal"><div class="portal-kpi-label">Total Sesi Selesai</div><div class="portal-kpi-value">' + totalSesi + ' Sesi</div><div class="portal-kpi-sub">' + esc(_rekapMode === "month" ? "Bulan " + _rekapMonth : window.tsApp.formatTanggalIndo(_rekapDate)) + '</div></div>' +
+                '<div class="portal-kpi-card brown"><div class="portal-kpi-label">Sesi Penuh (1.0)</div><div class="portal-kpi-value">' + fullSesi + ' Sesi</div><div class="portal-kpi-sub">Kelas berjalan normal</div></div>' +
+                '<div class="portal-kpi-card"><div class="portal-kpi-label">Setengah Sesi (0.5)</div><div class="portal-kpi-value">' + halfSesi + ' Sesi</div><div class="portal-kpi-sub">Semua siswa tidak hadir</div></div>' +
+                '<div class="portal-kpi-card blue"><div class="portal-kpi-label">Disimpan Sementara</div><div class="portal-kpi-value">' + tempCount + ' Sesi</div><div class="portal-kpi-sub">Belum diselesaikan</div></div>' +
+            '</div>' +
+
+            '<div class="ts-table-wrap"><table class="ts-table">' +
+                '<thead><tr><th>No</th><th>Tanggal</th><th>Program &amp; Sesi</th><th>Status / Sesi</th><th>Mapel, Materi, Topik &amp; Ket</th><th>Foto Bukti</th><th>Aksi</th></tr></thead>' +
+                '<tbody>' + (rowsHtml || '<tr><td colspan="7" class="ts-text-center" style="padding:24px; color:var(--ts-muted);">Belum ada riwayat presensi mengajar untuk akun Anda pada periode ini.</td></tr>') + '</tbody>' +
+            '</table></div>';
+    }
+
+    // =====================================================================
     // RENDERER UTAMA ROOM "SESIKU"
     // =====================================================================
     window.renderTabSesiku = function(container) {
@@ -272,21 +402,29 @@
             _selectedSlotId = "";
             _searchStudent = "";
             _subTab = "sesi";
+            _rekapSlotFilter = "ALL";
         }
 
         var mySlots = getMySchedules(user);
-        if (mySlots.length > 0 && !_selectedSlotId) {
-            _selectedSlotId = mySlots[0].id;
-        }
+        if (mySlots.length > 0 && !_selectedSlotId) _selectedSlotId = mySlots[0].id;
         if (_selectedSlotId && !mySlots.some(function(s) { return s.id === _selectedSlotId; })) {
             _selectedSlotId = mySlots.length > 0 ? mySlots[0].id : "";
         }
+
+        var myRecCount = (window.tsDB.get("tutorAttendance") || []).filter(function(r) { return r && r.tutorUsername === user.username; }).length;
 
         var subTabsHtml =
             '<div class="portal-subtabs">' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "sesi" ? " active" : "") + '" onclick="window.tsSesiku.setSubTab(\'sesi\')">👨‍🎓 Sesi &amp; Siswa <span class="portal-subtab-count">' + mySlots.length + '</span></button>' +
                 '<button type="button" class="portal-subtab-btn' + (_subTab === "rencana" ? " active" : "") + '" onclick="window.tsSesiku.setSubTab(\'rencana\')">🗓️ Rencana Belajar</button>' +
+                '<button type="button" class="portal-subtab-btn' + (_subTab === "rekap" ? " active" : "") + '" onclick="window.tsSesiku.setSubTab(\'rekap\')">📊 Rekap Sesi <span class="portal-subtab-count">' + myRecCount + '</span></button>' +
             '</div>';
+
+        // === SUB-TAB 3: REKAP SESI (TETAP BISA DIBUKA WALAU BELUM PUNYA JADWAL RUTIN) ===
+        if (_subTab === "rekap") {
+            container.innerHTML = subTabsHtml + buildRekapSesiAkunHtml(user, mySlots);
+            return;
+        }
 
         if (mySlots.length === 0) {
             container.innerHTML =
@@ -302,7 +440,7 @@
         var progsMap = {};
         (window.tsDB.get("programs") || []).forEach(function(p) { progsMap[p.id] = p; });
 
-        // === SUB-TAB 2: RENCANA PEMBELAJARAN (SEMUA KARTU SESI YANG DIAJAR) ===
+        // === SUB-TAB 2: RENCANA PEMBELAJARAN ===
         if (_subTab === "rencana") {
             var allPlans = window.tsDB.get("lessonPlans") || {};
             var planCardsHtml = mySlots.map(function(sl) {
@@ -338,7 +476,7 @@
             return;
         }
 
-        // === SUB-TAB 1: DROPDOWN SESI + CATATAN SESI + PRESENSI + KARTU SISWA ===
+        // === SUB-TAB 1: SESI & SISWA ===
         var activeSlot = mySlots.find(function(s) { return s.id === _selectedSlotId; }) || mySlots[0];
         var slotOpts = mySlots.map(function(s) {
             var q = window.tsDB.getSessionQuota(s);
@@ -398,7 +536,6 @@
                     '<button type="button" class="ts-btn ts-btn-success ts-btn-sm" onclick="window.tsSesiku.openPresensiForSelected()">📝 Presensi</button>' +
                 '</div>' +
             '</div>' +
-
             '<div class="ts-card" style="margin-bottom:16px; background:var(--ts-cream); border:1.5px solid var(--ts-border); padding:14px 16px;">' +
                 '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">' +
                     '<div>' +
@@ -409,7 +546,6 @@
                 '</div>' +
                 '<textarea id="ts-sesiku-note-text" class="ts-textarea" rows="2" placeholder="Tulis catatan spesifik untuk sesi ini (misal: materi terakhir sampai bab 3, dinamika kelas, jadwal ujian minggu depan)...">' + esc(sesiNoteObj ? (sesiNoteObj.text || "") : "") + '</textarea>' +
             '</div>' +
-
             '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">' +
                 '<h3 style="margin:0; font-size:16px;">👨‍🎓 Informasi Umum Siswa di Sesi Ini (' + filteredStudents.length + ' Orang)</h3>' +
                 '<span class="ts-badge ts-badge-brown">💡 Klik "📝 Catatan" di ujung kartu untuk catatan per siswa</span>' +

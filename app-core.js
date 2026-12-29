@@ -234,22 +234,118 @@
             else cb();
         },
 
-        // Mesin Pengirim File Universal ke Google Drive (Via Google Apps Script)
-        uploadToGDrive: async function(base64Data, mimeType, fileName, category) {
+        // Mesin Pengirim File Universal ke Google Drive (Via Google Apps Script + Auto-Subfolder)
+        uploadToGDrive: async function(base64Data, mimeType, fileName, category, folderPath) {
             var cfg = window.tsDB.get("config") || {};
-            var scriptUrl = (cfg.gdrive && cfg.gdrive.scriptUrl) ? cfg.gdrive.scriptUrl : "https://script.google.com/macros/s/AKfycbw1jQAg2ZfuEjTh5OEH0LLZ4nNF9PhzWaJ0yV2C_tZs0-FlN4P2NPCKVrDF7ksJFBkj/exec";
-            var folderId = (cfg.gdrive && cfg.gdrive.folderId) ? cfg.gdrive.folderId : "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi";
-            if (!scriptUrl) throw new Error("URL Google Apps Script belum dikonfigurasi.");
+            var scriptUrl = (cfg.gdrive && cfg.gdrive.scriptUrl)
+                ? String(cfg.gdrive.scriptUrl).trim()
+                : "https://script.google.com/macros/s/AKfycbwyxU3lp9_ZQF_NTI7gx25D8pTDb8F-fezm_AHsDWtd90SBrkM11J04KhGh7NXJmW0i/exec";
+            var folderId = (cfg.gdrive && cfg.gdrive.folderId !== undefined)
+                ? String(cfg.gdrive.folderId).trim()
+                : "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi";
+            if (!scriptUrl) throw new Error("URL Google Apps Script belum dikonfigurasi di menu Pengaturan.");
 
-            var payload = { base64: base64Data, mimeType: mimeType, fileName: fileName, category: category, folderId: folderId };
+            var payload = {
+                base64: base64Data,
+                mimeType: mimeType,
+                fileName: fileName,
+                category: category,
+                folderId: folderId,
+                folderPath: Array.isArray(folderPath) ? folderPath : []
+            };
             var res = await fetch(scriptUrl, {
                 method: "POST",
-                headers: { "Content-Type": "text/plain;charset=utf-8" }, // Harus text/plain agar tidak diblokir CORS Google
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
                 body: JSON.stringify(payload)
             });
             var data = await res.json();
-            if (!data.success) throw new Error(data.error);
-            return data.url; 
+            if (!data.success && !data.ok) throw new Error(data.error || "Upload ke Google Drive ditolak.");
+            return data.url || data.fileUrl || data.viewUrl;
+        },
+
+        mountGDriveSettingsCard: function(container) {
+            if (!container || container.querySelector("#ts-gdrive-settings-card")) return;
+            var cfg = window.tsDB.get("config") || {};
+            var gd = cfg.gdrive || {};
+            var esc = this.escapeHtml;
+
+            var card = document.createElement("div");
+            card.id = "ts-gdrive-settings-card";
+            card.className = "ts-card";
+            card.style.cssText = "margin-bottom:16px; border:1.5px solid #38BDF8; background:linear-gradient(135deg,#F0F9FF 0%,#FFFFFF 100%);";
+            card.innerHTML =
+                '<form onsubmit="window.tsApp.saveGDriveSettings(event)">' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">' +
+                        '<div>' +
+                            '<h3 style="margin:0; font-size:15.5px; color:#072531;">☁️ Pengaturan Upload Google Drive (Apps Script)</h3>' +
+                            '<div class="ts-text-muted" style="font-size:12px;">Dipakai untuk upload foto laporan presensi &amp; dokumen. Tersinkron otomatis ke seluruh perangkat tim.</div>' +
+                        '</div>' +
+                        '<span class="ts-badge ts-badge-blue">Cloud Sync</span>' +
+                    '</div>' +
+                    '<div class="portal-form-grid">' +
+                        '<div class="ts-form-group full-span">' +
+                            '<label class="ts-label">URL Web App Google Apps Script (/exec) *</label>' +
+                            '<input type="url" id="ts-cfg-gdrive-url" class="ts-input" value="' + esc(gd.scriptUrl || "") + '" placeholder="https://script.google.com/macros/s/.../exec" required>' +
+                        '</div>' +
+                        '<div class="ts-form-group full-span">' +
+                            '<label class="ts-label">Folder ID Google Drive Tujuan (Opsional — kosongkan untuk folder otomatis "Trika Sentia Uploads")</label>' +
+                            '<input type="text" id="ts-cfg-gdrive-folder" class="ts-input" value="' + esc(gd.folderId || "") + '" placeholder="Contoh: 1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi">' +
+                        '</div>' +
+                    '</div>' +
+                    '<div id="ts-cfg-gdrive-status" style="font-size:12px; font-weight:700; margin-bottom:10px; display:none;"></div>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.testGDriveConnection()">🔍 Tes Koneksi</button>' +
+                        '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Link Google Drive</button>' +
+                    '</div>' +
+                '</form>';
+
+            container.insertBefore(card, container.firstChild);
+        },
+
+        saveGDriveSettings: function(e) {
+            e.preventDefault();
+            var urlVal = ((document.getElementById("ts-cfg-gdrive-url") || {}).value || "").trim();
+            var folderVal = ((document.getElementById("ts-cfg-gdrive-folder") || {}).value || "").trim();
+            if (!urlVal) { this.toast("URL Web App Google Apps Script wajib diisi.", "error"); return; }
+
+            var cfg = Object.assign({}, window.tsDB.get("config") || {});
+            cfg.gdrive = Object.assign({}, cfg.gdrive || {}, {
+                enabled: true,
+                scriptUrl: urlVal,
+                folderId: folderVal,
+                folderUrl: folderVal ? ("https://drive.google.com/drive/folders/" + folderVal) : ""
+            });
+            window.tsDB.set("config", cfg);
+            this.toast("✅ Link Google Drive tersimpan & tersinkron ke Cloud!", "success");
+        },
+
+        testGDriveConnection: async function() {
+            var urlVal = ((document.getElementById("ts-cfg-gdrive-url") || {}).value || "").trim();
+            var stEl = document.getElementById("ts-cfg-gdrive-status");
+            if (!urlVal) { this.toast("Masukkan URL /exec terlebih dahulu.", "error"); return; }
+            if (stEl) {
+                stEl.style.display = "block";
+                stEl.style.color = "#0284C7";
+                stEl.textContent = "⏳ Menguji koneksi ke Google Apps Script...";
+            }
+            try {
+                var res = await fetch(urlVal);
+                var data = await res.json();
+                if (data && (data.ok || data.success)) {
+                    if (stEl) {
+                        stEl.style.color = "#15803D";
+                        stEl.textContent = "✅ Koneksi berhasil! (" + (data.service || "Google Drive Relay Aktif") + ")";
+                    }
+                    this.toast("✅ Koneksi Google Drive Apps Script berhasil!", "success");
+                } else {
+                    throw new Error((data && data.error) || "Respon tidak valid.");
+                }
+            } catch (err) {
+                if (stEl) {
+                    stEl.style.color = "#DC2626";
+                    stEl.textContent = "❌ Gagal terhubung: " + (err ? err.message : "Periksa URL /exec & izin deployment.");
+                }
+            }
         },
 
         // Fungsi pembantu untuk notif WA Terlambat/Alpha yang auto-clear
@@ -1824,6 +1920,17 @@
                     "bank-soal": window.renderTabRuangBelajar || window.renderTabBankSoal,
                     "pre-post-test": window.renderTabBankSoalHub || window.renderTabPrePostTest
                 };
+                if (tabId === "pengaturan" && typeof window.renderTabPengaturanManager === "function" && !window.renderTabPengaturanManager._gdriveMounted) {
+                    var origRenderPengaturan = window.renderTabPengaturanManager;
+                    window.renderTabPengaturanManager = function(targetCont) {
+                        var out = origRenderPengaturan.apply(this, arguments);
+                        window.tsApp.mountGDriveSettingsCard(targetCont);
+                        return out;
+                    };
+                    window.renderTabPengaturanManager._gdriveMounted = true;
+                    dispatchMap["pengaturan"] = window.renderTabPengaturanManager;
+                }
+
                 var renderFn = dispatchMap[tabId];
                 if (typeof renderFn === "function") renderFn(container);
 

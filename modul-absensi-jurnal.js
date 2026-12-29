@@ -92,6 +92,74 @@
         return "att_" + slot.baseScheduleId + "_" + dateISO + (slot.overrideId ? "_" + slot.overrideId : "");
     }
 
+    var LOCAL_DRAFT_STORAGE_KEY = "ts_presensi_temp_drafts_v1";
+
+    function readAllLocalDrafts() {
+        try {
+            var raw = localStorage.getItem(LOCAL_DRAFT_STORAGE_KEY);
+            var parsed = raw ? JSON.parse(raw) : {};
+            return (parsed && typeof parsed === "object") ? parsed : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function writeLocalDraft(draftKey, payloadObj) {
+        if (!draftKey) return;
+        try {
+            var all = readAllLocalDrafts();
+            all[draftKey] = payloadObj;
+            localStorage.setItem(LOCAL_DRAFT_STORAGE_KEY, JSON.stringify(all));
+        } catch (e) {}
+    }
+
+    function removeLocalDraft(draftKey) {
+        if (!draftKey) return;
+        try {
+            var all = readAllLocalDrafts();
+            if (all[draftKey]) {
+                delete all[draftKey];
+                localStorage.setItem(LOCAL_DRAFT_STORAGE_KEY, JSON.stringify(all));
+            }
+        } catch (e) {}
+    }
+
+    function persistCurrentDraftLocally() {
+        if (!_loadedDraftKey) return;
+        writeLocalDraft(_loadedDraftKey, {
+            records: Object.assign({}, _draftRecords),
+            studentNotes: Object.assign({}, _draftStudentNotes),
+            allAbsent: Boolean(_draftAllAbsent),
+            mapel: _draftMapel || "",
+            judulMateri: _draftJudulMateri || "",
+            topik: _draftTopik || "",
+            keterangan: _draftKeterangan || "",
+            foto: _draftPhoto || "",
+            updatedAt: Date.now()
+        });
+    }
+
+    function toPreviewableImgUrl(url) {
+        var s = String(url || "").trim();
+        if (!s) return "";
+        var m = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+                s.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/) ||
+                s.match(/drive\.google\.com\/uc\?.*id=([a-zA-Z0-9_-]+)/);
+        if (m && m[1]) return "https://drive.google.com/thumbnail?id=" + m[1] + "&sz=w1000";
+        return s;
+    }
+
+    function buildDriveMonthFolderName(isoDate) {
+        var bulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        var p = String(isoDate || window.tsApp.getTodayISO()).split("-");
+        if (p.length >= 2) {
+            var y = p[0];
+            var mNum = parseInt(p[1], 10) || 1;
+            return y + "-" + String(mNum).padStart(2, "0") + " (" + (bulan[mNum - 1] || p[1]) + " " + y + ")";
+        }
+        return "Lainnya";
+    }
+
     function ensureDraftLoaded(forceReload) {
         if (!_selectedDate) _selectedDate = window.tsApp.getTodayISO();
         var activeSlot = findActiveSlot(_selectedDate);
@@ -124,19 +192,28 @@
         _draftPhoto = "";
 
         var existing = (window.tsDB.get("attendanceSessions") || []).find(function(s) {
-            return s.id === draftKey || (s.slotId === activeSlot.baseScheduleId && s.date === _selectedDate);
+            return s.id === draftKey || (s.slotId === activeSlot.baseScheduleId && s.date === _selectedDate && String(s.overrideId || "") === String(activeSlot.overrideId || ""));
         });
+        var localDraft = readAllLocalDrafts()[draftKey] || null;
 
-        if (existing) {
-            _draftAllAbsent = Boolean(existing.allAbsent);
-            _draftMapel = existing.mapel || "";
-            _draftJudulMateri = existing.judulMateri || "";
-            _draftTopik = existing.topik || "";
-            _draftKeterangan = existing.keterangan || "";
-            _draftPhoto = existing.foto || "";
+        // Jika sesi sudah final (isComplete) & lebih baru dari draf lokal, gunakan data final.
+        // Jika belum final atau draf lokal lebih baru, muat draf sementara agar tidak pernah hilang.
+        var existingTs = (existing && existing.savedAt) ? new Date(existing.savedAt).getTime() : 0;
+        var useLocalDraft = Boolean(localDraft && (!existing || !existing.isComplete || (Number(localDraft.updatedAt) || 0) > existingTs));
+        var src = useLocalDraft ? localDraft : existing;
+
+        if (src) {
+            _draftAllAbsent = Boolean(src.allAbsent);
+            _draftMapel = src.mapel || (existing && existing.mapel) || "";
+            _draftJudulMateri = src.judulMateri || (existing && existing.judulMateri) || "";
+            _draftTopik = src.topik || (existing && existing.topik) || "";
+            _draftKeterangan = src.keterangan || (existing && existing.keterangan) || "";
+            _draftPhoto = src.foto || (existing && existing.foto) || "";
             sesiStudents.forEach(function(st) {
-                _draftRecords[st.id] = (existing.records && existing.records[st.id]) ? existing.records[st.id] : "";
-                _draftStudentNotes[st.id] = (existing.studentNotes && existing.studentNotes[st.id]) ? existing.studentNotes[st.id] : "";
+                var rVal = (src.records && src.records[st.id] !== undefined) ? src.records[st.id] : ((existing && existing.records && existing.records[st.id]) || "");
+                var nVal = (src.studentNotes && src.studentNotes[st.id] !== undefined) ? src.studentNotes[st.id] : ((existing && existing.studentNotes && existing.studentNotes[st.id]) || "");
+                _draftRecords[st.id] = rVal;
+                _draftStudentNotes[st.id] = nVal;
             });
         } else {
             sesiStudents.forEach(function(st) {
@@ -190,6 +267,12 @@
             window.tsApp.openPortalTab("absensi-tutor");
         },
 
+        // Dibuka dari tombol "Rekap Presensi Mengajar" di halaman Tutor & Staf
+        openRekapPresensiHub: function() {
+            _subTab = "rekap";
+            window.tsApp.openPortalTab("absensi-tutor");
+        },
+
         openDirectSession: function(slotId, dateStr, overrideId) {
             _subTab = "presensi";
             _selectedDate = dateStr || window.tsApp.getTodayISO();
@@ -208,15 +291,26 @@
         },
 
         selectSlotCard: function(baseSlotId, overrideId) {
+            syncDraftInputsFromDom();
             _selectedSlotId = baseSlotId;
             _selectedOverrideId = overrideId || "";
             _loadedDraftKey = "";
             ensureDraftLoaded(true);
             rerender();
+            setTimeout(function() {
+                var target = document.getElementById("presensi-form-section");
+                if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+            }, 60);
         },
 
         updateStudentNoteDraft: function(studentId, val) {
             _draftStudentNotes[studentId] = val;
+            persistCurrentDraftLocally();
+        },
+
+        onDraftFieldInput: function() {
+            syncDraftInputsFromDom();
+            persistCurrentDraftLocally();
         },
 
         // === CHECK-IN & CHECK-OUT PART-TIME TUTOR (DIPANGGIL DARI DASHBOARD) ===
@@ -379,8 +473,9 @@
             syncDraftInputsFromDom();
             compressImageToDataUrl(file, 640, 0.65, function(dataUrl) {
                 _draftPhoto = dataUrl;
+                persistCurrentDraftLocally();
                 var prev = document.getElementById("pres-photo-preview");
-                if (prev && dataUrl) { prev.src = dataUrl; prev.style.display = "block"; }
+                if (prev && dataUrl) { prev.src = toPreviewableImgUrl(dataUrl); prev.style.display = "block"; }
                 window.tsApp.toast("Foto dokumentasi siap disimpan.", "success");
             });
         },
@@ -395,52 +490,68 @@
                 return;
             }
 
-            // Pastikan semua siswa sudah dipilih status absensinya (tidak ada yang kosong)
+            // === MODE SIMPAN SEMENTARA (BEBAS BLOKIR, LANGSUNG TERSIMPAN PERMANEN SEBAGAI DRAF) ===
+            if (!isComplete) {
+                persistCurrentDraftLocally();
+                this.commitSavePresensi(activeSlot, { label: "Draf Sementara" }, { distance: null, label: "⏳ Absensi Sementara" }, false);
+                return;
+            }
+
+            // === MODE SELESAIKAN SESI & SIMPAN AGENDA (VALIDASI PENUH + UPLOAD GDRIVE BERFOLDER) ===
             var unselectedIds = Object.keys(_draftRecords).filter(function(id) { return !_draftRecords[id]; });
             if (unselectedIds.length > 0) {
                 window.tsApp.toast("Mohon lengkapi absensi (pilih H/S/I/A) untuk semua siswa di kelas ini.", "error");
                 return;
             }
-
-            if (isComplete) {
-                if (!_draftMapel.trim() || !_draftJudulMateri.trim()) {
-                    window.tsApp.toast("Mata Pelajaran dan Judul Materi wajib diisi untuk menyelesaikan sesi.", "error");
-                    return;
-                }
-                if (!_draftPhoto) {
-                    window.tsApp.toast("📷 Foto laporan kelas wajib dilampirkan sebelum menyelesaikan sesi.", "error");
-                    return;
-                }
+            if (!_draftMapel.trim() || !_draftJudulMateri.trim()) {
+                window.tsApp.toast("Mata Pelajaran dan Judul Materi wajib diisi untuk menyelesaikan sesi.", "error");
+                return;
+            }
+            if (!_draftPhoto) {
+                window.tsApp.toast("📷 Foto laporan kelas wajib dilampirkan sebelum menyelesaikan sesi.", "error");
+                return;
             }
 
-            var btnSubmit = e.target || null;
-            var originalBtnText = btnSubmit ? btnSubmit.textContent : "Simpan";
+            var btnSubmit = (e && e.currentTarget) ? e.currentTarget : ((e && e.target) ? e.target : null);
+            var originalBtnText = btnSubmit ? btnSubmit.textContent : "✅ Selesaikan Sesi & Simpan Agenda";
             if (btnSubmit) {
                 btnSubmit.disabled = true;
-                btnSubmit.textContent = isComplete ? "⏳ Verifikasi GPS & Upload Foto..." : "⏳ Menyimpan...";
+                btnSubmit.textContent = "⏳ Verifikasi GPS & Upload Foto...";
             }
 
             try {
                 var gpsCheck = await window.tsNetwork.verifyGpsRadius();
                 if (!gpsCheck.allowed) {
                     window.tsApp.dialog("alert", "📍 Verifikasi GPS Gagal", gpsCheck.message, "");
-                    if (btnSubmit) { btnSubmit.disabled = false; btnSubmit.textContent = originalBtnText; }
                     return;
                 }
 
                 var netCheck = await window.tsNetwork.verifyAttendanceAccess();
-                
-                // Jika foto masih berupa file lokal base64 (belum URL Drive), kirim ke GDrive
+
+                // Tentukan pengajar & program untuk struktur folder otomatis Google Drive:
+                // [Folder Utama] / Presensi Mengajar / [Bulan] / [Nama Tutor] / [Nama Program]
+                var user = window.tsAuth.getUser();
+                var staffNameMap = window.tsDB.getStaffNameMap();
+                var pengajarSelect = document.getElementById("pres-pengajar-select");
+                var pengajarUser = (pengajarSelect && pengajarSelect.value)
+                    ? pengajarSelect.value
+                    : (user.role === "tutor" || user.role === "fulltimer" ? user.username : ((activeSlot.tutorUsernames && activeSlot.tutorUsernames[0]) || user.username));
+                var pengajarName = staffNameMap[pengajarUser] || pengajarUser;
+                var programName = window.tsDB.getProgramNameOnly(activeSlot) || "Program";
+                var monthFolder = buildDriveMonthFolderName(_selectedDate);
+                var folderPath = ["Presensi Mengajar", monthFolder, pengajarName, programName];
+
                 if (_draftPhoto && _draftPhoto.indexOf("data:") === 0) {
-                    var mime = _draftPhoto.split(";")[0].split(":")[1];
-                    var fName = "Presensi_" + activeSlot.hari + "_" + activeSlot.jamMulai.replace(":","") + "_" + Date.now() + ".jpg";
-                    var driveUrl = await window.tsApp.uploadToGDrive(_draftPhoto, mime, fName, "PRESENSI");
-                    _draftPhoto = driveUrl; // Timpa dengan link Google Drive
+                    var mime = _draftPhoto.split(";")[0].split(":")[1] || "image/jpeg";
+                    var safeProg = String(programName).replace(/[^a-zA-Z0-9]+/g, "_");
+                    var fName = "Presensi_" + _selectedDate + "_" + safeProg + "_" + activeSlot.jamMulai.replace(":", "") + ".jpg";
+                    var driveUrl = await window.tsApp.uploadToGDrive(_draftPhoto, mime, fName, "PRESENSI", folderPath);
+                    _draftPhoto = driveUrl;
                 }
 
-                this.commitSavePresensi(activeSlot, netCheck, gpsCheck, Boolean(isComplete));
+                this.commitSavePresensi(activeSlot, netCheck, gpsCheck, true);
             } catch (err) {
-                window.tsApp.toast("Gagal upload foto laporan ke GDrive: " + err.message, "error");
+                window.tsApp.toast("Gagal upload foto laporan ke GDrive: " + (err ? err.message : "Cek koneksi"), "error");
             } finally {
                 if (btnSubmit) { btnSubmit.disabled = false; btnSubmit.textContent = originalBtnText; }
             }
@@ -466,14 +577,20 @@
             });
 
             var presentCount = 0;
-            Object.keys(recordsCopy).forEach(function(sid) { if (recordsCopy[sid] === "H") presentCount++; });
+            var selectedCount = 0;
+            Object.keys(recordsCopy).forEach(function(sid) {
+                if (recordsCopy[sid]) selectedCount++;
+                if (recordsCopy[sid] === "H") presentCount++;
+            });
 
-            var isHalfSession = _draftAllAbsent || presentCount === 0;
+            var isFinalComplete = Boolean(isCompleteFlag && _draftMapel.trim() !== "" && _draftPhoto !== "");
+            var isHalfSession = isFinalComplete ? (_draftAllAbsent || presentCount === 0) : (_draftAllAbsent || (selectedCount > 0 && presentCount === 0));
             var sesiValue = isHalfSession ? 0.5 : 1;
             var nowTime = getNowTimeHHMM();
-            var netStr = (gpsInfo && gpsInfo.distance !== null ? "📍 GPS " + gpsInfo.distance + "m" : (gpsInfo.label || "📍 Lolos GPS"));
+            var netStr = (gpsInfo && gpsInfo.distance !== null ? "📍 GPS " + gpsInfo.distance + "m" : ((gpsInfo && gpsInfo.label) || "📍 Tersimpan"));
+            var fotoForDb = (_draftPhoto && _draftPhoto.indexOf("data:") !== 0) ? _draftPhoto : "";
 
-            // 1. Simpan ke attendanceSessions (lengkap dengan Catatan per Anak, Mapel, Judul Materi, Topik, Keterangan)
+            // 1. Simpan ke attendanceSessions
             var sessions = window.tsDB.get("attendanceSessions") || [];
             var sIdx = sessions.findIndex(function(x) { return x.id === recId; });
             var sessionPayload = {
@@ -501,8 +618,9 @@
                 judulMateri: _draftJudulMateri.trim(),
                 topik: _draftTopik.trim(),
                 keterangan: _draftKeterangan.trim(),
-                foto: _draftPhoto || "",
-                isComplete: Boolean(isCompleteFlag && _draftMapel.trim() !== "" && _draftPhoto !== ""),
+                foto: fotoForDb,
+                isDraft: !isFinalComplete,
+                isComplete: isFinalComplete,
                 savedAt: new Date().toISOString(),
                 savedBy: user.nama,
                 networkMode: netStr
@@ -511,7 +629,7 @@
             else sessions.unshift(sessionPayload);
             window.tsDB.set("attendanceSessions", sessions);
 
-            // 2. Sinkronkan ke tutorAttendance (untuk Rekap Presensi Per Hari / Minggu / Bulan)
+            // 2. Sinkronkan ke tutorAttendance (lengkap dengan foto untuk Rekap Presensi & Sesiku)
             var tutorAtt = window.tsDB.get("tutorAttendance") || [];
             var tIdx = tutorAtt.findIndex(function(x) { return x.sessionId === recId && x.tutorUsername === pengajarUser; });
             var tRec = {
@@ -531,15 +649,30 @@
                 judulMateri: sessionPayload.judulMateri,
                 topik: sessionPayload.topik,
                 keterangan: sessionPayload.keterangan,
-                isComplete: sessionPayload.isComplete,
-                note: isHalfSession ? "Semua siswa tidak hadir (0.5 Sesi)" : ("Hadir " + presentCount + "/" + sessionPayload.totalStudents + " siswa"),
+                foto: fotoForDb,
+                isComplete: isFinalComplete,
+                note: !isFinalComplete
+                    ? ("⏳ Sementara (Hadir " + presentCount + "/" + sessionPayload.totalStudents + " siswa)")
+                    : (isHalfSession ? "Semua siswa tidak hadir (0.5 Sesi)" : ("Hadir " + presentCount + "/" + sessionPayload.totalStudents + " siswa")),
                 networkMode: netStr
             };
             if (tIdx !== -1) tutorAtt[tIdx] = tRec;
             else tutorAtt.unshift(tRec);
             window.tsDB.set("tutorAttendance", tutorAtt);
 
-            // 3. Sinkronkan ke Teaching Journal & Galeri (jika foto diajukan)
+            // Jika hanya Simpan Sementara: pertahankan draf lokal & jangan kirim notifikasi Alpha/Rapor dulu
+            if (!isFinalComplete) {
+                persistCurrentDraftLocally();
+                window.tsApp.updateAlertBadge();
+                rerender();
+                window.tsApp.toast("💾 Absensi sementara tersimpan! Anda bisa melanjutkan & melengkapi nanti.", "success");
+                return;
+            }
+
+            // Sesi Selesai Final -> hapus draf sementara lokal & sinkronkan ke Journal + Rapor
+            removeLocalDraft(recId);
+
+            // 3. Sinkronkan ke Teaching Journal
             var journals = window.tsDB.get("journals") || [];
             var jId = "jrn_" + recId;
             var jIdx = journals.findIndex(function(j) { return j.id === jId; });
@@ -580,7 +713,7 @@
             if (flaggedNames.length > 0) {
                 window.tsApp.dialog("alert", "🚨 Peringatan Tindak Lanjut Alpha", "Presensi, materi & Rapor bulanan otomatis tersinkron (" + sesiValue + " Sesi).\n\nSiswa mencapai batas " + threshold + "x Alpha & ditandai MERAH di Data Mutasi:\n• " + flaggedNames.join("\n• "), "");
             } else {
-                window.tsApp.toast("Presensi, Materi & Rapor Siswa otomatis tersinkron (" + sesiValue + " Sesi)!", "success");
+                window.tsApp.toast("✅ Presensi, Foto Google Drive, Materi & Rapor Siswa tersimpan!", "success");
             }
         },
 
@@ -628,8 +761,21 @@
             }
         },
 
+        toPreviewableImgUrl: toPreviewableImgUrl,
+
         viewPhoto: function(src, title) {
-            window.tsApp.openDynamicModal("📷 " + window.tsApp.escapeHtml(title || "Dokumentasi"), '<div class="ts-text-center"><img src="' + window.tsApp.escapeHtml(src) + '" style="max-height:70vh; margin:0 auto; border-radius:12px;"></div>', 620);
+            var rawUrl = String(src || "").trim();
+            if (!rawUrl) return;
+            var imgUrl = toPreviewableImgUrl(rawUrl);
+            var isExtUrl = /^https?:\/\//i.test(rawUrl);
+            var esc = window.tsApp.escapeHtml;
+            var html =
+                '<div class="ts-text-center">' +
+                    '<img src="' + esc(imgUrl) + '" alt="Foto Presensi" style="max-width:100%; max-height:66vh; margin:0 auto; border-radius:12px; border:1px solid var(--ts-border); object-fit:contain;" onerror="this.style.display=\'none\'; document.getElementById(\'ts-photo-fb-note\').style.display=\'block\';">' +
+                    '<div id="ts-photo-fb-note" style="display:none; padding:18px; color:var(--ts-muted); font-size:13px;">Pratinjau tidak dapat dimuat langsung. Klik tombol di bawah untuk membuka foto asli di Google Drive.</div>' +
+                    (isExtUrl ? '<div style="margin-top:12px;"><a href="' + esc(rawUrl) + '" target="_blank" rel="noopener" class="ts-btn ts-btn-primary ts-btn-sm">📂 Buka Foto Asli di Google Drive ↗</a></div>' : '') +
+                '</div>';
+            window.tsApp.openDynamicModal("📷 " + esc(title || "Foto Bukti Mengajar"), html, 660);
         }
     };
 
@@ -797,18 +943,36 @@
                 '<div class="ts-table-wrap" style="margin-bottom:18px;"><table class="ts-table"><thead><tr><th>No</th><th>Nama Karyawan</th><th>Check-in</th><th>Sesi 1.0</th><th>Sesi 0.5</th><th>Total Sesi</th><th>Aksi</th></tr></thead><tbody>' + sumRows + '</tbody></table></div>';
         }
 
+        var attSessionsAll = window.tsDB.get("attendanceSessions") || [];
+        var attById = {};
+        attSessionsAll.forEach(function(s) { if (s && s.id) attById[s.id] = s; });
+
         var teachRows = ds.filteredTeach.map(function(r, idx) {
+            var sessObj = attById[r.sessionId] || attSessionsAll.find(function(s) {
+                return s && s.slotId === r.slotId && s.date === r.date;
+            });
+            var fotoUrl = r.foto || (sessObj && sessObj.foto) || "";
+            var fotoThumb = fotoUrl ? toPreviewableImgUrl(fotoUrl) : "";
+            var safeTitle = window.tsApp.escapeJsStr((ds.staffNameMap[r.tutorUsername] || r.tutorName || r.tutorUsername) + " — " + (r.className || "") + " (" + window.tsApp.formatTanggalIndo(r.date) + ")");
+            var fotoCellHtml = fotoUrl
+                ? '<div style="display:flex; align-items:center; gap:6px;">' +
+                    '<img src="' + esc(fotoThumb) + '" alt="Bukti" style="width:46px; height:46px; object-fit:cover; border-radius:8px; border:1px solid var(--ts-border); cursor:pointer;" onclick="window.tsAbsensiJurnal.viewPhoto(\'' + window.tsApp.escapeJsStr(fotoUrl) + '\', \'' + safeTitle + '\')" onerror="this.style.display=\'none\'">' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsAbsensiJurnal.viewPhoto(\'' + window.tsApp.escapeJsStr(fotoUrl) + '\', \'' + safeTitle + '\')">📷 Lihat</button>' +
+                  '</div>'
+                : '<span class="ts-text-muted" style="font-size:11px;">Belum ada</span>';
+
             return '<tr>' +
                 '<td>' + (idx + 1) + '</td>' +
                 '<td style="white-space:nowrap;"><b>' + window.tsApp.formatTanggalIndo(r.date) + '</b><div class="ts-text-muted" style="font-size:11px;">' + esc(r.timeIn || "-") + ' WIB</div></td>' +
                 '<td><strong>' + esc(ds.staffNameMap[r.tutorUsername] || r.tutorName || r.tutorUsername) + '</strong></td>' +
                 '<td><b>' + esc(r.className || "-") + '</b>' + (r.isOverride ? ' <div><span class="' + (r.isSwapOverride ? "swap-pill-tag" : "override-pill-tag") + '">' + esc(r.overrideBadge || "🔄 Rencana Ulang") + '</span></div>' : '') + '</td>' +
-                '<td><span class="ts-badge ' + (Number(r.sesiValue) < 1 ? "ts-badge-orange" : "ts-badge-green") + '">' + r.sesiValue + ' Sesi</span><div class="ts-text-muted" style="font-size:11px;">' + esc(r.note || "-") + '</div></td>' +
+                '<td><span class="ts-badge ' + (!r.isComplete ? "ts-badge-blue" : (Number(r.sesiValue) < 1 ? "ts-badge-orange" : "ts-badge-green")) + '">' + (!r.isComplete ? "⏳ Sementara" : (r.sesiValue + " Sesi")) + '</span><div class="ts-text-muted" style="font-size:11px;">' + esc(r.note || "-") + '</div></td>' +
                 '<td style="font-size:12px;">' +
                     (r.mapel ? '<div><b>' + esc(r.mapel) + '</b> — ' + esc(r.judulMateri || "-") + '</div>' : '') +
                     (r.topik ? '<div class="ts-text-muted">Topik: ' + esc(r.topik) + '</div>' : '') +
                     (r.keterangan ? '<div class="ts-text-muted">Ket: ' + esc(r.keterangan) + '</div>' : '') +
                 '</td>' +
+                '<td>' + fotoCellHtml + '</td>' +
             '</tr>';
         }).join("");
 
@@ -866,8 +1030,8 @@
             managerSummaryTable +
 
             '<h3 style="margin:0 0 10px; font-size:16px;">📝 Rincian Log Presensi Mengajar &amp; Materi (' + ds.filteredTeach.length + ')</h3>' +
-            '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Tanggal</th><th>Pengajar</th><th>Program &amp; Sesi</th><th>Sesi</th><th>Mapel, Materi, Topik &amp; Ket</th></tr></thead><tbody>' +
-            (teachRows || '<tr><td colspan="6" class="ts-text-center" style="padding:24px; color:var(--ts-muted);">Belum ada presensi mengajar pada filter ini.</td></tr>') +
+            '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Tanggal</th><th>Pengajar</th><th>Program &amp; Sesi</th><th>Sesi</th><th>Mapel, Materi, Topik &amp; Ket</th><th>Foto Bukti</th></tr></thead><tbody>' +
+            (teachRows || '<tr><td colspan="7" class="ts-text-center" style="padding:24px; color:var(--ts-muted);">Belum ada presensi mengajar pada filter ini.</td></tr>') +
             '</tbody></table></div>';
     }
 
@@ -910,18 +1074,23 @@
         var threshold = Number((window.tsDB.get("config") || {}).alphaThreshold) || 5;
 
         // 1. Daftar Slot Mengajar Hari Ini (Kartu yang bisa diklik)
+        var localDraftsMap = readAllLocalDrafts();
         var slotsGridHtml = slotsToday.map(function(sl) {
             var rId = getSessionRecordId(sl, _selectedDate);
-            var isSaved = allSessions.some(function(x) { return x.id === rId; });
+            var savedRec = allSessions.find(function(x) { return x.id === rId; });
+            var isCompleteSaved = Boolean(savedRec && savedRec.isComplete);
+            var isTempSaved = Boolean(!isCompleteSaved && (savedRec || localDraftsMap[rId]));
             var isSelected = activeSlot && activeSlot.baseScheduleId === sl.baseScheduleId && (activeSlot.overrideId || "") === (sl.overrideId || "");
             var tNames = window.tsDB.getSlotTutors(sl).map(function(u) { return staffNameMap[u] || u; }).join(", ");
             var q = window.tsDB.getSessionQuota(sl);
 
-            var cardCls = "presensi-slot-card" + (isSaved ? " is-saved" : "") + (sl.isOverride ? (sl.isSwapOverride ? " is-swap" : " is-override") : "") + (sl.isCancelled ? " is-cancelled" : "");
+            var cardCls = "presensi-slot-card" + (isCompleteSaved ? " is-saved" : "") + (sl.isOverride ? (sl.isSwapOverride ? " is-swap" : " is-override") : "") + (sl.isCancelled ? " is-cancelled" : "");
             var activeStyle = isSelected ? "box-shadow:0 0 0 2.5px var(--ts-orange); border-color:var(--ts-orange);" : "";
             var slotStateTag = sl.isCancelled
                 ? '<span class="cancel-pill-tag">' + esc(sl.cancelBadge) + '</span>'
-                : (isSaved ? '<span class="ts-badge ts-badge-green" style="font-size:10px;">✓ Tersimpan</span>' : '<span class="ts-badge ts-badge-orange" style="font-size:10px;">Belum</span>');
+                : (isCompleteSaved
+                    ? '<span class="ts-badge ts-badge-green" style="font-size:10px;">✓ Selesai</span>'
+                    : (isTempSaved ? '<span class="ts-badge ts-badge-blue" style="font-size:10px;">⏳ Sementara</span>' : '<span class="ts-badge ts-badge-orange" style="font-size:10px;">Belum</span>'));
 
             return '<button type="button" class="' + cardCls + '" style="' + activeStyle + '" onclick="window.tsAbsensiJurnal.selectSlotCard(\'' + esc(sl.baseScheduleId) + '\', \'' + esc(sl.overrideId || '') + '\')">' +
                 '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; width:100%;">' +
@@ -1018,6 +1187,7 @@
             }).join("");
 
             formHtml =
+                '<div id="presensi-form-section" style="scroll-margin-top:76px;">' +
                 checkinWarnHtml +
                 '<div class="ts-card">' +
                     '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; padding-bottom:12px; margin-bottom:14px; border-bottom:1.5px solid var(--ts-border);">' +
@@ -1050,28 +1220,29 @@
 
                     '<h4 style="margin:0 0 10px; font-size:15px;">📖 Catatan Materi &amp; Teaching Journal (Tersinkron ke Rapor)</h4>' +
                     '<div class="portal-form-grid">' +
-                        '<div class="ts-form-group"><label class="ts-label">Mata Pelajaran *</label><input type="text" id="pres-mapel" class="ts-input" value="' + esc(_draftMapel) + '" required placeholder="Contoh: Matematika / Bahasa Inggris / Calistung"></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Judul Materi *</label><input type="text" id="pres-judul" class="ts-input" value="' + esc(_draftJudulMateri) + '" required placeholder="Contoh: Operasi Hitung Pecahan"></div>' +
-                        '<div class="ts-form-group full-span"><label class="ts-label">Topik Pembelajaran</label><input type="text" id="pres-topik" class="ts-input" value="' + esc(_draftTopik) + '" placeholder="Contoh: Penjumlahan & pengurangan pecahan berpenyebut beda"></div>' +
-                        '<div class="ts-form-group full-span"><label class="ts-label">Keterangan / Teaching Journal Kelas</label><textarea id="pres-ket" class="ts-textarea" rows="3" placeholder="Tuliskan catatan jalannya kelas, latihan yang dikerjakan, kendala, atau PR pertemuan berikutnya...">' + esc(_draftKeterangan) + '</textarea></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Mata Pelajaran *</label><input type="text" id="pres-mapel" class="ts-input" value="' + esc(_draftMapel) + '" oninput="window.tsAbsensiJurnal.onDraftFieldInput()" required placeholder="Contoh: Matematika / Bahasa Inggris / Calistung"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Judul Materi *</label><input type="text" id="pres-judul" class="ts-input" value="' + esc(_draftJudulMateri) + '" oninput="window.tsAbsensiJurnal.onDraftFieldInput()" required placeholder="Contoh: Operasi Hitung Pecahan"></div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">Topik Pembelajaran</label><input type="text" id="pres-topik" class="ts-input" value="' + esc(_draftTopik) + '" oninput="window.tsAbsensiJurnal.onDraftFieldInput()" placeholder="Contoh: Penjumlahan & pengurangan pecahan berpenyebut beda"></div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">Keterangan / Teaching Journal Kelas</label><textarea id="pres-ket" class="ts-textarea" rows="3" oninput="window.tsAbsensiJurnal.onDraftFieldInput()" placeholder="Tuliskan catatan jalannya kelas, latihan yang dikerjakan, kendala, atau PR pertemuan berikutnya...">' + esc(_draftKeterangan) + '</textarea></div>' +
                         '<div class="ts-form-group full-span">' +
-                            '<label class="ts-label">📷 Foto Laporan Kelas (Wajib) *</label>' +
-                            '<div style="display:flex; gap:8px; margin-bottom:8px;">' +
+                            '<label class="ts-label">📷 Foto Laporan Kelas (Wajib saat Selesaikan Sesi) *</label>' +
+                            '<div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">' +
                                 '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="document.getElementById(\'pres-photo-cam\').click()">📸 Buka Kamera</button>' +
                                 '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="document.getElementById(\'pres-photo-up\').click()">📤 Upload File</button>' +
+                                (_draftPhoto ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsAbsensiJurnal.viewPhoto(\'' + window.tsApp.escapeJsStr(_draftPhoto) + '\', \'Foto Laporan Kelas\')">🔍 Perbesar Foto</button>' : '') +
                             '</div>' +
                             '<input type="file" id="pres-photo-cam" accept="image/*" capture="environment" style="display:none;" onchange="window.tsAbsensiJurnal.handlePresensiPhoto(this)">' +
                             '<input type="file" id="pres-photo-up" accept="image/*" style="display:none;" onchange="window.tsAbsensiJurnal.handlePresensiPhoto(this)">' +
-                            '<img id="pres-photo-preview" src="' + esc(_draftPhoto) + '" style="' + (_draftPhoto ? "display:block;" : "display:none;") + ' max-height:130px; border-radius:10px; border:1px solid var(--ts-border);">' +
-                            '<div class="ts-text-muted" style="font-size:11.5px; margin-top:4px;">Foto ini wajib diambil sebagai validasi laporan absensi, dan tidak akan ditampilkan ke dalam PDF Rapor anak.</div>' +
+                            '<img id="pres-photo-preview" src="' + esc(toPreviewableImgUrl(_draftPhoto)) + '" style="' + (_draftPhoto ? "display:block;" : "display:none;") + ' max-height:140px; border-radius:10px; border:1px solid var(--ts-border); cursor:pointer;" onclick="window.tsAbsensiJurnal.viewPhoto(\'' + window.tsApp.escapeJsStr(_draftPhoto) + '\', \'Foto Laporan Kelas\')">' +
+                            '<div class="ts-text-muted" style="font-size:11.5px; margin-top:4px;">Foto otomatis tersimpan rapi di Google Drive (Presensi Mengajar ➔ Bulan ➔ Nama Tutor ➔ Program) dan tidak masuk ke PDF Rapor anak.</div>' +
                         '</div>' +
                     '</div>' +
 
-                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px; padding-top:14px; border-top:1px dashed var(--ts-border);">' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px; padding-top:14px; border-top:1px dashed var(--ts-border); flex-wrap:wrap;">' +
                         '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsAbsensiJurnal.savePresensiMengajar(event, false)">💾 Simpan Absensi Sementara</button>' +
                         '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsAbsensiJurnal.savePresensiMengajar(event, true)">✅ Selesaikan Sesi &amp; Simpan Agenda</button>' +
                     '</div>' +
-                '</div>';
+                '</div></div>';
         }
 
         container.innerHTML =

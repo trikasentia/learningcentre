@@ -783,6 +783,22 @@
             box.style.borderColor = chk.checked ? "#7C3AED" : "var(--ts-border)";
         },
 
+        updateSiswaTarifPreview: function() {
+            var box = document.getElementById("f-std-tarif-preview");
+            if (!box || !window.tsDB || typeof window.tsDB.getTarifInfoFromBrosur !== "function") return;
+            var progId = (document.getElementById("f-std-program") || {}).value || "";
+            var jenjang = (document.getElementById("f-std-jenjang") || {}).value || "";
+            var jenis = (document.getElementById("f-std-jenis") || {}).value || "Reguler";
+            var info = window.tsDB.getTarifInfoFromBrosur(progId, jenjang, jenis);
+            var esc = window.tsApp.escapeHtml;
+            var rp = window.tsApp.formatRupiah;
+            box.innerHTML =
+                '<span class="ts-badge ' + (info.isMatrixMatch ? "ts-badge-green" : "ts-badge-blue") + '" style="font-size:12px;">' +
+                    '💰 Tarif SPP Otomatis: <b>' + rp(info.amount) + '</b>' +
+                '</span>' +
+                '<span class="ts-text-muted" style="font-size:11px;"> (' + esc(info.sourceLabel) + ' • otomatis sinkron ke Keuangan &amp; SPP)</span>';
+        },
+
         onSiswaJenisChange: function(studentId) {
             var jenisEl = document.getElementById("f-std-jenis");
             var chk = document.getElementById("f-std-khusus");
@@ -792,6 +808,7 @@
                 window.tsApp.toast("⭐ Kelas Intensif otomatis diarahkan ke Bimbel Khusus (12x Pertemuan).", "");
             }
             this.refreshSiswaSesiChecklist(studentId);
+            this.updateSiswaTarifPreview();
         },
 
         toggleStudentKhususRoom: function(studentId) {
@@ -881,9 +898,10 @@
                         '<div class="ts-form-group full-span"><label class="ts-label">Alamat Rumah</label><input type="text" id="f-std-alamat" class="ts-input" value="' + esc(s ? (s.alamat || '') : '') + '" placeholder="Contoh: Perum Pemda II Blok B No. 12, Batu Aji"></div>' +
                         '<div class="ts-form-group"><label class="ts-label">Nama Orang Tua / Wali *</label><input type="text" id="f-std-ortu" class="ts-input" value="' + esc(s ? s.ortuNama : '') + '" required></div>' +
                         '<div class="ts-form-group"><label class="ts-label">No. WhatsApp Orang Tua *</label><input type="tel" id="f-std-wa" class="ts-input" value="' + esc(s ? s.ortuWa : '') + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Program Belajar *</label><select id="f-std-program" class="ts-select" required onchange="window.tsSiswaMutasi.refreshSiswaSesiChecklist(\'' + esc(s ? s.id : '') + '\')">' + progOpts + '</select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Jenjang / Kelas Siswa (1 SD – 3 SMP)</label><select id="f-std-jenjang" class="ts-select">' + jenjangOpts + '</select><div class="ts-text-muted" style="font-size:10.5px; margin-top:2px;">Otomatis tampil di kartu jadwal (kecuali English, Calistung, &amp; TKA).</div></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Program Belajar *</label><select id="f-std-program" class="ts-select" required onchange="window.tsSiswaMutasi.refreshSiswaSesiChecklist(\'' + esc(s ? s.id : '') + '\'); window.tsSiswaMutasi.updateSiswaTarifPreview();">' + progOpts + '</select></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Jenjang / Kelas Siswa (1 SD – 3 SMP)</label><select id="f-std-jenjang" class="ts-select" onchange="window.tsSiswaMutasi.updateSiswaTarifPreview()">' + jenjangOpts + '</select><div class="ts-text-muted" style="font-size:10.5px; margin-top:2px;">Memengaruhi tarif SPP otomatis sesuai daftar harga di Brosur.</div></div>' +
                         '<div class="ts-form-group full-span"><label class="ts-label">Jenis Kelas (Reguler / Privat / Intensif) *</label><select id="f-std-jenis" class="ts-select" required onchange="window.tsSiswaMutasi.onSiswaJenisChange(\'' + esc(s ? s.id : '') + '\')">' + jenisOpts + '</select></div>' +
+                        '<div id="f-std-tarif-preview" class="ts-form-group full-span" style="margin-top:-6px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;"></div>' +
                         '<div class="ts-form-group full-span">' +
                             '<label class="ts-label">Pilih Sesi Jadwal yang Diikuti (Sinkron ke Kalender)</label>' +
                             '<div id="f-std-sesi-box" class="tutor-checkbox-grid" style="max-height:150px; overflow-y:auto;"></div>' +
@@ -909,6 +927,7 @@
                 '</form>';
             window.tsApp.openDynamicModal(s ? "✏️ Edit Data Siswa" : "➕ Tambah Siswa Baru", html, 640);
             this.refreshSiswaSesiChecklist(s ? s.id : "");
+            this.updateSiswaTarifPreview();
         },
 
         refreshSiswaSesiChecklist: function(studentId) {
@@ -1001,6 +1020,9 @@
                 }
             });
             window.tsDB.set("schedules", schedules);
+            if (typeof window.tsDB.syncUnpaidSppWithBrosur === "function") {
+                window.tsDB.syncUnpaidSppWithBrosur();
+            }
 
             _siswaRoomTab = payload.isBimbelKhusus ? "khusus" : "reguler";
             window.tsApp.closeModal("modal-ts-dynamic");
@@ -2643,7 +2665,7 @@
                         '<div>🏫 <b>' + esc(s.sekolah || "-") + '</b></div>' +
                         '<div class="ts-text-muted" style="font-size:11px;">📍 ' + esc(s.alamat || "-") + '</div>' +
                     '</td>' +
-                    '<td><strong>' + esc(p ? p.nama : "-") + '</strong>' + (s.jenjang ? ' <span class="ts-badge ts-badge-blue" style="font-size:10px;">🎓 ' + esc(s.jenjang) + '</span>' : '') + ' <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + esc(s.jenisKelas || "Reguler") + '</span><div class="ts-text-muted" style="font-size:11px; margin-top:2px;">' + (sesiList.length > 0 ? esc(sesiList.join(", ")) : "Belum masuk sesi") + '</div></td>' +
+                    '<td><strong>' + esc(p ? p.nama : "-") + '</strong>' + (s.jenjang ? ' <span class="ts-badge ts-badge-blue" style="font-size:10px;">🎓 ' + esc(s.jenjang) + '</span>' : '') + ' <span class="ts-badge ts-badge-brown" style="font-size:10px;">' + esc(s.jenisKelas || "Reguler") + '</span>' + (typeof window.tsDB.getStudentTarifFromBrosur === "function" ? ' <span class="ts-badge ts-badge-green" style="font-size:10px;">💰 ' + window.tsApp.formatRupiah(window.tsDB.getStudentTarifFromBrosur(s)) + '</span>' : '') + '<div class="ts-text-muted" style="font-size:11px; margin-top:2px;">' + (sesiList.length > 0 ? esc(sesiList.join(", ")) : "Belum masuk sesi") + '</div></td>' +
                     progressColHtml +
                     '<td>' + window.tsApp.formatTanggalIndo(s.tglMasuk) + '</td>' +
                     '<td>' + (s.tglKeluar ? window.tsApp.formatTanggalIndo(s.tglKeluar) : "-") + '</td>' +
@@ -2748,7 +2770,7 @@
             }).join("");
 
             bodyHtml =
-                '<div class="portal-toolbar"><div><strong>Daftar Tutor, Full Timer, &amp; Admin</strong><div class="ts-text-muted" style="font-size:12px;">Seluruh pengajar &amp; staf aktif otomatis tampil di sini. Username dapat diubah langsung melalui tombol Edit.</div></div><div class="portal-toolbar-actions"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsImport && window.tsImport.openModal(\'tutor\')">📥 Import</button><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormTutor()">➕ Tambah Tutor / Staf</button></div></div>' +
+                '<div class="portal-toolbar"><div><strong>Daftar Tutor, Full Timer, &amp; Admin</strong><div class="ts-text-muted" style="font-size:12px;">Seluruh pengajar &amp; staf aktif otomatis tampil di sini. Username dapat diubah langsung melalui tombol Edit.</div></div><div class="portal-toolbar-actions"><button type="button" class="ts-btn ts-btn-brown ts-btn-sm" onclick="window.tsAbsensiJurnal && window.tsAbsensiJurnal.openRekapPresensiHub()">📊 Rekap Presensi Mengajar</button><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsImport && window.tsImport.openModal(\'tutor\')">📥 Import</button><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSiswaMutasi.openFormTutor()">➕ Tambah Tutor / Staf</button></div></div>' +
                 '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Nama &amp; Peran</th><th>Spesialisasi</th><th>Jam Kerja / Sesi</th><th>Mulai / Off</th><th>Rekap</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
                 (tutRows || '<tr><td colspan="8" class="ts-text-center" style="padding:24px;">Belum ada data.</td></tr>') + '</tbody></table></div>';
         }

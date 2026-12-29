@@ -251,56 +251,446 @@
             });
         },
 
-        // === 4. MASTER PROGRAM ===
-        openFormProgram: function(progId) {
-            var progs = window.tsDB.get("programs") || [];
-            var p = progId ? progs.find(function(x) { return x.id === progId; }) : null;
-            var esc = window.tsApp.escapeHtml;
-            var html =
-                '<form onsubmit="window.tsManager.saveProgram(event, \'' + esc(p ? p.id : "") + '\')">' +
-                    '<div class="portal-form-grid">' +
-                        '<div class="ts-form-group"><label class="ts-label">Nama Program *</label><input type="text" id="f-pr-nama" class="ts-input" value="' + esc(p ? p.nama : "") + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Jenjang *</label><input type="text" id="f-pr-jenjang" class="ts-input" value="' + esc(p ? p.jenjang : "") + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Jenis Kelas *</label><input type="text" id="f-pr-jenis" class="ts-input" value="' + esc(p ? p.jenisKelas : "Reguler") + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Warna</label><select id="f-pr-warna" class="ts-select"><option value="coral"' + (p && p.warnaTag === "coral" ? " selected" : "") + '>Coral</option><option value="orange"' + (!p || p.warnaTag === "orange" ? " selected" : "") + '>Oranye</option><option value="teal"' + (p && p.warnaTag === "teal" ? " selected" : "") + '>Hijau Sage</option><option value="brown"' + (p && p.warnaTag === "brown" ? " selected" : "") + '>Cokelat</option><option value="blue"' + (p && p.warnaTag === "blue" ? " selected" : "") + '>Biru (SMA)</option><option value="purple"' + (p && p.warnaTag === "purple" ? " selected" : "") + '>Ungu (TKA SD)</option><option value="indigo"' + (p && p.warnaTag === "indigo" ? " selected" : "") + '>Indigo (TKA SMP)</option></select></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Pertemuan / Bln *</label><input type="number" id="f-pr-pert" class="ts-input" min="1" value="' + (p ? p.jumlahPertemuan : 12) + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Durasi (Menit) *</label><input type="number" id="f-pr-dur" class="ts-input" min="30" value="' + (p ? p.durasiMenit : 90) + '" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Biaya / Sesi (Rp) *</label><input type="text" id="f-pr-bpert" class="ts-input" value="' + esc(p ? p.biayaPerPertemuan : 20000) + '" placeholder="Contoh: 20000 atau 15000-25000" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Biaya Normal / Bln (Rp) *</label><input type="text" id="f-pr-bbulan" class="ts-input" value="' + esc(p ? p.biayaPerBulan : 200000) + '" placeholder="Contoh: 200000 atau 190000-230000" required></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Biaya Promo (0 = non-promo)</label><input type="text" id="f-pr-bpromo" class="ts-input" value="' + esc(p ? (p.biayaPromo || 0) : 0) + '" placeholder="0 atau 150000-190000"></div>' +
-                        '<div class="ts-form-group"><label class="ts-label">Max Siswa / Kelas *</label><input type="number" id="f-pr-max" class="ts-input" min="1" value="' + (p ? p.maxSiswaPerKelas : 10) + '" required></div>' +
-                        '<div class="ts-form-group full-span"><label class="ts-label">Deskripsi *</label><textarea id="f-pr-desc" class="ts-textarea" rows="2" required>' + esc(p ? p.deskripsi : "") + '</textarea></div>' +
-                    '</div>' +
-                    '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan</button></div>' +
-                '</form>';
-            window.tsApp.openDynamicModal(p ? "✏️ Edit Program" : "➕ Tambah Program", html, 640);
+        // === 4. MASTER PROGRAM & HARGA KOMBINASI BROSUR (DROPDOWN DARI DATA SISWA -> SINKRON SPP) ===
+        _draftTarifMatrix: [],
+        _activeBrosurProgId: "",
+
+        _collectStudentJenjangList: function(progIdFilter) {
+            var students = window.tsDB.get("students") || [];
+            var countsAll = {};
+            var countsProg = {};
+            var seenLower = {};
+            var ordered = [];
+
+            var pushUniq = function(val) {
+                var clean = String(val || "").trim();
+                if (!clean) return;
+                var low = clean.toLowerCase();
+                if (!seenLower[low]) {
+                    seenLower[low] = clean;
+                    ordered.push(clean);
+                }
+            };
+
+            // 1. Prioritaskan jenjang yang benar-benar ada di Data Siswa (agar sinkron 100%)
+            students.forEach(function(s) {
+                if (!s || !s.jenjang) return;
+                var j = String(s.jenjang).trim();
+                if (!j) return;
+                var low = j.toLowerCase();
+                pushUniq(j);
+                if (s.status === "Aktif") {
+                    countsAll[low] = (countsAll[low] || 0) + 1;
+                    if (!progIdFilter || s.programId === progIdFilter) {
+                        countsProg[low] = (countsProg[low] || 0) + 1;
+                    }
+                }
+            });
+
+            // 2. Lengkapi dengan daftar standar jenjang dari form Data Siswa
+            var stdList = [
+                "TK A", "TK B",
+                "Kelas 1 SD", "Kelas 2 SD", "Kelas 3 SD", "Kelas 4 SD", "Kelas 5 SD", "Kelas 6 SD",
+                "Kelas 7 SMP", "Kelas 8 SMP", "Kelas 9 SMP",
+                "Kelas 10 SMA", "Kelas 11 SMA", "Kelas 12 SMA",
+                "Umum"
+            ];
+            stdList.forEach(pushUniq);
+
+            return ordered.map(function(val) {
+                var low = val.toLowerCase();
+                var cnt = progIdFilter ? (countsProg[low] || 0) : (countsAll[low] || 0);
+                var label = val === "Umum" ? "Umum / Dewasa" : val;
+                if (cnt > 0) label += " (" + cnt + " siswa)";
+                return { v: val, l: label, count: cnt };
+            });
         },
 
-        saveProgram: function(e, existingId) {
-            e.preventDefault();
+        _collectStudentJenisKelasList: function() {
+            var students = window.tsDB.get("students") || [];
+            var seen = {};
+            var out = [];
+            var pushU = function(v) {
+                var c = String(v || "").trim();
+                if (!c) return;
+                var low = c.toLowerCase();
+                if (!seen[low]) { seen[low] = true; out.push(c); }
+            };
+            (window.tsDB.CLASS_TYPES || ["Reguler", "Privat", "Intensif"]).forEach(pushU);
+            students.forEach(function(s) { if (s && s.jenisKelas) pushU(s.jenisKelas); });
+            return out;
+        },
+
+        openFormProgram: function(progId) {
+            this.openBrosurHargaModal(progId || "", false);
+        },
+
+        onBrosurProgSelectChange: function(val) {
+            if (val === "__NEW__") {
+                this._activeBrosurProgId = "";
+                var newWrap = document.getElementById("f-pr-nama-new-wrap");
+                var newInp = document.getElementById("f-pr-nama-new");
+                if (newWrap) newWrap.style.display = "block";
+                if (newInp) { newInp.required = true; newInp.focus(); }
+                this.renderBrosurTarifRows();
+                return;
+            }
+            if (val) {
+                // Jika pilih program yang sudah ada, muat penuh data & tarif program tersebut agar anti-duplikat
+                this.openBrosurHargaModal(val, this._brosurModalFromDoc);
+            }
+        },
+
+        openBrosurHargaModal: function(progId, fromDokumenTab) {
             var progs = window.tsDB.get("programs") || [];
-            var payload = {
-                id: existingId || ("prog_" + Date.now()),
-                nama: document.getElementById("f-pr-nama").value.trim(),
-                jenjang: document.getElementById("f-pr-jenjang").value.trim(),
-                jenisKelas: document.getElementById("f-pr-jenis").value.trim(),
+            var students = window.tsDB.get("students") || [];
+            var p = progId ? progs.find(function(x) { return x.id === progId; }) : null;
+            var esc = window.tsApp.escapeHtml;
+            this._brosurModalFromDoc = Boolean(fromDokumenTab);
+            this._activeBrosurProgId = p ? p.id : "";
+            this._draftTarifMatrix = (p && Array.isArray(p.tarifMatrix))
+                ? p.tarifMatrix.map(function(r) {
+                    return { jenjang: r.jenjang || "ALL", jenisKelas: r.jenisKelas || "Reguler", harga: Number(r.harga) || 0 };
+                })
+                : [];
+
+            var isNewMode = !p;
+
+            // 1. Dropdown Program (diambil dari daftar Program yang terhubung ke Data Siswa)
+            var progOptsHtml = progs.map(function(pr) {
+                var activeCnt = students.filter(function(s) { return s.status === "Aktif" && s.programId === pr.id; }).length;
+                return '<option value="' + esc(pr.id) + '"' + (p && p.id === pr.id ? " selected" : "") + '>' +
+                    esc(pr.nama) + (activeCnt > 0 ? (" (" + activeCnt + " siswa aktif)") : "") +
+                '</option>';
+            }).join("") + '<option value="__NEW__"' + (isNewMode ? " selected" : "") + '>➕ Buat Program Baru...</option>';
+
+            // 2. Dropdown Jenjang (hanya daftar kelas tunggal berurutan, tanpa rentang)
+            var cleanJenjangList = [
+                "Calistung",
+                "TK A", "TK B",
+                "Kelas 1 SD", "Kelas 2 SD", "Kelas 3 SD", "Kelas 4 SD", "Kelas 5 SD", "Kelas 6 SD",
+                "Kelas 7 SMP", "Kelas 8 SMP", "Kelas 9 SMP",
+                "Kelas 10 SMA", "Kelas 11 SMA", "Kelas 12 SMA",
+                "Umum"
+            ];
+            var curJenjangRaw = p ? String(p.jenjang || "").trim() : "Calistung";
+            var curJenjangVal = cleanJenjangList.find(function(j) { return j.toLowerCase() === curJenjangRaw.toLowerCase(); }) || "Calistung";
+
+            var jenjangSelectHtml = cleanJenjangList.map(function(j) {
+                return '<option value="' + esc(j) + '"' + (j === curJenjangVal ? " selected" : "") + '>' + esc(j) + '</option>';
+            }).join("");
+
+            // 3. Dropdown Jenis Kelas (hanya 3 pilihan tunggal: Reguler, Privat, Intensif)
+            var jenisPresets = ["Reguler", "Privat", "Intensif"];
+            var curJenisRaw = p ? String(p.jenisKelas || "Reguler").trim() : "Reguler";
+            var curJenisVal = jenisPresets.find(function(jk) { return jk.toLowerCase() === curJenisRaw.toLowerCase(); }) || "Reguler";
+
+            var jenisSelectHtml = jenisPresets.map(function(jk) {
+                return '<option value="' + esc(jk) + '"' + (jk === curJenisVal ? " selected" : "") + '>' + esc(jk) + '</option>';
+            }).join("");
+
+            var html =
+                '<form onsubmit="window.tsManager.saveBrosurHargaModal(event)">' +
+                    '<div style="background:#FFF7EA; border:1px solid #F9CEA0; border-radius:12px; padding:10px 13px; margin-bottom:12px; font-size:12px; color:#8A4300;">' +
+                        '💡 <b>Sinkronisasi Otomatis (Anti-Meleset):</b> Pilihan Program &amp; Jenjang ditarik langsung dari <b>Data Siswa</b>. Setiap perubahan harga otomatis memperbarui tagihan <b>SPP yang belum lunas</b> (riwayat lunas tetap aman) dan diskon siswa tetap memotong harga tetapan ini.' +
+                    '</div>' +
+                    '<div class="portal-form-grid">' +
+                        '<div class="ts-form-group">' +
+                            '<label class="ts-label">Pilih Program (Dari Data Siswa) *</label>' +
+                            '<select id="f-pr-prog-select" class="ts-select" required onchange="window.tsManager.onBrosurProgSelectChange(this.value)">' + progOptsHtml + '</select>' +
+                            '<div id="f-pr-nama-new-wrap" style="display:' + (isNewMode ? "block" : "none") + '; margin-top:6px;">' +
+                                '<input type="text" id="f-pr-nama-new" class="ts-input" value="" placeholder="Ketik nama program baru (mis: Coding Anak)..." ' + (isNewMode ? "required" : "") + '>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="ts-form-group">' +
+                            '<label class="ts-label">Cakupan Jenjang (Dropdown) *</label>' +
+                            '<select id="f-pr-jenjang" class="ts-select" required>' + jenjangSelectHtml + '</select>' +
+                        '</div>' +
+                        '<div class="ts-form-group">' +
+                            '<label class="ts-label">Jenis Kelas *</label>' +
+                            '<select id="f-pr-jenis" class="ts-select" required>' + jenisSelectHtml + '</select>' +
+                        '</div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Warna Tag</label><select id="f-pr-warna" class="ts-select"><option value="coral"' + (p && p.warnaTag === "coral" ? " selected" : "") + '>Coral</option><option value="orange"' + (!p || p.warnaTag === "orange" ? " selected" : "") + '>Oranye</option><option value="teal"' + (p && p.warnaTag === "teal" ? " selected" : "") + '>Hijau Sage</option><option value="brown"' + (p && p.warnaTag === "brown" ? " selected" : "") + '>Cokelat</option><option value="blue"' + (p && p.warnaTag === "blue" ? " selected" : "") + '>Biru (SMA)</option><option value="purple"' + (p && p.warnaTag === "purple" ? " selected" : "") + '>Ungu (TKA SD)</option><option value="indigo"' + (p && p.warnaTag === "indigo" ? " selected" : "") + '>Indigo (TKA SMP)</option></select></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Pertemuan / Bln *</label><input type="number" id="f-pr-pert" class="ts-input" min="1" value="' + (p ? p.jumlahPertemuan : 12) + '" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Durasi (Menit) *</label><input type="number" id="f-pr-dur" class="ts-input" min="30" value="' + (p ? p.durasiMenit : 90) + '" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Tarif Default / Bln (Fallback) *</label><input type="text" id="f-pr-bbulan" class="ts-input" value="' + esc(p ? p.biayaPerBulan : 200000) + '" placeholder="Dipakai jika kombinasi belum diisi" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Biaya / Sesi (Rp)</label><input type="text" id="f-pr-bpert" class="ts-input" value="' + esc(p ? p.biayaPerPertemuan : 20000) + '" placeholder="20000"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Biaya Promo Default (0 = non-promo)</label><input type="text" id="f-pr-bpromo" class="ts-input" value="' + esc(p ? (p.biayaPromo || 0) : 0) + '"></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Max Siswa / Kelas *</label><input type="number" id="f-pr-max" class="ts-input" min="1" value="' + (p ? p.maxSiswaPerKelas : 10) + '" required></div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">Deskripsi Program (Tampil di Brosur &amp; Web) *</label><textarea id="f-pr-desc" class="ts-textarea" rows="2" required>' + esc(p ? p.deskripsi : "") + '</textarea></div>' +
+                    '</div>' +
+
+                    '<div style="background:#F8FAFC; border:1.5px solid #CBD5E1; border-radius:12px; padding:12px; margin:8px 0 14px;">' +
+                        '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">' +
+                            '<div>' +
+                                '<strong style="font-size:13.5px; color:#072531;">💰 Daftar Harga per Kombinasi (Jenjang × Jenis Kelas)</strong>' +
+                                '<div class="ts-text-muted" style="font-size:11px;">Dropdown Jenjang &amp; Kelas ditarik langsung dari Data Siswa agar cocok 100% di penagihan SPP.</div>' +
+                            '</div>' +
+                            '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+                                (!isNewMode ? '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsManager.pullStudentCombosToBrosur()" title="Otomatis buat baris untuk setiap kombinasi Jenjang &amp; Kelas siswa aktif di program ini">🔄 Tarik dari Data Siswa</button>' : '') +
+                                '<select id="f-pr-batch-preset" class="ts-select" style="width:auto; padding:4px 8px; font-size:11.5px;">' +
+                                    '<option value="">⚡ Isi Cepat Jenjang...</option>' +
+                                    '<option value="TK">TK A &amp; TK B</option>' +
+                                    '<option value="SD">Kelas 1–6 SD</option>' +
+                                    '<option value="SMP">Kelas 7–9 SMP</option>' +
+                                    '<option value="SMA">Kelas 10–12 SMA</option>' +
+                                    '<option value="UMUM">Semua Jenjang (Reg/Priv/Int)</option>' +
+                                '</select>' +
+                                '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsManager.batchFillBrosurTarif()">Terapkan</button>' +
+                                '<button type="button" class="ts-btn ts-btn-primary ts-btn-xs" onclick="window.tsManager.addBrosurTarifRow()">➕ Baris</button>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div id="f-pr-tarif-matrix-body" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto; padding-right:2px;"></div>' +
+                    '</div>' +
+
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">' +
+                        (p && window.tsAuth.hasRole("manager")
+                            ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsManager.deleteBrosurProgram(\'' + esc(p.id) + '\')">🗑️ Hapus Brosur</button>'
+                            : '<span></span>') +
+                        '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
+                            '<button type="submit" class="ts-btn ts-btn-success ts-btn-sm">💾 Simpan &amp; Sinkronkan ke SPP</button>' +
+                        '</div>' +
+                    '</div>' +
+                '</form>';
+
+            window.tsApp.openDynamicModal(p ? ("💰 Edit Brosur & Harga — " + esc(p.nama)) : "➕ Tambah Brosur & Program Baru", html, 780);
+            this.renderBrosurTarifRows();
+        },
+
+        _syncDraftTarifFromDom: function() {
+            var rows = document.querySelectorAll(".f-pr-trow");
+            if (rows.length === 0) return;
+            var out = [];
+            rows.forEach(function(row) {
+                var j = (row.querySelector(".f-pr-tj") || {}).value || "ALL";
+                var k = (row.querySelector(".f-pr-tk") || {}).value || "Reguler";
+                var h = Math.max(0, parseInt((row.querySelector(".f-pr-th") || {}).value, 10) || 0);
+                out.push({ jenjang: j, jenisKelas: k, harga: h });
+            });
+            this._draftTarifMatrix = out;
+        },
+
+        renderBrosurTarifRows: function() {
+            var host = document.getElementById("f-pr-tarif-matrix-body");
+            if (!host) return;
+            var esc = window.tsApp.escapeHtml;
+            var activePid = this._activeBrosurProgId || "";
+            var jenjangList = [{ v: "ALL", l: "Semua Jenjang" }].concat(this._collectStudentJenjangList(activePid));
+            var jenisList = this._collectStudentJenisKelasList().concat(["ALL"]);
+
+            if (!this._draftTarifMatrix || this._draftTarifMatrix.length === 0) {
+                host.innerHTML = '<div class="ts-text-muted ts-text-center" style="padding:14px; font-size:12px; background:#fff; border-radius:8px; border:1px dashed #CBD5E1;">Belum ada tarif kombinasi khusus (memakai Tarif Default). Klik <b>🔄 Tarik dari Data Siswa</b>, <b>➕ Baris</b>, atau pilih <b>⚡ Isi Cepat Jenjang</b>.</div>';
+                return;
+            }
+
+            host.innerHTML = this._draftTarifMatrix.map(function(item, idx) {
+                var jMatched = jenjangList.some(function(o) { return o.v.toLowerCase() === String(item.jenjang || "").toLowerCase(); });
+                var curJList = jMatched ? jenjangList : jenjangList.concat([{ v: item.jenjang, l: item.jenjang }]);
+                var jOpts = curJList.map(function(o) {
+                    var isSel = o.v.toLowerCase() === String(item.jenjang || "").toLowerCase();
+                    return '<option value="' + esc(o.v) + '"' + (isSel ? " selected" : "") + '>' + esc(o.l) + '</option>';
+                }).join("");
+
+                var kMatched = jenisList.some(function(k) { return k.toLowerCase() === String(item.jenisKelas || "").toLowerCase(); });
+                var curKList = kMatched ? jenisList : jenisList.concat([item.jenisKelas]);
+                var kOpts = curKList.map(function(k) {
+                    var lbl = k === "ALL" ? "Semua Jenis Kelas" : k;
+                    var isSel = k.toLowerCase() === String(item.jenisKelas || "").toLowerCase();
+                    return '<option value="' + esc(k) + '"' + (isSel ? " selected" : "") + '>' + esc(lbl) + '</option>';
+                }).join("");
+
+                return '<div class="f-pr-trow" style="display:grid; grid-template-columns:1.35fr 1fr 1fr auto; gap:6px; align-items:center; background:#FFFFFF; border:1px solid #E2E8F0; border-radius:9px; padding:6px 8px;">' +
+                    '<select class="ts-select f-pr-tj" style="padding:5px 7px; font-size:12px;">' + jOpts + '</select>' +
+                    '<select class="ts-select f-pr-tk" style="padding:5px 7px; font-size:12px;">' + kOpts + '</select>' +
+                    '<input type="number" class="ts-input f-pr-th" style="padding:5px 8px; font-size:12px; font-weight:700;" min="0" step="5000" value="' + (Number(item.harga) || 0) + '" placeholder="Harga (Rp)">' +
+                    '<button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsManager.removeBrosurTarifRow(' + idx + ')" title="Hapus Baris">✕</button>' +
+                '</div>';
+            }).join("");
+        },
+
+        pullStudentCombosToBrosur: function() {
+            var progId = this._activeBrosurProgId;
+            if (!progId) { window.tsApp.toast("Pilih program yang sudah ada terlebih dahulu.", ""); return; }
+            this._syncDraftTarifFromDom();
+
+            var defPrice = window.tsApp.parseBiayaNumeric((document.getElementById("f-pr-bbulan") || {}).value) || 200000;
+            var students = (window.tsDB.get("students") || []).filter(function(s) {
+                return s && s.status === "Aktif" && s.programId === progId;
+            });
+
+            if (students.length === 0) {
+                window.tsApp.toast("Belum ada siswa aktif pada program ini.", "");
+                return;
+            }
+
+            var added = 0;
+            students.forEach(function(s) {
+                var j = String(s.jenjang || "").trim() || "ALL";
+                var k = String(s.jenisKelas || "Reguler").trim() || "Reguler";
+                var exists = window.tsManager._draftTarifMatrix.some(function(r) {
+                    return String(r.jenjang || "").toLowerCase() === j.toLowerCase() &&
+                           String(r.jenisKelas || "").toLowerCase() === k.toLowerCase();
+                });
+                if (!exists) {
+                    window.tsManager._draftTarifMatrix.push({ jenjang: j, jenisKelas: k, harga: defPrice });
+                    added++;
+                }
+            });
+
+            this.renderBrosurTarifRows();
+            window.tsApp.toast(
+                added > 0
+                    ? ("🔄 " + added + " kombinasi Jenjang × Kelas dari siswa aktif berhasil ditarik! Sesuaikan harganya lalu klik Simpan.")
+                    : "Semua kombinasi siswa aktif di program ini sudah ada di daftar.",
+                "success"
+            );
+        },
+
+        addBrosurTarifRow: function() {
+            this._syncDraftTarifFromDom();
+            var defPrice = window.tsApp.parseBiayaNumeric((document.getElementById("f-pr-bbulan") || {}).value) || 200000;
+            var listJ = this._collectStudentJenjangList(this._activeBrosurProgId || "");
+            var firstJ = (listJ[0] && listJ[0].v) ? listJ[0].v : "Kelas 1 SD";
+            this._draftTarifMatrix.push({ jenjang: firstJ, jenisKelas: "Reguler", harga: defPrice });
+            this.renderBrosurTarifRows();
+        },
+
+        removeBrosurTarifRow: function(idx) {
+            this._syncDraftTarifFromDom();
+            this._draftTarifMatrix.splice(idx, 1);
+            this.renderBrosurTarifRows();
+        },
+
+        batchFillBrosurTarif: function() {
+            var preset = (document.getElementById("f-pr-batch-preset") || {}).value || "";
+            if (!preset) { window.tsApp.toast("Pilih jenjang pada dropdown Isi Cepat terlebih dahulu.", ""); return; }
+            this._syncDraftTarifFromDom();
+            var defPrice = window.tsApp.parseBiayaNumeric((document.getElementById("f-pr-bbulan") || {}).value) || 200000;
+
+            var jenjangs = [];
+            if (preset === "TK") jenjangs = ["TK A", "TK B"];
+            else if (preset === "SD") jenjangs = ["Kelas 1 SD", "Kelas 2 SD", "Kelas 3 SD", "Kelas 4 SD", "Kelas 5 SD", "Kelas 6 SD"];
+            else if (preset === "SMP") jenjangs = ["Kelas 7 SMP", "Kelas 8 SMP", "Kelas 9 SMP"];
+            else if (preset === "SMA") jenjangs = ["Kelas 10 SMA", "Kelas 11 SMA", "Kelas 12 SMA"];
+            else jenjangs = ["ALL"];
+
+            var added = 0;
+            jenjangs.forEach(function(j) {
+                ["Reguler", "Privat", "Intensif"].forEach(function(k) {
+                    var exists = window.tsManager._draftTarifMatrix.some(function(r) {
+                        return String(r.jenjang || "").toLowerCase() === j.toLowerCase() &&
+                               String(r.jenisKelas || "").toLowerCase() === k.toLowerCase();
+                    });
+                    if (!exists) {
+                        window.tsManager._draftTarifMatrix.push({ jenjang: j, jenisKelas: k, harga: defPrice });
+                        added++;
+                    }
+                });
+            });
+            this.renderBrosurTarifRows();
+            window.tsApp.toast(added > 0 ? ("⚡ " + added + " baris kombinasi ditambahkan — silakan sesuaikan nominal tiap baris.") : "Semua kombinasi jenjang tersebut sudah ada.", "success");
+        },
+
+        saveBrosurHargaModal: function(e) {
+            e.preventDefault();
+            this._syncDraftTarifFromDom();
+
+            var selVal = (document.getElementById("f-pr-prog-select") || {}).value || "__NEW__";
+            var isNew = (selVal === "__NEW__");
+            var progs = window.tsDB.get("programs") || [];
+            var oldProg = !isNew ? progs.find(function(x) { return x.id === selVal; }) : null;
+
+            var finalNama = isNew
+                ? ((document.getElementById("f-pr-nama-new") || {}).value || "").trim()
+                : (oldProg ? oldProg.nama : "");
+            if (!finalNama) {
+                window.tsApp.toast("Nama program baru wajib diisi.", "error");
+                return;
+            }
+
+            // Cegah duplikasi nama saat membuat program baru
+            if (isNew && progs.some(function(pr) { return String(pr.nama || "").trim().toLowerCase() === finalNama.toLowerCase(); })) {
+                window.tsApp.toast("Program \"" + finalNama + "\" sudah ada! Pilih program tersebut dari dropdown di atas.", "error");
+                return;
+            }
+
+            var dedupMap = {};
+            var cleanMatrix = [];
+            (this._draftTarifMatrix || []).forEach(function(r) {
+                var hargaNum = Math.max(0, Number(r.harga) || 0);
+                if (hargaNum <= 0) return;
+                var key = String(r.jenjang).toLowerCase() + "__" + String(r.jenisKelas).toLowerCase();
+                dedupMap[key] = { jenjang: r.jenjang, jenisKelas: r.jenisKelas, harga: hargaNum };
+            });
+            Object.keys(dedupMap).forEach(function(k) { cleanMatrix.push(dedupMap[k]); });
+
+            var parseRawBiaya = function(v) {
+                var s = String(v || "").trim();
+                return (!s || s === "0") ? 0 : (/^[0-9]+$/.test(s) ? (parseInt(s, 10) || 0) : s);
+            };
+
+            var biayaBulanInput = parseRawBiaya(document.getElementById("f-pr-bbulan").value);
+            if (cleanMatrix.length > 0 && !biayaBulanInput) {
+                var nums = cleanMatrix.map(function(r) { return r.harga; }).sort(function(a, b) { return a - b; });
+                biayaBulanInput = nums[0] === nums[nums.length - 1] ? nums[0] : (nums[0] + "-" + nums[nums.length - 1]);
+            }
+
+            var targetId = oldProg ? oldProg.id : ("prog_" + Date.now());
+            var payload = Object.assign({}, oldProg || {}, {
+                id: targetId,
+                nama: finalNama,
+                jenjang: (document.getElementById("f-pr-jenjang") || {}).value || "Calistung",
+                jenisKelas: (document.getElementById("f-pr-jenis") || {}).value || "Reguler",
                 warnaTag: document.getElementById("f-pr-warna").value,
                 jumlahPertemuan: parseInt(document.getElementById("f-pr-pert").value, 10) || 12,
                 durasiMenit: parseInt(document.getElementById("f-pr-dur").value, 10) || 60,
-                biayaPerPertemuan: (function(v){ var s = String(v || "").trim(); return (!s || s === "0") ? 0 : (/^[0-9]+$/.test(s) ? (parseInt(s, 10) || 0) : s); })(document.getElementById("f-pr-bpert").value),
-                biayaPerBulan: (function(v){ var s = String(v || "").trim(); return (!s || s === "0") ? 0 : (/^[0-9]+$/.test(s) ? (parseInt(s, 10) || 0) : s); })(document.getElementById("f-pr-bbulan").value),
-                biayaPromo: (function(v){ var s = String(v || "").trim(); return (!s || s === "0") ? 0 : (/^[0-9]+$/.test(s) ? (parseInt(s, 10) || 0) : s); })(document.getElementById("f-pr-bpromo").value),
+                biayaPerPertemuan: parseRawBiaya(document.getElementById("f-pr-bpert").value),
+                biayaPerBulan: biayaBulanInput,
+                biayaPromo: parseRawBiaya(document.getElementById("f-pr-bpromo").value),
                 maxSiswaPerKelas: parseInt(document.getElementById("f-pr-max").value, 10) || 10,
-                deskripsi: document.getElementById("f-pr-desc").value.trim(), foto: ""
-            };
-            if (existingId) {
-                var idx = progs.findIndex(function(x) { return x.id === existingId; });
+                deskripsi: document.getElementById("f-pr-desc").value.trim(),
+                foto: (oldProg && oldProg.foto) ? oldProg.foto : "",
+                tarifMatrix: cleanMatrix
+            });
+
+            if (oldProg) {
+                var idx = progs.findIndex(function(x) { return x.id === oldProg.id; });
                 if (idx !== -1) progs[idx] = payload;
-            } else progs.push(payload);
+                else progs.push(payload);
+            } else {
+                progs.push(payload);
+            }
+
             window.tsDB.set("programs", progs);
+            if (typeof window.tsDB.syncUnpaidSppWithBrosur === "function") {
+                window.tsDB.syncUnpaidSppWithBrosur();
+            }
+            window.tsDB.logAudit("Update Brosur & Tarif", payload.nama + " (" + cleanMatrix.length + " kombinasi tarif) disinkronkan ke Data Siswa & SPP belum lunas.");
             window.tsApp.closeModal("modal-ts-dynamic");
-            window.tsApp.toast("Program diperbarui!", "success");
-            rerenderSet();
+            window.tsApp.toast("✅ Brosur & " + cleanMatrix.length + " tarif kombinasi disimpan & tersinkron ke SPP!", "success");
+
+            if (this._brosurModalFromDoc) rerenderDoc();
+            else rerenderSet();
+        },
+
+        deleteBrosurProgram: function(progId) {
+            if (!window.tsAuth.hasRole("manager")) return;
+            var progs = window.tsDB.get("programs") || [];
+            var target = progs.find(function(x) { return x.id === progId; });
+            if (!target) return;
+            var usedCount = (window.tsDB.get("students") || []).filter(function(s) { return s.programId === progId && s.status === "Aktif"; }).length;
+            var warn = usedCount > 0 ? ("\n\n⚠️ Masih ada " + usedCount + " siswa aktif di program ini.") : "";
+            var fromDoc = this._brosurModalFromDoc;
+
+            window.tsApp.dialog("confirm", "🗑️ Hapus Brosur & Program?", "Hapus program \"" + target.nama + "\" dari daftar Brosur & Program?" + warn, "", function(ok) {
+                if (!ok) return;
+                window.tsDB.set("programs", progs.filter(function(x) { return x.id !== progId; }));
+                window.tsApp.closeModal("modal-ts-dynamic");
+                window.tsApp.toast("Brosur & Program dihapus.", "");
+                if (fromDoc) rerenderDoc();
+                else rerenderSet();
+            });
         },
 
         // === 5. PENGATURAN WI-FI, GPS RADIUS 100M, & PROFIL ===
@@ -1360,6 +1750,12 @@
             }).join("");
             bodyHtml = '<div class="portal-toolbar"><div><strong>📂 SOP &amp; Dokumen</strong></div>' + (canEditDoc ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormDokumen()">➕ Tambah Dokumen</button>' : '') + '</div><div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Kategori</th><th>Judul</th><th>Update</th><th>Aksi</th></tr></thead><tbody>' + (docRows || '<tr><td colspan="5" class="ts-text-center" style="padding:24px;">Belum ada dokumen.</td></tr>') + '</tbody></table></div>';
         } else if (_docSubTab === "pdf-lain") {
+            var brosurToolbar =
+                '<div class="portal-toolbar">' +
+                    '<div><strong>📚 Brosur Program, Daftar Harga Kombinasi, &amp; Jadwal</strong><div class="ts-text-muted" style="font-size:12px;">Tambah brosur baru atau atur harga per jenjang &amp; jenis kelas — otomatis sinkron ke Data Siswa dan penagihan SPP.</div></div>' +
+                    (canEditBrosur ? '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openBrosurHargaModal(\'\', true)">➕ Tambah Brosur</button>' : '') +
+                '</div>';
+
             var brosurCards =
                 '<div class="portal-class-card" style="border-color:var(--ts-orange); background:var(--ts-cream);">' +
                     '<span class="ts-badge ts-badge-orange" style="align-self:flex-start;">Pamflet</span>' +
@@ -1379,17 +1775,25 @@
                     '</div>' +
                 '</div>' +
                 progs.map(function(p) {
+                    var matCnt = Array.isArray(p.tarifMatrix) ? p.tarifMatrix.length : 0;
+                    var tarifTag = matCnt > 0
+                        ? '<span class="ts-badge ts-badge-green" style="font-size:10.5px;">💰 ' + matCnt + ' Tarif Kombinasi</span>'
+                        : '<span class="ts-badge ts-badge-blue" style="font-size:10.5px;">💰 ' + esc(window.tsApp.formatBiaya(p.biayaPromo || p.biayaPerBulan)) + '</span>';
                     return '<div class="portal-class-card">' +
-                        '<span class="ts-badge ts-badge-brown" style="align-self:flex-start;">Program</span>' +
+                        '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">' +
+                            '<span class="ts-badge ts-badge-brown">Program</span>' +
+                            tarifTag +
+                        '</div>' +
                         '<h4 style="margin:0;">📄 ' + esc(p.nama) + '</h4>' +
                         '<div class="ts-text-muted">' + esc(p.jenjang) + ' • ' + p.jumlahPertemuan + 'x/bln • Max ' + p.maxSiswaPerKelas + ' siswa</div>' +
                         '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">' +
-                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" style="flex:1;" onclick="window.tsPdf.printBrosur(\'' + esc(p.id) + '\')">🖨️ Preview PDF</button>' +
-                            (canEditBrosur ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsPdf.openEditBrosurModal(\'' + esc(p.id) + '\')">✏️ Edit</button>' : '') +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="flex:1;" onclick="window.tsPdf.printBrosur(\'' + esc(p.id) + '\')">🖨️ Preview PDF</button>' +
+                            (canEditBrosur ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsManager.openBrosurHargaModal(\'' + esc(p.id) + '\', true)">💰 Harga</button>' : '') +
+                            (canEditBrosur ? '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsPdf.openEditBrosurModal(\'' + esc(p.id) + '\')" title="Edit Layout Teks PDF">✏️</button>' : '') +
                         '</div>' +
                     '</div>';
                 }).join("");
-            bodyHtml = '<div class="portal-cards-grid">' + brosurCards + '</div>';
+            bodyHtml = brosurToolbar + '<div class="portal-cards-grid">' + brosurCards + '</div>';
         }
 
         container.innerHTML = tabsHtml + bodyHtml;
@@ -1433,7 +1837,8 @@
         if (_setSubTab === "program" && canTab("program")) {
             var fmtB = function(v) { return window.tsApp.formatBiaya ? window.tsApp.formatBiaya(v) : rp(v); };
             var pRows = progs.map(function(p, idx) {
-                return '<tr><td>' + (idx + 1) + '</td><td><strong>' + esc(p.nama) + '</strong><div class="ts-text-muted" style="font-size:11.5px;">' + esc(p.jenjang) + '</div></td><td>' + p.jumlahPertemuan + 'x/bln • ' + p.durasiMenit + ' mnt</td><td>Sesi: <b>' + fmtB(p.biayaPerPertemuan) + '</b><br>Bln: <b>' + fmtB(p.biayaPerBulan) + '</b>' + (window.tsApp.parseBiayaNumeric(p.biayaPromo) > 0 ? ' <span class="ts-badge ts-badge-orange">Promo ' + fmtB(p.biayaPromo) + '</span>' : '') + '</td><td>Max ' + p.maxSiswaPerKelas + '</td><td><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsManager.openFormProgram(\'' + esc(p.id) + '\')">✏️ Edit</button></td></tr>';
+                var mCnt = Array.isArray(p.tarifMatrix) ? p.tarifMatrix.length : 0;
+                return '<tr><td>' + (idx + 1) + '</td><td><strong>' + esc(p.nama) + '</strong><div class="ts-text-muted" style="font-size:11.5px;">' + esc(p.jenjang) + '</div></td><td>' + p.jumlahPertemuan + 'x/bln • ' + p.durasiMenit + ' mnt</td><td>Sesi: <b>' + fmtB(p.biayaPerPertemuan) + '</b><br>Bln: <b>' + fmtB(p.biayaPerBulan) + '</b>' + (window.tsApp.parseBiayaNumeric(p.biayaPromo) > 0 ? ' <span class="ts-badge ts-badge-orange">Promo ' + fmtB(p.biayaPromo) + '</span>' : '') + (mCnt > 0 ? '<div><span class="ts-badge ts-badge-green" style="font-size:10px; margin-top:3px;">💰 ' + mCnt + ' Tarif Kombinasi</span></div>' : '') + '</td><td>Max ' + p.maxSiswaPerKelas + '</td><td><button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsManager.openFormProgram(\'' + esc(p.id) + '\')">💰 Edit &amp; Tarif</button></td></tr>';
             }).join("");
             bodyHtml = '<div class="portal-toolbar"><strong>Master Program &amp; Biaya</strong><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openFormProgram()">➕ Tambah Program</button></div><div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Program</th><th>Durasi</th><th>Biaya</th><th>Kuota</th><th>Aksi</th></tr></thead><tbody>' + pRows + '</tbody></table></div>';
         } else if (_setSubTab === "profil" && canTab("profil")) {

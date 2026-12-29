@@ -27,6 +27,7 @@ var CORE_ASSETS = [
     "./modul-bank-soal.js",
     "./modul-printer-ljk.js",
     "./modul-rb-mathjax.js",
+    "./modul-rb-editor-pro.js",
     "./modul-rb-blocks.js",
     "./modul-rb-katalog.js",
     "./modul-rb-latihan.js",

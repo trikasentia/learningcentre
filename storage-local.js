@@ -621,7 +621,7 @@
                     enabled: true,
                     folderId: "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
                     folderUrl: "https://drive.google.com/drive/folders/1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
-                    scriptUrl: "https://script.google.com/macros/s/AKfycbw1jQAg2ZfuEjTh5OEH0LLZ4nNF9PhzWaJ0yV2C_tZs0-FlN4P2NPCKVrDF7ksJFBkj/exec"
+                    scriptUrl: "https://script.google.com/macros/s/AKfycbwyxU3lp9_ZQF_NTI7gx25D8pTDb8F-fezm_AHsDWtd90SBrkM11J04KhGh7NXJmW0i/exec"
                 },
                 highlights: [
                     { icon: "👩‍🏫", title: "Pengajar Profesional", desc: "Tutor sabar, berpengalaman, dan komunikatif mendampingi anak." },
@@ -797,13 +797,18 @@
             };
             changed = true;
         }
+        var oldBrokenGDrive = "AKfycbw1jQAg2ZfuEjTh5OEH0LLZ4nNF9PhzWaJ0yV2C_tZs0-FlN4P2NPCKVrDF7ksJFBkj";
+        var newDefaultGDrive = "https://script.google.com/macros/s/AKfycbwyxU3lp9_ZQF_NTI7gx25D8pTDb8F-fezm_AHsDWtd90SBrkM11J04KhGh7NXJmW0i/exec";
         if (!db.config.gdrive || !db.config.gdrive.scriptUrl || db.config.gdrive.scriptUrl.indexOf("ISI_") !== -1) {
             db.config.gdrive = {
                 enabled: true,
                 folderId: "1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
                 folderUrl: "https://drive.google.com/drive/folders/1mIXvhAZf2rP9U0j36Qo2mDf8TOdeimKi",
-                scriptUrl: "https://script.google.com/macros/s/AKfycbw1jQAg2ZfuEjTh5OEH0LLZ4nNF9PhzWaJ0yV2C_tZs0-FlN4P2NPCKVrDF7ksJFBkj/exec"
+                scriptUrl: newDefaultGDrive
             };
+            changed = true;
+        } else if (db.config.gdrive.scriptUrl.indexOf(oldBrokenGDrive) !== -1) {
+            db.config.gdrive.scriptUrl = newDefaultGDrive;
             changed = true;
         }
 
@@ -831,6 +836,12 @@
             var exists = db.programs.some(function(p) { return p.id === ep.id || String(p.nama || "").toLowerCase() === ep.nama.toLowerCase(); });
             if (!exists) {
                 db.programs.push(ep);
+                changed = true;
+            }
+        });
+        db.programs.forEach(function(p) {
+            if (!Array.isArray(p.tarifMatrix)) {
+                p.tarifMatrix = [];
                 changed = true;
             }
         });
@@ -1196,6 +1207,125 @@
             var progs = this.get("programs") || [];
             var p = progs.find(function(x) { return x.id === slot.programId; });
             return p ? p.nama : "Program";
+        },
+
+        // Pembaca tarif tunggal dari Brosur berdasarkan kombinasi Program + Jenjang + Jenis Kelas
+        getTarifInfoFromBrosur: function(programId, jenjangRaw, jenisKelasRaw) {
+            var progs = this.get("programs") || [];
+            var p = progs.find(function(x) { return x.id === programId; });
+            if (!p) return { amount: 0, sourceLabel: "Program tidak ditemukan", isMatrixMatch: false };
+
+            var normJenjang = function(v) {
+                var s = String(v || "").trim().toLowerCase();
+                if (!s || s === "all" || s === "semua" || s === "semua jenjang") return "ALL";
+                if (s === "umum / dewasa" || s === "umum/dewasa" || s === "dewasa") return "umum";
+                return s.replace(/\s+/g, " ");
+            };
+            var normJenis = function(v) {
+                var s = String(v || "").trim().toLowerCase();
+                if (!s || s === "all" || s === "semua" || s === "semua kelas") return "ALL";
+                return s;
+            };
+
+            var targetJ = normJenjang(jenjangRaw);
+            var targetK = normJenis(jenisKelasRaw || "Reguler");
+            var matrix = Array.isArray(p.tarifMatrix) ? p.tarifMatrix : [];
+
+            var findRow = function(matchJ, matchK) {
+                return matrix.find(function(r) {
+                    if (!r) return false;
+                    var rPrice = Number(r.harga) || 0;
+                    if (rPrice <= 0) return false;
+                    var rj = normJenjang(r.jenjang);
+                    var rk = normJenis(r.jenisKelas);
+                    return rj === matchJ && rk === matchK;
+                });
+            };
+
+            var hit = null;
+            if (targetJ !== "ALL") hit = findRow(targetJ, targetK);
+            if (!hit) hit = findRow("ALL", targetK);
+            if (!hit && targetJ !== "ALL") hit = findRow(targetJ, "ALL");
+            if (!hit) hit = findRow("ALL", "ALL");
+
+            if (hit) {
+                var lblJ = normJenjang(hit.jenjang) === "ALL" ? "Semua Jenjang" : hit.jenjang;
+                var lblK = normJenis(hit.jenisKelas) === "ALL" ? "Semua Kelas" : hit.jenisKelas;
+                return {
+                    amount: Number(hit.harga) || 0,
+                    sourceLabel: "Brosur: " + lblJ + " • " + lblK,
+                    isMatrixMatch: true
+                };
+            }
+
+            var parseNum = function(val) {
+                if (window.tsApp && typeof window.tsApp.parseBiayaNumeric === "function") return window.tsApp.parseBiayaNumeric(val);
+                return parseInt(String(val || "0").replace(/[^0-9]/g, ""), 10) || 0;
+            };
+            var promoNum = parseNum(p.biayaPromo);
+            var baseNum = promoNum > 0 ? promoNum : parseNum(p.biayaPerBulan);
+            return {
+                amount: baseNum,
+                sourceLabel: promoNum > 0 ? "Tarif Promo Default Program" : "Tarif Default Program",
+                isMatrixMatch: false
+            };
+        },
+
+        getStudentTarifFromBrosur: function(studentObj) {
+            if (!studentObj) return 0;
+            return this.getTarifInfoFromBrosur(studentObj.programId, studentObj.jenjang || "", studentObj.jenisKelas || "Reguler").amount;
+        },
+
+        // Sinkronkan seluruh tagihan SPP yang BELUM LUNAS (Reguler & Khusus) ke tarif brosur terbaru;
+        // riwayat yang sudah LUNAS tetap terkunci pada nominal saat dibayar.
+        syncUnpaidSppWithBrosur: function() {
+            var students = this.get("students") || [];
+            var stMap = {};
+            students.forEach(function(s) { if (s && s.id) stMap[s.id] = s; });
+
+            var spp = this.get("sppRecords") || {};
+            var sppChanged = false;
+            Object.keys(spp).forEach(function(mk) {
+                var monthRec = spp[mk];
+                if (!monthRec || typeof monthRec !== "object") return;
+                Object.keys(monthRec).forEach(function(sid) {
+                    var rec = monthRec[sid];
+                    var st = stMap[sid];
+                    if (!rec || rec.paid || !st) return;
+                    var newBase = window.tsDB.getStudentTarifFromBrosur(st);
+                    var disc = Math.max(0, Math.min(newBase, Number(rec.discount) || 0));
+                    var newNet = Math.max(0, newBase - disc);
+                    if (Number(rec.baseAmount) !== newBase || Number(rec.amount) !== newNet) {
+                        rec.baseAmount = newBase;
+                        rec.discount = disc;
+                        rec.amount = newNet;
+                        sppChanged = true;
+                    }
+                });
+            });
+            if (sppChanged) this.set("sppRecords", spp);
+
+            var sppK = this.get("sppKhususRecords") || {};
+            var sppKChanged = false;
+            Object.keys(sppK).forEach(function(sid) {
+                var st = stMap[sid];
+                var pkgMap = sppK[sid];
+                if (!st || !pkgMap || typeof pkgMap !== "object") return;
+                Object.keys(pkgMap).forEach(function(pkgKey) {
+                    var rec = pkgMap[pkgKey];
+                    if (!rec || rec.paid) return;
+                    var newBase = window.tsDB.getStudentTarifFromBrosur(st);
+                    var disc = Math.max(0, Math.min(newBase, Number(rec.discount) || 0));
+                    var newNet = Math.max(0, newBase - disc);
+                    if (Number(rec.baseAmount) !== newBase || Number(rec.amount) !== newNet) {
+                        rec.baseAmount = newBase;
+                        rec.discount = disc;
+                        rec.amount = newNet;
+                        sppKChanged = true;
+                    }
+                });
+            });
+            if (sppKChanged) this.set("sppKhususRecords", sppK);
         },
 
         formatShortClassType: function(jenisKelas) {
