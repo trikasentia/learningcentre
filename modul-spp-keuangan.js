@@ -18,6 +18,7 @@
     var _khususSearch = "";
     var _khususDraftProof = { dataUrl: "", name: "", type: "" };
     var _ledgerFilterType = "ALL"; // "ALL", "IN", atau "OUT"
+    var _savingsLocationFilter = "ALL";
     var _pendingExcelExport = null;
     var _lastAutoReceiptPdf = null;
     var _multiPayDraftProof = { dataUrl: "", name: "", type: "" };
@@ -2394,6 +2395,265 @@
                 "• *Total Tagihan: " + window.tsApp.formatRupiah(fin.netTotal) + "*\n\n" +
                 "Apabila sudah melakukan pembayaran, mohon kirimkan bukti transfer agar dapat kami catat di sistem. Terima kasih.";
             window.tsApp.openWhatsApp(st.ortuWa, msg);
+        },
+
+        // =================================================================
+        // RUANG TABUNGAN (KHUSUS MANAGER) — POS, LOKASI DANA, TARGET & PROGRESS
+        // =================================================================
+        setSavingsLocationFilter: function(locVal) {
+            _savingsLocationFilter = locVal || "ALL";
+            rerender();
+        },
+
+        openSavingsGoalModal: function(goalId) {
+            if (!window.tsAuth.hasRole("manager")) return;
+            var list = window.tsDB.get("savingsGoals") || [];
+            var g = goalId ? list.find(function(x) { return x && x.id === goalId; }) : null;
+            var esc = window.tsApp.escapeHtml;
+
+            var iconList = ["🏦", "🛡️", "❄️", "🏫", "💻", "🎁", "🚗", "📚", "🎯"];
+            var curIco = (g && g.icon) ? g.icon : "🏦";
+            var icoOpts = iconList.map(function(ic) {
+                return '<option value="' + ic + '"' + (ic === curIco ? " selected" : "") + '>' + ic + '</option>';
+            }).join("");
+
+            var locPresets = ["Rekening BCA", "Rekening BSI", "Rekening Mandiri", "Rekening BRI", "SeaBank / Bank Digital", "E-Wallet (GoPay / OVO / DANA)", "Brankas Tunai Bimbel"];
+            var locDataList = locPresets.map(function(l) { return '<option value="' + esc(l) + '">'; }).join("");
+
+            var html =
+                '<form onsubmit="window.tsSpp.saveSavingsGoal(event, \'' + esc(g ? g.id : "") + '\')">' +
+                    '<div class="portal-form-grid">' +
+                        '<div class="ts-form-group" style="grid-column:span 2; display:grid; grid-template-columns:86px 1fr; gap:8px;">' +
+                            '<div><label class="ts-label">Ikon</label><select id="f-sav-ico" class="ts-select" style="font-size:18px; text-align:center;">' + icoOpts + '</select></div>' +
+                            '<div><label class="ts-label">Nama Pos Tabungan *</label><input type="text" id="f-sav-nama" class="ts-input" value="' + esc(g ? g.nama : "") + '" placeholder="Contoh: Dana Darurat Bimbel / Beli AC Baru" required></div>' +
+                        '</div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Lokasi Dana *</label><input type="text" id="f-sav-loc" class="ts-input" list="ts-sav-loc-list" value="' + esc(g ? g.lokasi : "") + '" placeholder="Contoh: Rekening BCA / Brankas Tunai" required><datalist id="ts-sav-loc-list">' + locDataList + '</datalist></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Target Nominal (Rp) *</label><input type="number" id="f-sav-target" class="ts-input" min="1" step="1" value="' + (g ? (Number(g.target) || 0) : 5000000) + '" required></div>' +
+                        (!g ? '<div class="ts-form-group"><label class="ts-label">Saldo Awal (Rp — Opsional)</label><input type="number" id="f-sav-init" class="ts-input" min="0" step="1" value="0"></div>' : '') +
+                        '<div class="ts-form-group"><label class="ts-label">Target Tanggal (Opsional)</label><input type="date" id="f-sav-due" class="ts-input" value="' + esc(g ? (g.targetDate || "") : "") + '"></div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">Catatan / Tujuan Dana (Opsional)</label><input type="text" id="f-sav-note" class="ts-input" value="' + esc(g ? (g.note || "") : "") + '" placeholder="Misal: Cadangan 3 bulan operasional / renovasi ruang Vivara"></div>' +
+                    '</div>' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:12px; flex-wrap:wrap;">' +
+                        (g ? '<button type="button" class="ts-btn ts-btn-danger ts-btn-sm" onclick="window.tsSpp.deleteSavingsGoal(\'' + esc(g.id) + '\')">🗑️ Hapus Pos</button>' : '<span></span>') +
+                        '<div style="display:flex; gap:8px;">' +
+                            '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
+                            '<button type="submit" class="ts-btn ts-btn-primary ts-btn-sm">💾 Simpan Tabungan</button>' +
+                        '</div>' +
+                    '</div>' +
+                '</form>';
+
+            window.tsApp.openDynamicModal(g ? "✏️ Edit Pos Tabungan" : "🏦 Buat Pos Tabungan Baru", html, 580);
+        },
+
+        saveSavingsGoal: function(e, existingId) {
+            e.preventDefault();
+            if (!window.tsAuth.hasRole("manager")) return;
+            var list = window.tsDB.get("savingsGoals") || [];
+            var nama = (document.getElementById("f-sav-nama").value || "").trim();
+            var lokasi = (document.getElementById("f-sav-loc").value || "").trim();
+            var target = Math.max(1, parseInt(document.getElementById("f-sav-target").value, 10) || 0);
+            var icon = (document.getElementById("f-sav-ico") || {}).value || "🏦";
+            var targetDate = (document.getElementById("f-sav-due") || {}).value || "";
+            var note = ((document.getElementById("f-sav-note") || {}).value || "").trim();
+            var me = window.tsAuth.getUser();
+
+            if (!nama || !lokasi) {
+                window.tsApp.toast("Nama pos dan lokasi dana wajib diisi.", "error");
+                return;
+            }
+
+            if (existingId) {
+                var idx = list.findIndex(function(x) { return x && x.id === existingId; });
+                if (idx !== -1) {
+                    list[idx] = Object.assign({}, list[idx], {
+                        icon: icon,
+                        nama: nama,
+                        lokasi: lokasi,
+                        target: target,
+                        targetDate: targetDate,
+                        note: note,
+                        updatedAt: getNowTimestamp()
+                    });
+                }
+            } else {
+                var initAmt = Math.max(0, parseInt((document.getElementById("f-sav-init") || {}).value, 10) || 0);
+                var initHistory = [];
+                if (initAmt > 0) {
+                    initHistory.push({
+                        id: "stx_" + Date.now(),
+                        date: window.tsApp.getTodayISO(),
+                        type: "IN",
+                        amount: initAmt,
+                        note: "Saldo awal tabungan",
+                        by: me ? me.nama : "Manager"
+                    });
+                }
+                list.unshift({
+                    id: "sav_" + Date.now(),
+                    icon: icon,
+                    nama: nama,
+                    lokasi: lokasi,
+                    target: target,
+                    balance: initAmt,
+                    targetDate: targetDate,
+                    note: note,
+                    history: initHistory,
+                    createdAt: getNowTimestamp()
+                });
+            }
+
+            window.tsDB.set("savingsGoals", list);
+            window.tsDB.logAudit(existingId ? "Edit Pos Tabungan" : "Buat Pos Tabungan", nama + " (" + lokasi + ") • Target " + window.tsApp.formatRupiah(target));
+            window.tsApp.closeModal("modal-ts-dynamic");
+            window.tsApp.toast("✅ Pos tabungan \"" + nama + "\" tersimpan!", "success");
+            rerender();
+        },
+
+        deleteSavingsGoal: function(goalId) {
+            if (!window.tsAuth.hasRole("manager")) return;
+            var list = window.tsDB.get("savingsGoals") || [];
+            var g = list.find(function(x) { return x && x.id === goalId; });
+            if (!g) return;
+            window.tsApp.dialog("confirm", "🗑️ Hapus Pos Tabungan?", "Hapus permanen pos tabungan \"" + g.nama + "\" beserta riwayat mutasinya?", "", function(ok) {
+                if (!ok) return;
+                window.tsDB.set("savingsGoals", list.filter(function(x) { return x && x.id !== goalId; }));
+                window.tsDB.logAudit("Hapus Pos Tabungan", g.nama + " (" + g.lokasi + ")");
+                window.tsApp.closeModal("modal-ts-dynamic");
+                window.tsApp.toast("Pos tabungan dihapus.", "");
+                rerender();
+            });
+        },
+
+        openSavingsTxModal: function(goalId, txType) {
+            if (!window.tsAuth.hasRole("manager")) return;
+            var g = (window.tsDB.get("savingsGoals") || []).find(function(x) { return x && x.id === goalId; });
+            if (!g) return;
+            var esc = window.tsApp.escapeHtml;
+            var rp = window.tsApp.formatRupiah;
+            var isAdd = (txType !== "OUT");
+            var sisa = Math.max(0, (Number(g.target) || 0) - (Number(g.balance) || 0));
+
+            var quickAddHtml = isAdd
+                ? '<div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:6px;">' +
+                    [100000, 250000, 500000, 1000000].map(function(n) {
+                        return '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="var i=document.getElementById(\'f-stx-amt\'); if(i) i.value=' + n + ';">+' + rp(n) + '</button>';
+                    }).join("") +
+                    (sisa > 0 ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="var i=document.getElementById(\'f-stx-amt\'); if(i) i.value=' + sisa + ';">🎯 Genapkan Target (' + rp(sisa) + ')</button>' : '') +
+                  '</div>'
+                : '';
+
+            var html =
+                '<form onsubmit="window.tsSpp.commitSavingsTx(event, \'' + esc(g.id) + '\', \'' + (isAdd ? "IN" : "OUT") + '\')">' +
+                    '<div style="background:var(--ts-cream); border:1px solid var(--ts-border); border-radius:12px; padding:11px 14px; margin-bottom:12px; font-size:12.5px;">' +
+                        '<div><strong>' + esc(g.icon || "🏦") + ' ' + esc(g.nama) + '</strong> • <span class="ts-badge ts-badge-blue">📍 ' + esc(g.lokasi) + '</span></div>' +
+                        '<div style="margin-top:4px;">Saldo Saat Ini: <b style="color:#116D54;">' + rp(g.balance || 0) + '</b> / Target: <b>' + rp(g.target || 0) + '</b></div>' +
+                    '</div>' +
+                    '<div class="portal-form-grid">' +
+                        '<div class="ts-form-group"><label class="ts-label">Tanggal *</label><input type="date" id="f-stx-date" class="ts-input" value="' + window.tsApp.getTodayISO() + '" required></div>' +
+                        '<div class="ts-form-group"><label class="ts-label">Nominal (Rp) *</label><input type="number" id="f-stx-amt" class="ts-input" min="1" step="1" ' + (!isAdd ? ('max="' + Math.max(0, Number(g.balance) || 0) + '"') : '') + ' required placeholder="Contoh: 500000"></div>' +
+                        '<div class="ts-form-group full-span" style="margin-top:-6px;">' + quickAddHtml + '</div>' +
+                        '<div class="ts-form-group full-span"><label class="ts-label">Keterangan</label><input type="text" id="f-stx-note" class="ts-input" placeholder="' + (isAdd ? "Misal: Sisihan laba bersih bulan ini" : "Misal: Pembelian unit AC ruang Floria") + '"></div>' +
+                    '</div>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">' +
+                        '<button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button>' +
+                        '<button type="submit" class="ts-btn ' + (isAdd ? "ts-btn-success" : "ts-btn-danger") + ' ts-btn-sm">' + (isAdd ? "➕ Simpan Tambah Dana" : "➖ Catat Penarikan") + '</button>' +
+                    '</div>' +
+                '</form>';
+
+            window.tsApp.openDynamicModal(isAdd ? "➕ Tambah Dana Tabungan" : "➖ Tarik Dana Tabungan", html, 520);
+            setTimeout(function() { var i = document.getElementById("f-stx-amt"); if (i) i.focus(); }, 60);
+        },
+
+        commitSavingsTx: function(e, goalId, txType) {
+            e.preventDefault();
+            if (!window.tsAuth.hasRole("manager")) return;
+            var list = window.tsDB.get("savingsGoals") || [];
+            var g = list.find(function(x) { return x && x.id === goalId; });
+            if (!g) return;
+
+            var amt = Math.max(0, parseInt((document.getElementById("f-stx-amt") || {}).value, 10) || 0);
+            var dateVal = (document.getElementById("f-stx-date") || {}).value || window.tsApp.getTodayISO();
+            var noteVal = ((document.getElementById("f-stx-note") || {}).value || "").trim();
+            if (amt <= 0) { window.tsApp.toast("Nominal harus lebih dari 0.", "error"); return; }
+
+            var curBal = Number(g.balance) || 0;
+            if (txType === "OUT" && amt > curBal) {
+                window.tsApp.toast("Nominal penarikan melebihi saldo tabungan saat ini (" + window.tsApp.formatRupiah(curBal) + ").", "error");
+                return;
+            }
+
+            var me = window.tsAuth.getUser();
+            if (!Array.isArray(g.history)) g.history = [];
+            g.history.unshift({
+                id: "stx_" + Date.now(),
+                date: dateVal,
+                type: txType,
+                amount: amt,
+                note: noteVal || (txType === "IN" ? "Tambah dana tabungan" : "Penarikan dana tabungan"),
+                by: me ? me.nama : "Manager"
+            });
+            g.balance = txType === "IN" ? (curBal + amt) : Math.max(0, curBal - amt);
+            g.updatedAt = getNowTimestamp();
+
+            window.tsDB.set("savingsGoals", list);
+            window.tsDB.logAudit(txType === "IN" ? "Setor Tabungan" : "Tarik Tabungan", g.nama + " (" + g.lokasi + "): " + (txType === "IN" ? "+" : "-") + window.tsApp.formatRupiah(amt));
+            window.tsApp.closeModal("modal-ts-dynamic");
+            window.tsApp.toast((txType === "IN" ? "✅ Berhasil menambah " : "➖ Penarikan ") + window.tsApp.formatRupiah(amt) + " pada " + g.nama + "!", "success");
+            rerender();
+        },
+
+        openSavingsHistoryModal: function(goalId) {
+            if (!window.tsAuth.hasRole("manager")) return;
+            var g = (window.tsDB.get("savingsGoals") || []).find(function(x) { return x && x.id === goalId; });
+            if (!g) return;
+            var esc = window.tsApp.escapeHtml;
+            var rp = window.tsApp.formatRupiah;
+            var hist = Array.isArray(g.history) ? g.history : [];
+            var pct = g.target > 0 ? Math.min(100, Math.round(((Number(g.balance) || 0) / Number(g.target)) * 100)) : 0;
+
+            var rows = hist.map(function(tx, idx) {
+                var isIn = tx.type !== "OUT";
+                return '<tr>' +
+                    '<td>' + (idx + 1) + '</td>' +
+                    '<td style="white-space:nowrap;">' + window.tsApp.formatTanggalIndo(tx.date) + '</td>' +
+                    '<td><span class="ts-badge ' + (isIn ? "ts-badge-green" : "ts-badge-red") + '">' + (isIn ? "➕ Setor" : "➖ Tarik") + '</span></td>' +
+                    '<td style="font-weight:800; color:' + (isIn ? "#116D54" : "#B83227") + ';">' + (isIn ? "+" : "-") + rp(tx.amount) + '</td>' +
+                    '<td style="font-size:12px;">' + esc(tx.note || "-") + '<div class="ts-text-muted" style="font-size:10.5px;">Oleh: ' + esc(tx.by || "Manager") + '</div></td>' +
+                    '<td><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsSpp.deleteSavingsTx(\'' + esc(g.id) + '\', \'' + esc(tx.id) + '\')" title="Hapus & koreksi saldo">🗑️</button></td>' +
+                '</tr>';
+            }).join("");
+
+            var html =
+                '<div style="background:var(--ts-cream); border:1px solid var(--ts-border); border-radius:12px; padding:12px 14px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
+                    '<div><strong>' + esc(g.icon || "🏦") + ' ' + esc(g.nama) + '</strong> • <span class="ts-badge ts-badge-blue">📍 ' + esc(g.lokasi) + '</span>' +
+                    '<div style="font-size:12px; margin-top:3px;">Terkumpul: <b style="color:#116D54;">' + rp(g.balance || 0) + '</b> / Target <b>' + rp(g.target || 0) + '</b> (' + pct + '%)</div></div>' +
+                    '<div style="display:flex; gap:6px;"><button type="button" class="ts-btn ts-btn-success ts-btn-xs" onclick="window.tsSpp.openSavingsTxModal(\'' + esc(g.id) + '\', \'IN\')">➕ Tambah Dana</button><button type="button" class="ts-btn ts-btn-danger ts-btn-xs" onclick="window.tsSpp.openSavingsTxModal(\'' + esc(g.id) + '\', \'OUT\')">➖ Tarik</button></div>' +
+                '</div>' +
+                '<div class="ts-table-wrap"><table class="ts-table"><thead><tr><th>No</th><th>Tanggal</th><th>Jenis</th><th>Nominal</th><th>Keterangan</th><th>Aksi</th></tr></thead><tbody>' +
+                (rows || '<tr><td colspan="6" class="ts-text-center ts-text-muted" style="padding:20px;">Belum ada riwayat transaksi tabungan.</td></tr>') +
+                '</tbody></table></div>';
+
+            window.tsApp.openDynamicModal("📜 Riwayat Tabungan — " + esc(g.nama), html, 700);
+        },
+
+        deleteSavingsTx: function(goalId, txId) {
+            if (!window.tsAuth.hasRole("manager")) return;
+            var self = this;
+            window.tsApp.dialog("confirm", "Hapus Transaksi Tabungan?", "Saldo pos tabungan akan otomatis disesuaikan kembali. Lanjutkan?", "", function(ok) {
+                if (!ok) return;
+                var list = window.tsDB.get("savingsGoals") || [];
+                var g = list.find(function(x) { return x && x.id === goalId; });
+                if (!g || !Array.isArray(g.history)) return;
+                var tx = g.history.find(function(t) { return t && t.id === txId; });
+                if (!tx) return;
+                g.history = g.history.filter(function(t) { return t && t.id !== txId; });
+                var cur = Number(g.balance) || 0;
+                g.balance = tx.type === "OUT" ? (cur + (Number(tx.amount) || 0)) : Math.max(0, cur - (Number(tx.amount) || 0));
+                window.tsDB.set("savingsGoals", list);
+                window.tsApp.toast("Transaksi dihapus & saldo disesuaikan.", "");
+                rerender();
+                self.openSavingsHistoryModal(goalId);
+            });
         }
     };
 
@@ -2848,6 +3108,121 @@
             '</tbody></table></div>';
     }
 
+    function renderTabunganManagerView() {
+        var esc = window.tsApp.escapeHtml;
+        var rp = window.tsApp.formatRupiah;
+        var goals = window.tsDB.get("savingsGoals") || [];
+
+        var totalBal = 0, totalTarget = 0, achievedCount = 0;
+        var locSummary = {};
+        goals.forEach(function(g) {
+            if (!g) return;
+            var bal = Math.max(0, Number(g.balance) || 0);
+            var tgt = Math.max(1, Number(g.target) || 0);
+            totalBal += bal;
+            totalTarget += tgt;
+            if (bal >= tgt) achievedCount++;
+            var locKey = String(g.lokasi || "Lainnya").trim() || "Lainnya";
+            locSummary[locKey] = (locSummary[locKey] || 0) + bal;
+        });
+
+        var overallPct = totalTarget > 0 ? Math.min(100, Math.round((totalBal / totalTarget) * 100)) : 0;
+        var locKeys = Object.keys(locSummary).sort();
+        if (_savingsLocationFilter !== "ALL" && locKeys.indexOf(_savingsLocationFilter) === -1) {
+            _savingsLocationFilter = "ALL";
+        }
+
+        var locPillsHtml = locKeys.length > 0
+            ? '<div style="background:#FFFBF6; border:1px solid var(--ts-border); border-radius:12px; padding:10px 14px; margin-bottom:14px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
+                '<strong style="font-size:12px; color:var(--ts-brown);">📍 Sebaran Lokasi Dana:</strong>' +
+                locKeys.map(function(lk) {
+                    var isAct = (_savingsLocationFilter === lk);
+                    return '<button type="button" class="ts-btn ' + (isAct ? "ts-btn-primary" : "ts-btn-outline") + ' ts-btn-xs" onclick="window.tsSpp.setSavingsLocationFilter(\'' + window.tsApp.escapeJsStr(isAct ? "ALL" : lk) + '\')">' +
+                        esc(lk) + ': <b>' + rp(locSummary[lk]) + '</b>' +
+                    '</button>';
+                }).join("") +
+              '</div>'
+            : '';
+
+        var filtered = goals.filter(function(g) {
+            if (!g) return false;
+            if (_savingsLocationFilter !== "ALL" && String(g.lokasi || "Lainnya").trim() !== _savingsLocationFilter) return false;
+            return true;
+        });
+
+        var cardsHtml = filtered.map(function(g) {
+            var bal = Math.max(0, Number(g.balance) || 0);
+            var tgt = Math.max(1, Number(g.target) || 1);
+            var rawPct = (bal / tgt) * 100;
+            var pct = Math.min(100, Math.round(rawPct));
+            var isDone = bal >= tgt;
+            var sisa = Math.max(0, tgt - bal);
+            var barColor = isDone ? "#16A34A" : (pct >= 50 ? "#0284C7" : "#F58A1F");
+            var histLen = Array.isArray(g.history) ? g.history.length : 0;
+
+            return '<div class="portal-class-card" style="gap:11px;' + (isDone ? ' border-color:#16A34A; background:linear-gradient(180deg,#F0FDF4 0%,#FFFFFF 40%);' : '') + '">' +
+                '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">' +
+                    '<div style="min-width:0;">' +
+                        '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">' +
+                            '<span class="ts-badge ts-badge-blue" style="font-size:10.5px;">📍 ' + esc(g.lokasi || "-") + '</span>' +
+                            (g.targetDate ? '<span class="ts-badge ts-badge-brown" style="font-size:10px;">🗓️ ' + window.tsApp.formatTanggalIndo(g.targetDate) + '</span>' : '') +
+                        '</div>' +
+                        '<h4 style="margin:0; font-size:16.5px; color:var(--ts-brown-dark);">' + esc(g.icon || "🏦") + ' ' + esc(g.nama) + '</h4>' +
+                    '</div>' +
+                    '<span class="ts-badge ' + (isDone ? "ts-badge-green" : "ts-badge-orange") + '" style="font-size:12px; font-weight:800; flex-shrink:0;">' + (isDone ? "🎉 100%" : (pct + "%")) + '</span>' +
+                '</div>' +
+
+                (g.note ? '<div class="ts-text-muted" style="font-size:12px;">' + esc(g.note) + '</div>' : '') +
+
+                '<div style="background:var(--ts-bg); border:1px solid var(--ts-border); border-radius:12px; padding:11px 12px;">' +
+                    '<div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:7px;">' +
+                        '<div><div style="font-size:10.5px; font-weight:700; color:var(--ts-muted);">TERKUMPUL</div><strong style="font-size:18px; color:' + (isDone ? "#15803D" : "var(--ts-brown-dark)") + ';">' + rp(bal) + '</strong></div>' +
+                        '<div style="text-align:right;"><div style="font-size:10.5px; font-weight:700; color:var(--ts-muted);">TARGET</div><strong style="font-size:14px; color:var(--ts-brown);">' + rp(tgt) + '</strong></div>' +
+                    '</div>' +
+                    '<div style="width:100%; height:11px; background:#E2E8F0; border-radius:999px; overflow:hidden;">' +
+                        '<div style="width:' + pct + '%; height:100%; background:' + barColor + '; border-radius:999px; transition:width 0.25s ease;"></div>' +
+                    '</div>' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; font-weight:700; margin-top:6px;">' +
+                        '<span style="color:' + (isDone ? "#15803D" : "#64748B") + ';">' + (isDone ? "✅ Target Tercapai!" : ("Kurang " + rp(sisa) + " lagi")) + '</span>' +
+                        '<span style="color:' + barColor + ';">' + pct + '% tercapai</span>' +
+                    '</div>' +
+                '</div>' +
+
+                '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">' +
+                    '<button type="button" class="ts-btn ts-btn-success ts-btn-xs" style="flex:1;" onclick="window.tsSpp.openSavingsTxModal(\'' + esc(g.id) + '\', \'IN\')">➕ Tambah Dana</button>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSpp.openSavingsTxModal(\'' + esc(g.id) + '\', \'OUT\')">➖ Tarik</button>' +
+                    '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" onclick="window.tsSpp.openSavingsHistoryModal(\'' + esc(g.id) + '\')">📜 (' + histLen + ')</button>' +
+                    '<button type="button" class="ts-btn ts-btn-gold ts-btn-xs" onclick="window.tsSpp.openSavingsGoalModal(\'' + esc(g.id) + '\')" title="Edit Pos Tabungan">✏️</button>' +
+                '</div>' +
+            '</div>';
+        }).join("");
+
+        var locOpts = '<option value="ALL">📍 Semua Lokasi Dana</option>' + locKeys.map(function(lk) {
+            return '<option value="' + esc(lk) + '"' + (_savingsLocationFilter === lk ? " selected" : "") + '>' + esc(lk) + ' (' + rp(locSummary[lk]) + ')</option>';
+        }).join("");
+
+        return '' +
+            '<div class="portal-kpi-grid">' +
+                '<div class="portal-kpi-card teal"><div class="portal-kpi-label">Total Saldo Tabungan</div><div class="portal-kpi-value">' + rp(totalBal) + '</div><div class="portal-kpi-sub">Tersebar di ' + locKeys.length + ' lokasi dana</div></div>' +
+                '<div class="portal-kpi-card brown"><div class="portal-kpi-label">Total Target Tabungan</div><div class="portal-kpi-value">' + rp(totalTarget) + '</div><div class="portal-kpi-sub">Sisa menuju semua target: ' + rp(Math.max(0, totalTarget - totalBal)) + '</div></div>' +
+                '<div class="portal-kpi-card blue"><div class="portal-kpi-label">Ketercapaian Keseluruhan</div><div class="portal-kpi-value">' + overallPct + '%</div><div style="width:100%; height:6px; background:rgba(255,255,255,0.28); border-radius:999px; margin-top:6px; overflow:hidden;"><div style="width:' + overallPct + '%; height:100%; background:#ffffff; border-radius:999px;"></div></div></div>' +
+                '<div class="portal-kpi-card"><div class="portal-kpi-label">Pos Target Tercapai</div><div class="portal-kpi-value">' + achievedCount + ' / ' + goals.length + '</div><div class="portal-kpi-sub">Pos tabungan aktif</div></div>' +
+            '</div>' +
+            locPillsHtml +
+            '<div class="portal-toolbar">' +
+                '<div class="portal-toolbar-filters">' +
+                    '<strong style="color:var(--ts-brown);">🏦 Daftar Pos Tabungan Lembaga (Khusus Manager)</strong>' +
+                    (locKeys.length > 0 ? '<select class="ts-select" onchange="window.tsSpp.setSavingsLocationFilter(this.value)">' + locOpts + '</select>' : '') +
+                '</div>' +
+                '<div class="portal-toolbar-actions">' +
+                    '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSpp.openSavingsGoalModal()">➕ Buat Pos Tabungan</button>' +
+                '</div>' +
+            '</div>' +
+            (cardsHtml
+                ? '<div class="portal-cards-grid">' + cardsHtml + '</div>'
+                : '<div class="portal-empty-box"><div style="font-size:36px; margin-bottom:6px;">🏦</div><strong>Belum Ada Pos Tabungan</strong><div class="ts-text-muted" style="margin:4px 0 12px;">Catat dana cadangan, rencana beli AC/peralatan, atau target renovasi lengkap dengan lokasi dana &amp; progress bar.</div><button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsSpp.openSavingsGoalModal()">➕ Buat Pos Tabungan Pertama</button></div>');
+    }
+
     window.renderTabSppKeuangan = function(container) {
         if (!container) return;
         var monthKey = ensureMonth();
@@ -2856,7 +3231,7 @@
         var isManager = window.tsAuth.hasRole("manager");
         var canPrint = window.tsAuth.canPrintSppReport();
 
-        if (!isManager && (_subTab === "bukubesar" || _subTab === "honor" || _subTab === "nota")) _subTab = "spp";
+        if (!isManager && (_subTab === "bukubesar" || _subTab === "honor" || _subTab === "nota" || _subTab === "tabungan")) _subTab = "spp";
 
         // Hitung jumlah siswa khusus yang mencapai >= 11/12 untuk badge pengingat di tab
         var khususRemCount = 0;
@@ -2876,6 +3251,7 @@
                 (isManager ? '<button type="button" class="portal-subtab-btn' + (_subTab === "nota" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'nota\')">🧾 Nota</button>' : '') +
                 (isManager ? '<button type="button" class="portal-subtab-btn' + (_subTab === "honor" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'honor\')">💼 Honor &amp; Slip</button>' : '') +
                 (isManager ? '<button type="button" class="portal-subtab-btn' + (_subTab === "bukubesar" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'bukubesar\')">📒 Buku Besar</button>' : '') +
+                (isManager ? '<button type="button" class="portal-subtab-btn' + (_subTab === "tabungan" ? " active" : "") + '" onclick="window.tsSpp.setSubTab(\'tabungan\')">🏦 Tabungan</button>' : '') +
             '</div>';
 
         if (_subTab === "spp-khusus") {
@@ -2895,6 +3271,11 @@
 
         if (isManager && _subTab === "nota") {
             container.innerHTML = subTabsHtml + window.tsSpp.renderNotaGeneratorView();
+            return;
+        }
+
+        if (isManager && _subTab === "tabungan") {
+            container.innerHTML = subTabsHtml + renderTabunganManagerView();
             return;
         }
 

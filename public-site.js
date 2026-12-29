@@ -51,6 +51,19 @@
             cfg.heroTitle = getHtml("pub-edit-hero-title", cfg.heroTitle); // Pakai HTML agar warna tidak hilang
             cfg.brandName = getText("pub-edit-brand", cfg.brandName);
             cfg.heroDesc = getText("pub-edit-hero-desc", cfg.heroDesc);
+            cfg.heroBadgeTop = getText("pub-edit-badge-top", cfg.heroBadgeTop);
+            cfg.heroBadgeBottom = getText("pub-edit-badge-bottom", cfg.heroBadgeBottom);
+            cfg.heroTrust1 = getText("pub-edit-trust-1", cfg.heroTrust1);
+            cfg.heroTrust2 = getText("pub-edit-trust-2", cfg.heroTrust2);
+            cfg.heroTrust3 = getText("pub-edit-trust-3", cfg.heroTrust3);
+            cfg.midBannerTitle = getText("pub-edit-mid-title", cfg.midBannerTitle);
+            cfg.midBannerDesc = getText("pub-edit-mid-desc", cfg.midBannerDesc);
+            cfg.midMetric1Val = getText("pub-edit-mid-m1v", cfg.midMetric1Val);
+            cfg.midMetric1Lbl = getText("pub-edit-mid-m1l", cfg.midMetric1Lbl);
+            cfg.midMetric2Val = getText("pub-edit-mid-m2v", cfg.midMetric2Val);
+            cfg.midMetric2Lbl = getText("pub-edit-mid-m2l", cfg.midMetric2Lbl);
+            cfg.midMetric3Val = getText("pub-edit-mid-m3v", cfg.midMetric3Val);
+            cfg.midMetric3Lbl = getText("pub-edit-mid-m3l", cfg.midMetric3Lbl);
             
             cfg.programsTitle = getText("pub-edit-prog-title", cfg.programsTitle);
             cfg.programsSub = getText("pub-edit-prog-sub", cfg.programsSub);
@@ -556,9 +569,9 @@
                                 '<button type="button" class="ts-btn ts-btn-outline" onclick="window.tsPublic.openBrosur(\'ALL\')">📄 Download Brosur Umum (PDF)</button>' +
                             '</div>' +
                             '<div class="pub-hero-trust">' +
-                                '<span>✅ Pengajar Profesional</span>' +
-                                '<span>✅ Ruangan ber-AC</span>' +
-                                '<span>✅ Rapor Perkembangan PDF</span>' +
+                                '<span>✅ <span id="pub-edit-trust-1" class="pub-editable">' + esc(cfg.heroTrust1 || "Pengajar Profesional") + '</span></span>' +
+                                '<span>✅ <span id="pub-edit-trust-2" class="pub-editable">' + esc(cfg.heroTrust2 || "Ruangan ber-AC") + '</span></span>' +
+                                '<span>✅ <span id="pub-edit-trust-3" class="pub-editable">' + esc(cfg.heroTrust3 || "Rapor Perkembangan PDF") + '</span></span>' +
                             '</div>' +
                         '</div>' +
 
@@ -568,8 +581,8 @@
                                     '<img src="./logo-trika.png" alt="Trika Sentia Learning Centre" class="pub-hero-circle-logo">' +
                                 '</div>' +
                             '</div>' +
-                            '<div class="pub-float-badge top-left">🎉 Pendaftaran Dibuka!</div>' +
-                            '<div class="pub-float-badge bottom-right">👥 Max 10 Siswa / Kelas</div>' +
+                            '<div class="pub-float-badge top-left">🎉 <span id="pub-edit-badge-top" class="pub-editable">' + esc(cfg.heroBadgeTop || "Pendaftaran Dibuka!") + '</span></div>' +
+                            '<div class="pub-float-badge bottom-right">👥 <span id="pub-edit-badge-bottom" class="pub-editable">' + esc(cfg.heroBadgeBottom || "Max 10 Siswa / Kelas") + '</span></div>' +
                         '</div>' +
                     '</div>' +
 
@@ -625,13 +638,13 @@
 
                     '<div class="pub-mid-banner" style="margin-top:42px;">' +
                         '<div>' +
-                            '<h3>Komitmen Kualitas Belajar Setiap Pertemuan</h3>' +
-                            '<p style="margin:0; font-size:13.5px; color:#FCE7CC;">Setiap kehadiran siswa, jurnal materi tutor, hingga capaian belajar tercatat rapi dalam sistem internal kami demi transparansi bagi orang tua.</p>' +
+                            '<h3 id="pub-edit-mid-title" class="pub-editable">' + esc(cfg.midBannerTitle || "Komitmen Kualitas Belajar Setiap Pertemuan") + '</h3>' +
+                            '<p id="pub-edit-mid-desc" class="pub-editable" style="margin:0; font-size:13.5px; color:#FCE7CC;">' + esc(cfg.midBannerDesc || "Setiap kehadiran siswa, jurnal materi tutor, hingga capaian belajar tercatat rapi dalam sistem internal kami demi transparansi bagi orang tua.") + '</p>' +
                         '</div>' +
                         '<div class="pub-mid-metrics">' +
-                            '<div class="pub-mid-metric-box"><strong>10</strong><span>Max Siswa/Kelas</span></div>' +
-                            '<div class="pub-mid-metric-box"><strong>4</strong><span>Program Utama</span></div>' +
-                            '<div class="pub-mid-metric-box"><strong>100%</strong><span>Terpantau Rapor</span></div>' +
+                            '<div class="pub-mid-metric-box"><strong id="pub-edit-mid-m1v" class="pub-editable">' + esc(cfg.midMetric1Val || "10") + '</strong><span id="pub-edit-mid-m1l" class="pub-editable">' + esc(cfg.midMetric1Lbl || "Max Siswa/Kelas") + '</span></div>' +
+                            '<div class="pub-mid-metric-box"><strong id="pub-edit-mid-m2v" class="pub-editable">' + esc(cfg.midMetric2Val || "4") + '</strong><span id="pub-edit-mid-m2l" class="pub-editable">' + esc(cfg.midMetric2Lbl || "Program Utama") + '</span></div>' +
+                            '<div class="pub-mid-metric-box"><strong id="pub-edit-mid-m3v" class="pub-editable">' + esc(cfg.midMetric3Val || "100%") + '</strong><span id="pub-edit-mid-m3l" class="pub-editable">' + esc(cfg.midMetric3Lbl || "Terpantau Rapor") + '</span></div>' +
                         '</div>' +
                     '</div>' +
                 '</div>' +

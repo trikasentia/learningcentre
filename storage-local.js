@@ -702,6 +702,7 @@
             expenses: buildDefaultExpenses(),
             otherIncomes: buildDefaultOtherIncomes(),
             monthlyClosings: buildDefaultClosings(),
+            savingsGoals: [],
             raporList: [],
             learningModules: [],
             bankSoal: {},
@@ -978,6 +979,7 @@
         if (!Array.isArray(db.expenses)) { db.expenses = buildDefaultExpenses(); changed = true; }
         if (!Array.isArray(db.otherIncomes)) { db.otherIncomes = buildDefaultOtherIncomes(); changed = true; }
         if (!db.monthlyClosings || typeof db.monthlyClosings !== "object") { db.monthlyClosings = buildDefaultClosings(); changed = true; }
+        if (!Array.isArray(db.savingsGoals)) { db.savingsGoals = []; changed = true; }
         if (!Array.isArray(db.learningModules)) { db.learningModules = []; changed = true; }
         if (!Array.isArray(db.auditLogs)) { db.auditLogs = []; changed = true; }
         if (!db.honorPayouts || typeof db.honorPayouts !== "object") { db.honorPayouts = {}; changed = true; }
@@ -1057,6 +1059,42 @@
                     t.honorRates = { Reguler: 35000, Privat: 50000, Intensif: 45000 };
                     changed = true;
                 }
+            });
+        }
+
+        // Perbaiki otomatis URL tanda tangan lama Google Drive (/view -> thumbnail langsung agar tampil di Rapor)
+        var normalizeSigImgUrl = function(url) {
+            var s = String(url || "").trim();
+            if (!s) return s;
+            var m = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+                    s.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/) ||
+                    s.match(/drive\.google\.com\/uc\?.*id=([a-zA-Z0-9_-]+)/);
+            return (m && m[1]) ? ("https://drive.google.com/thumbnail?id=" + m[1] + "&sz=w600") : s;
+        };
+        Object.keys(db.users || {}).forEach(function(k) {
+            var u = db.users[k];
+            if (u && u.signature) {
+                var fxU = normalizeSigImgUrl(u.signature);
+                if (fxU !== u.signature) { u.signature = fxU; changed = true; }
+            }
+        });
+        if (Array.isArray(db.tutors)) {
+            db.tutors.forEach(function(t) {
+                if (t && t.signature) {
+                    var fxT = normalizeSigImgUrl(t.signature);
+                    if (fxT !== t.signature) { t.signature = fxT; changed = true; }
+                }
+            });
+        }
+        if (Array.isArray(db.raporList)) {
+            db.raporList.forEach(function(rp) {
+                if (!rp) return;
+                ["signature", "tutorSignature", "managerSignature"].forEach(function(sk) {
+                    if (rp[sk]) {
+                        var fxR = normalizeSigImgUrl(rp[sk]);
+                        if (fxR !== rp[sk]) { rp[sk] = fxR; changed = true; }
+                    }
+                });
             });
         }
         return changed;

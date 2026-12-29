@@ -2,7 +2,7 @@
    TRIKA SENTIA — SERVICE WORKER (PWA & FIREBASE PUSH NOTIFICATIONS)
    ========================================================================= */
 
-var CACHE_NAME = "trika-sentia-v9";
+var CACHE_NAME = "trika-sentia-v10";
 var CORE_ASSETS = [
     "./",
     "./index.html",
@@ -28,6 +28,7 @@ var CORE_ASSETS = [
     "./modul-printer-ljk.js",
     "./modul-rb-mathjax.js",
     "./modul-rb-editor-pro.js",
+    "./modul-rb-voice.js",
     "./modul-rb-blocks.js",
     "./modul-rb-katalog.js",
     "./modul-rb-latihan.js",

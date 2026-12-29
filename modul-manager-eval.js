@@ -1423,7 +1423,6 @@
                         '<option value="Lainnya"' + (_dokumentasiFilter === "Lainnya" ? " selected" : "") + '>📌 Lainnya</option>' +
                     '</select>' +
                 '</div>' +
-                '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager.openUploadDokumentasiModal()">☁️ Upload Media (Foto/Video)</button>' +
             '</div>' +
             '<div class="portal-cards-grid">' + (galCards || '<div class="portal-empty-box">Belum ada foto/video dokumentasi yang diunggah.</div>') + '</div>';
     };
@@ -1663,14 +1662,15 @@
     window.tsManager.openUploadSignatureModal = function() {
         var user = window.tsAuth.getUser();
         if (!user) return;
-        var curSig = user.signature || "";
+        var usersMap = window.tsDB.get("users") || {};
+        var curSig = (usersMap[user.username] && usersMap[user.username].signature) || user.signature || "";
         var esc = window.tsApp.escapeHtml;
         var html = '<form onsubmit="window.tsManager.processUploadSignature(event)">' +
-            '<div class="ts-form-group"><label class="ts-label">File Tanda Tangan (Sebaiknya PNG dengan background transparan/putih) *</label>' +
-            '<input type="file" id="f-sig-file" accept="image/png,image/jpeg" class="ts-input" required></div>' +
-            '<div id="f-sig-status" class="ts-text-muted" style="font-size:12px; margin-bottom:12px;">Peringatan: Tanda tangan ini akan dicetak otomatis di bagian bawah Rapor siswa Anda.</div>' +
+            '<div class="ts-form-group"><label class="ts-label">File Tanda Tangan (PNG transparan atau JPG background putih) *</label>' +
+            '<input type="file" id="f-sig-file" accept="image/png,image/jpeg,image/webp" class="ts-input" required></div>' +
+            '<div id="f-sig-status" class="ts-text-muted" style="font-size:12px; margin-bottom:12px;">Tanda tangan diunggah ke Cloud sebagai gambar langsung agar selalu tampil tajam di PDF Rapor siswa.</div>' +
             (curSig ? '<div style="margin-bottom:12px; text-align:center;"><label class="ts-label">Tanda Tangan Anda Saat Ini:</label><img src="' + esc(curSig) + '" style="max-height:80px; border:1px solid var(--ts-border); padding:4px; background:#fff; border-radius:8px; display:inline-block;"></div>' : '') +
-            '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" id="f-sig-btn" class="ts-btn ts-btn-primary ts-btn-sm">☁️ Upload ke Google Drive</button></div>' +
+            '<div style="display:flex; justify-content:flex-end; gap:8px;"><button type="button" class="ts-btn ts-btn-outline ts-btn-sm" onclick="window.tsApp.closeModal(\'modal-ts-dynamic\')">Batal</button><button type="submit" id="f-sig-btn" class="ts-btn ts-btn-primary ts-btn-sm">☁️ Upload &amp; Simpan TTD</button></div>' +
             '</form>';
         window.tsApp.openDynamicModal("✍️ Upload Tanda Tangan Rapor", html, 460);
     };
@@ -1685,41 +1685,90 @@
         var btn = document.getElementById("f-sig-btn");
         var stat = document.getElementById("f-sig-status");
         btn.disabled = true;
-        stat.innerHTML = "⏳ Mengunggah foto tanda tangan ke Google Drive...";
+        stat.innerHTML = "⏳ Mengoptimalkan & mengunggah tanda tangan ke Cloudinary...";
 
-        var reader = new FileReader();
-        reader.onload = async function(ev) {
+        try {
+            // Resize ringan sambil mempertahankan transparansi PNG
+            var processed = await new Promise(function(resolve, reject) {
+                var reader = new FileReader();
+                reader.onload = function(ev) {
+                    var im = new Image();
+                    im.onload = function() {
+                        var w = im.width || 1, h = im.height || 1, maxDim = 560;
+                        if (w > maxDim || h > maxDim) {
+                            var r = Math.min(maxDim / w, maxDim / h);
+                            w = Math.max(1, Math.round(w * r));
+                            h = Math.max(1, Math.round(h * r));
+                        }
+                        var cvs = document.createElement("canvas");
+                        cvs.width = w; cvs.height = h;
+                        var ctx2d = cvs.getContext("2d");
+                        ctx2d.clearRect(0, 0, w, h);
+                        ctx2d.drawImage(im, 0, 0, w, h);
+                        var pngDataUrl = cvs.toDataURL("image/png");
+                        if (cvs.toBlob) {
+                            cvs.toBlob(function(b) { resolve({ blob: b || file, dataUrl: pngDataUrl }); }, "image/png");
+                        } else {
+                            resolve({ blob: file, dataUrl: pngDataUrl });
+                        }
+                    };
+                    im.onerror = function() { reject(new Error("File gambar tanda tangan tidak valid.")); };
+                    im.src = ev.target.result;
+                };
+                reader.onerror = function() { reject(new Error("Gagal membaca file.")); };
+                reader.readAsDataURL(file);
+            });
+
+            var cfg = (window.tsDB && window.tsDB.get("config")) || {};
+            var cl = cfg.cloudinary || {};
+            var cloudName = cl.cloudName || "gftacjon";
+            var uploadPreset = cl.uploadPreset || "trika_preset";
+
+            var finalImgUrl = processed.dataUrl;
             try {
-                var driveUrl = await window.tsApp.uploadToGDrive(ev.target.result, file.type, file.name, "SIGNATURE");
-                
-                var users = window.tsDB.get("users") || {};
-                if (users[user.username]) {
-                    users[user.username].signature = driveUrl;
-                    window.tsDB.set("users", users);
-                }
-                
-                var tutors = window.tsDB.get("tutors") || [];
-                var tIdx = tutors.findIndex(function(t) { return t.username === user.username; });
-                if (tIdx !== -1) {
-                    tutors[tIdx].signature = driveUrl;
-                    window.tsDB.set("tutors", tutors);
-                }
+                var fd = new FormData();
+                fd.append("file", processed.blob, "ttd_" + user.username + "_" + Date.now() + ".png");
+                fd.append("upload_preset", uploadPreset);
+                var res = await fetch("https://api.cloudinary.com/v1_1/" + cloudName + "/image/upload", { method: "POST", body: fd });
+                var data = await res.json().catch(function() { return {}; });
+                if (res.ok && data && data.secure_url) finalImgUrl = data.secure_url;
+            } catch (cloudErr) {}
 
-                window.tsApp.toast("Tanda tangan berhasil disimpan ke Google Drive!", "success");
-                window.tsApp.closeModal("modal-ts-dynamic");
-                if (window.tsApp && typeof window.tsApp.openPortalTab === "function") {
-                    window.tsApp.openPortalTab(window.tsApp.getActiveTab());
-                }
-            } catch (err) {
-                stat.innerHTML = "❌ " + err.message;
-                btn.disabled = false;
+            var users = window.tsDB.get("users") || {};
+            if (users[user.username]) {
+                users[user.username].signature = finalImgUrl;
+                window.tsDB.set("users", users);
             }
-        };
-        reader.onerror = function() {
-            stat.innerHTML = "❌ Gagal membaca file";
+
+            var tutors = window.tsDB.get("tutors") || [];
+            var tIdx = tutors.findIndex(function(t) { return t.username === user.username; });
+            if (tIdx !== -1) {
+                tutors[tIdx].signature = finalImgUrl;
+                window.tsDB.set("tutors", tutors);
+            }
+
+            // Perbarui sesi aktif agar pratinjau langsung berubah
+            try {
+                ["sessionStorage", "localStorage"].forEach(function(stName) {
+                    var raw = window[stName].getItem("trika_sentia_session_user");
+                    if (!raw) return;
+                    var parsed = JSON.parse(raw);
+                    if (parsed && parsed.username === user.username) {
+                        parsed.signature = finalImgUrl;
+                        window[stName].setItem("trika_sentia_session_user", JSON.stringify(parsed));
+                    }
+                });
+            } catch (errS) {}
+
+            window.tsApp.toast("✅ Tanda tangan berhasil disimpan & siap tampil di Rapor!", "success");
+            window.tsApp.closeModal("modal-ts-dynamic");
+            if (window.tsApp && typeof window.tsApp.openPortalTab === "function") {
+                window.tsApp.openPortalTab(window.tsApp.getActiveTab());
+            }
+        } catch (err) {
+            stat.innerHTML = "❌ " + (err ? err.message : "Gagal upload tanda tangan.");
             btn.disabled = false;
-        };
-        reader.readAsDataURL(file);
+        }
     };
 
     // === RENDERER 2: ROOM BROSUR & SOP (SEMUA 4 PERAN) ===

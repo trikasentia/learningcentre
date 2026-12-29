@@ -1934,20 +1934,7 @@
                 var renderFn = dispatchMap[tabId];
                 if (typeof renderFn === "function") renderFn(container);
 
-                // Tampilkan bar tombol Room Dokumentasi di bagian atas tab Sesiku
-                if (tabId === "sesiku" && !document.getElementById("ts-btn-sesiku-dokumentasi")) {
-                    var dokBar = document.createElement("div");
-                    dokBar.id = "ts-btn-sesiku-dokumentasi";
-                    dokBar.style.cssText = "display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#FFF4E5; border:1.5px solid var(--ts-orange); border-radius:14px; padding:10px 16px; margin-bottom:16px;";
-                    dokBar.innerHTML =
-                        '<div style="font-size:13px; color:var(--ts-brown);"><strong>📸 Room Dokumentasi Kelas &amp; Kegiatan</strong> — ' +
-                            (user.role === "manager" || user.role === "admin"
-                                ? "Akses penuh untuk melihat &amp; mengunduh semua file dokumentasi."
-                                : "Upload &amp; akses file dokumentasi yang diunggah oleh akun Anda.") +
-                        '</div>' +
-                        '<button type="button" class="ts-btn ts-btn-primary ts-btn-sm" onclick="window.tsManager && window.tsManager.openRoomDokumentasiFromSesiku()">📸 Buka Room Dokumentasi</button>';
-                    container.insertBefore(dokBar, container.firstChild);
-                }
+        
             }
             this.updateAlertBadge();
         }
@@ -2120,5 +2107,25 @@
         }, 1200);
     }
 
-    window.addEventListener("load", initRemoteForceRefresh);
+    // Pastikan layar tidak pernah terkunci ke portrait & sesuaikan skala saat HP diputar ke landscape
+    function ensureLandscapeUnlocked() {
+        try {
+            if (window.screen && screen.orientation && typeof screen.orientation.unlock === "function") {
+                screen.orientation.unlock();
+            }
+        } catch (e) {}
+    }
+
+    window.addEventListener("load", function() {
+        initRemoteForceRefresh();
+        ensureLandscapeUnlocked();
+    });
+    window.addEventListener("orientationchange", function() {
+        ensureLandscapeUnlocked();
+        setTimeout(function() {
+            if (window.tsRuangBelajar && typeof window.tsRuangBelajar.computeA4Scale === "function") {
+                window.tsRuangBelajar.computeA4Scale();
+            }
+        }, 180);
+    });
 })();

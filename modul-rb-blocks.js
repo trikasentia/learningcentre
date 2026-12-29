@@ -79,9 +79,14 @@
             tpLevel: "LOTS",
             questions: [],
             slides: [],
-            activeSlide: 0
+            activeSlide: 0,
+            voiceMode: "monolog",
+            voiceAccent: "en-US",
+            voiceScript: "",
+            voiceSpeakers: [],
+            audioUrl: ""
         }, b || {});
-        if (obj.type === "quiz" || obj.type === "pdf_slides") obj.sheetType = "media";
+        if (obj.type === "quiz" || obj.type === "pdf_slides" || obj.type === "voice") obj.sheetType = "media";
         if (!obj.sheetType) obj.sheetType = "a4";
         if (!Array.isArray(obj.slides)) obj.slides = [];
         return obj;
@@ -172,6 +177,7 @@
             ".rb-tb-pill.media { background:#E0F2FE; color:#0369A1; border-color:#7DD3FC; }" +
             ".rb-tb-pill.link  { background:#DCFCE7; color:#15803D; border-color:#86EFAC; }" +
             ".rb-tb-pill.quiz  { background:#F3E8FF; color:#6D28D9; border-color:#D8B4FE; }" +
+            ".rb-tb-pill.voice { background:#CCFBF1; color:#0F766E; border-color:#5EEAD4; }" +
             ".rb-tb-pill.sym   { background:#E0E7FF; color:#3730A3; border-color:#A5B4FC; }" +
             ".rb-tb-pill.latex { background:#FEF3C7; color:#B45309; border-color:#FCD34D; }" +
             ".rb-tb-pill.draw  { background:#FFF4CC; color:#7A3B00; border-color:#F59E0B; }" +
@@ -775,6 +781,7 @@
                     '<button type="button" class="rb-tb-pill link" onclick="window.tsRbBlocks.openInsertLinkModal()" title="Sisipkan Link / YouTube / Drive">🔗 Link</button>' +
                     '<button type="button" class="rb-tb-pill media" onclick="window.tsRbBlocks.openInsertMediaModal()" title="Upload Gambar / Video / PDF ke Cloudinary">🖼️ Media</button>' +
                     '<button type="button" class="rb-tb-pill quiz" onclick="window.tsRbBlocks.addBlock(\'quiz\')" title="Tambah Blok Kuis">🧩 Kuis</button>' +
+                    '<button type="button" class="rb-tb-pill voice" onclick="window.tsRbBlocks.addBlock(\'voice\')" title="Tambah Blok Voice Over / Audio Listening">🎙️ Voice</button>' +
                     '<button type="button" class="rb-tb-pill sym" onclick="window.tsRbBlocks.openSymbolModal()" title="Sisipkan Simbol Matematika/Sains">Σ Simbol</button>' +
                     '<button type="button" class="rb-tb-pill latex" onmousedown="event.preventDefault()" onclick="window.tsRbBlocks.openLatexModal()" title="Blok teks rumus lalu klik untuk ubah ke LaTeX">LaTeX</button>' +
                     '<button type="button" class="rb-tb-pill draw' + (_drawMode ? ' is-on' : '') + '" onclick="window.tsRbBlocks.toggleDrawMode()" title="Mode Coret di Atas Kertas">🖍️ Draw</button>' +
@@ -792,7 +799,8 @@
             var cardsHtml = blocks.map(function(b, idx) {
                 var isQuiz = (b.type === "quiz");
                 var isPdfSlides = (b.type === "pdf_slides");
-                var isA4 = (!isQuiz && !isPdfSlides && b.sheetType !== "media");
+                var isVoice = (b.type === "voice");
+                var isA4 = (!isQuiz && !isPdfSlides && !isVoice && b.sheetType !== "media");
                 var shellCls = "rb-sheet-shell " + (isA4 ? "is-a4" : "is-media") + (!isPreview ? " is-edit-guides" : "");
 
                 var tpOpts = '<option value="">-- Tautkan Kode TP --</option>' + (ctx.tpList || []).map(function(tp) {
@@ -810,12 +818,13 @@
                         '<div class="rb-a4-strip-left">' +
                             (isQuiz ? '<select class="rb-strip-sel lvl" onchange="window.tsRbBlocks.setBlockMeta(' + idx + ',\'tpLevel\',this.value)">' + lvlOpts + '</select><span class="rb-badge-fit">🔗 Sync Bank Soal (' + (b.questions ? b.questions.length : 0) + ')</span>' : '') +
                             (isPdfSlides ? '<span class="rb-badge-fit">📄 Slide PDF (' + (b.slides ? b.slides.length : 0) + ' Hal)</span>' : '') +
+                            (isVoice ? '<span class="rb-badge-fit">🎙️ Voice Over MP3</span>' : '') +
                         '</div>' +
                         '<div class="rb-a4-strip-right">' +
                             (isA4 ? '<span id="rb-a4-badge-' + idx + '" class="rb-badge-fit">✅ Pas 1 Hal A4</span>' : '') +
                             (isA4 ? '<button type="button" id="rb-a4-split-' + idx + '" class="rb-strip-pill is-split" style="display:none;" onclick="window.tsRbBlocks.splitOverflowToNextSheet(' + idx + ')">✂️ Pisah ke Lembar Baru</button>' : '') +
                             '<button type="button" class="rb-strip-pill" onclick="window.tsRbBlocks.openPresentMode(' + idx + ')">🖥️ 1-Page</button>' +
-                            (!isQuiz && !isPdfSlides ? '<button type="button" class="rb-strip-pill" onclick="window.tsRbBlocks.toggleSheetType(' + idx + ')">' + (isA4 ? '🔄 Jadikan Blok Media' : '🔄 Jadikan A4 Landscape') + '</button>' : '') +
+                            (!isQuiz && !isPdfSlides && !isVoice ? '<button type="button" class="rb-strip-pill" onclick="window.tsRbBlocks.toggleSheetType(' + idx + ')">' + (isA4 ? '🔄 Jadikan Blok Media' : '🔄 Jadikan A4 Landscape') + '</button>' : '') +
                         '</div>' +
                       '</div>'
                     : '';
@@ -838,7 +847,7 @@
                             '<button type="button" class="ts-btn ts-btn-outline ts-btn-xs" style="padding:2px 8px;" onclick="window.tsRbBlocks.toggleCollapse(' + idx + ')">' + (b.collapsed ? '▸' : '▾') + '</button>' +
                             (!isPreview
                                 ? '<input type="text" class="rb-blk-title-inp" value="' + esc(b.title || "") + '" placeholder="Judul Materi..." onchange="window.tsRbBlocks.setBlockMeta(' + idx + ',\'title\',this.value)">'
-                                : '<strong style="font-size:16px; color:#072531; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || (isQuiz ? "Kuis Pemahaman" : (isPdfSlides ? "Slide PDF" : "Materi"))) + '</strong>') +
+                                : '<strong style="font-size:16px; color:#072531; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || (isQuiz ? "Kuis Pemahaman" : (isPdfSlides ? "Slide PDF" : (isVoice ? "Audio Listening English" : "Materi")))) + '</strong>') +
                         '</div>' +
                         (!isPreview
                             ? '<div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">' +
@@ -847,7 +856,7 @@
                                 '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.moveBlock(' + idx + ',-1)" title="Geser Naik" ' + (idx === 0 ? 'disabled' : '') + '>⬆</button>' +
                                 '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.moveBlock(' + idx + ',1)" title="Geser Turun" ' + (idx === blocks.length - 1 ? 'disabled' : '') + '>⬇</button>' +
                                 '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.openBlockSettingsModal(' + idx + ')" title="Setting Kertas &amp; Pola">⚙️ Setting</button>' +
-                                (!isQuiz && !isPdfSlides ? '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.toggleTwoCols(' + idx + ')">' + (b.cols === 2 ? '▭ 1 Kolom' : '◫ 2 Kolom') + '</button>' : '') +
+                                (!isQuiz && !isPdfSlides && !isVoice ? '<button type="button" class="rb-blk-ctrl-btn" onclick="window.tsRbBlocks.toggleTwoCols(' + idx + ')">' + (b.cols === 2 ? '▭ 1 Kolom' : '◫ 2 Kolom') + '</button>' : '') +
                                 '<button type="button" class="rb-blk-ctrl-btn danger" onclick="window.tsRbBlocks.deleteBlock(' + idx + ')">🗑️ Delete</button>' +
                               '</div></div>'
                             : '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">' +
@@ -863,6 +872,11 @@
 
                     if (isQuiz) {
                         innerStage = '<div id="rb-stage-' + idx + '" class="rb-paper-stage"><div id="rb-a4-body-' + idx + '" class="rb-a4-body" style="' + bodyStyle + '">' + renderQuizBlockBodyHtml(ctx, b, idx, isPreview) + '</div></div>';
+                    } else if (isVoice) {
+                        var voiceBodyHtml = (window.tsRbVoice && typeof window.tsRbVoice.renderVoiceBlockHtml === "function")
+                            ? window.tsRbVoice.renderVoiceBlockHtml(ctx, b, idx, isPreview)
+                            : '<div class="portal-empty-box">Modul Voice Over belum termuat.</div>';
+                        innerStage = '<div id="rb-stage-' + idx + '" class="rb-paper-stage"><div id="rb-a4-body-' + idx + '" class="rb-a4-body" style="' + bodyStyle + '">' + voiceBodyHtml + '</div></div>';
                     } else if (isPdfSlides) {
                         var slidesArr = Array.isArray(b.slides) ? b.slides : [];
                         var sIdx = Math.max(0, Math.min(slidesArr.length - 1, Number(b.activeSlide) || 0));
@@ -1328,17 +1342,19 @@
             var blocks = getBlocksForSlug(ctx.page.slug);
             var ref = blocks[afterIdx] || blocks[blocks.length - 1];
             var pos = Math.max(0, Math.min(blocks.length, afterIdx + 1));
+            var blkType = (type === "quiz" || type === "voice") ? type : "text";
+            var blkTitle = blkType === "quiz" ? "Kuis Pemahaman" : (blkType === "voice" ? "Audio Listening English" : "Judul Materi...");
             blocks.splice(pos, 0, normalizeBlock({
                 id: "blk_" + Date.now(),
-                type: type === "quiz" ? "quiz" : "text",
-                sheetType: type === "quiz" ? "media" : "a4",
-                title: type === "quiz" ? "Kuis Pemahaman" : "Judul Materi...",
-                html: type === "quiz" ? "" : "<p>Ketik isi materi di sini...</p>",
+                type: blkType,
+                sheetType: blkType === "text" ? "a4" : "media",
+                title: blkTitle,
+                html: blkType === "text" ? "<p>Ketik isi materi di sini...</p>" : "",
                 tpKode: ref ? (ref.tpKode || "") : ""
             }));
             _activeBlockIdx = pos;
             _activeCol = 1;
-            saveBlocksForSlug(ctx.page.slug, blocks, type !== "quiz");
+            saveBlocksForSlug(ctx.page.slug, blocks, blkType !== "quiz");
             rerenderPage();
         },
 
@@ -2278,6 +2294,31 @@
             var inner = "";
             if (b.type === "quiz") {
                 inner = '<div class="rb-quiz-start" style="margin:auto; width:min(680px, 100%);"><div style="font-size:38px; margin-bottom:8px;">🧩</div><h2 style="color:#fff; margin:0 0 14px;">' + esc(b.title || "Kuis Pemahaman") + '</h2><button type="button" class="ts-btn ts-btn-gold" onclick="window.tsRbBlocks.closePresentMode(); window.tsRbBlocks.startFocusQuiz(' + _presentIdx + ')">🚀 Mulai Kuis (' + (b.questions ? b.questions.length : 0) + ' Soal)</button></div>';
+            } else if (b.type === "voice") {
+                var liveAudEl = document.getElementById("rb-voice-el-" + _presentIdx);
+                var presAudioUrl = (liveAudEl && liveAudEl.src) || b.audioUrl || "";
+                inner =
+                    '<div style="margin:auto; width:min(780px, 100%); display:flex; flex-direction:column; gap:14px;">' +
+                        '<div class="rb-voice-player-card" style="padding:28px 30px;">' +
+                            '<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">' +
+                                '<div><div style="font-size:24px; font-weight:800;">🎙️ ' + esc(b.title || "Audio Listening English") + '</div>' +
+                                '<div style="font-size:13px; color:#BAE6FD; margin-top:3px;">' + (b.voiceMode === "dialog" ? "🎭 Dialog Multi-Speaker" : "📖 Monolog / Reading") + ' • ' + esc(b.voiceAccent || "en-US") + '</div></div>' +
+                                (presAudioUrl ? '<button type="button" class="ts-btn ts-btn-gold ts-btn-sm" onclick="window.tsRbVoice && window.tsRbVoice.downloadMp3(' + _presentIdx + ')">📥 Download MP3</button>' : '') +
+                            '</div>' +
+                            (presAudioUrl
+                                ? '<audio id="rb-pres-voice-el" class="rb-voice-audio" style="height:48px;" controls src="' + esc(presAudioUrl) + '"></audio>' +
+                                  '<div class="rb-voice-spd-row">' +
+                                      '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"><span style="font-size:13px; font-weight:700; color:#E0F2FE;">Kecepatan:</span>' +
+                                          [0.75, 0.85, 1, 1.15].map(function(rt) {
+                                              return '<button type="button" class="rb-voice-spd-btn" onclick="var a=document.getElementById(\'rb-pres-voice-el\'); if(a) a.playbackRate=' + rt + ';">' + rt + 'x</button>';
+                                          }).join("") +
+                                      '</div>' +
+                                      (b.voiceScript ? '<button type="button" class="rb-voice-spd-btn" onclick="var t=document.getElementById(\'rb-pres-voice-tr\'); if(t) t.style.display=(t.style.display===\'none\'?\'block\':\'none\');">📜 Buka / Tutup Transkrip</button>' : '') +
+                                  '</div>'
+                                : '<div style="font-size:14px; color:#FDE047;">Audio belum di-generate. Tutup mode presentasi lalu klik <b>Generate MP3</b> pada blok Voice.</div>') +
+                        '</div>' +
+                        (b.voiceScript ? '<div id="rb-pres-voice-tr" class="rb-voice-transcript" style="display:none; font-size:16px;"><b>📜 Transkrip Audio:</b><br>' + esc(b.voiceScript) + '</div>' : '') +
+                    '</div>';
             } else if (isPdf) {
                 var curBg = (pdfSlides[pdfIdx] && pdfSlides[pdfIdx].bg) || "";
                 inner =
@@ -2342,11 +2383,11 @@
                         pickerMenuHtml +
                     '</div>' +
                     '<button type="button" class="rb-pnav-btn" ' + (_presentIdx >= blocks.length - 1 ? 'disabled' : '') + ' onclick="window.tsRbBlocks.stepPresent(1)">Next ▶</button>' +
-                    (b.type !== "quiz" ? '<button type="button" class="rb-pnav-btn is-draw' + (_presentDrawActive ? ' on' : '') + '" onclick="window.tsRbBlocks.togglePresentDraw()">🖍️ Draw</button>' : '') +
+                    (b.type !== "quiz" && b.type !== "voice" ? '<button type="button" class="rb-pnav-btn is-draw' + (_presentDrawActive ? ' on' : '') + '" onclick="window.tsRbBlocks.togglePresentDraw()">🖍️ Draw</button>' : '') +
                     '<button type="button" class="rb-pnav-btn is-exit" onclick="window.tsRbBlocks.closePresentMode()">✕ Tutup</button>' +
                 '</div>';
 
-            if (b.type !== "quiz") {
+            if (b.type !== "quiz" && b.type !== "voice") {
                 var self = this;
                 setTimeout(function() { self._bindPresentDrawCanvas(b, _presentIdx); }, 40);
             }
